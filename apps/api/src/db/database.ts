@@ -32,3 +32,6 @@ export class Database implements OnApplicationShutdown {
     await this.pool.end();
   }
 }
+
+/** A transaction handle, for code that must commit or roll back with its caller. */
+export type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];

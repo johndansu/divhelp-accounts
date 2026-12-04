@@ -28,6 +28,11 @@ export default defineConfig({
   server: {
     port: 5173,
     strictPort: true,
+    // The API on the same origin, as Nginx serves it in production, so the SameSite=Strict
+    // sign-in cookies are sent and no CORS is needed.
+    proxy: {
+      '/api': { target: 'http://localhost:3000', rewrite: (path) => path.replace(/^\/api/, '') },
+    },
   },
   test: {
     exclude: [...configDefaults.exclude, 'e2e/**'],

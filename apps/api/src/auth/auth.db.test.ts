@@ -1,0 +1,338 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { currentCode } from './credentials.js';
+import { createTestDatabase, type TestDatabase } from '../db/test-support/database.js';
+import {
+  addPerson,
+  Browser,
+  registerOfficePc,
+  signIn,
+  startApi,
+  type Person,
+  type RunningApi,
+} from '../db/test-support/api.js';
+
+let database: TestDatabase;
+let api: RunningApi;
+let admin: Person;
+let otherAdmin: Person;
+let accountant: Person;
+
+beforeAll(async () => {
+  database = await createTestDatabase();
+  api = await startApi(database);
+  admin = await addPerson(database, api.box, 'admin', 'Funmi Admin');
+  otherAdmin = await addPerson(database, api.box, 'admin', 'John Admin');
+  accountant = await addPerson(database, api.box, 'accountant', 'Chiamaka Accountant');
+});
+
+afterAll(async () => {
+  await api?.close();
+  await database?.drop();
+});
+
+const browser = () => new Browser(api.url);
+
+async function auditRows(userId: string) {
+  const { rows } = await database.owner.query<{ action: string; after: unknown }>(
+    'SELECT action, after FROM audit_log WHERE user_id = $1 ORDER BY id',
+    [userId],
+  );
+  return rows;
+}
+
+describe('the health check', () => {
+  it('needs no sign-in', async () => {
+    expect(await browser().get('/health')).toEqual({ status: 200, body: { status: 'ok' } });
+  });
+});
+
+describe('accountants', () => {
+  it('sign in with a password on a registered office PC', async () => {
+    const pc = browser();
+    await registerOfficePc(database, pc, admin, 'A');
+    const reply = await pc.post('/auth/sign-in', {
+      email: accountant.email,
+      password: accountant.password,
+    });
+    expect(reply).toEqual({
+      status: 200,
+      body: { stage: 'active', needsAuthenticatorSetup: false },
+    });
+
+    const me = await pc.get('/auth/me');
+    expect(me.body).toMatchObject({
+      user: { fullName: 'Chiamaka Accountant', role: 'accountant' },
+      device: { name: 'Office PC A', receiptPrefix: 'A', officePc: true },
+      lockAfterMinutes: 15,
+    });
+  });
+
+  it('are refused on a PC that is not registered', async () => {
+    const reply = await browser().post('/auth/sign-in', {
+      email: accountant.email,
+      password: accountant.password,
+    });
+    expect(reply.status).toBe(403);
+    expect(reply.body.message).toContain('not registered');
+  });
+
+  it('can sign in on any registered office PC (John, 4 Dec 2026)', async () => {
+    const pc = browser();
+    await registerOfficePc(database, pc, otherAdmin, 'Z');
+    await signIn(pc, accountant);
+    expect((await pc.get('/auth/me')).body.device.receiptPrefix).toBe('Z');
+  });
+});
+
+describe('wrong passwords', () => {
+  it('get the same answer for an unknown email and a wrong password', async () => {
+    const unknown = await browser().post('/auth/sign-in', {
+      email: 'nobody@example.com',
+      password: 'x',
+    });
+    const wrong = await browser().post('/auth/sign-in', { email: admin.email, password: 'wrong' });
+    expect(unknown).toEqual(wrong);
+    expect(unknown).toMatchObject({
+      status: 401,
+      body: { message: 'Email or password is wrong.' },
+    });
+  });
+
+  it('pause sign-in for 15 minutes after 5 in a row, even with the right password', async () => {
+    const person = await addPerson(database, api.box, 'accountant', 'Locked Out');
+    const pc = browser();
+    await registerOfficePc(database, pc, admin, 'L');
+    const statuses = [];
+    for (let i = 0; i < 5; i += 1) {
+      statuses.push(
+        (await pc.post('/auth/sign-in', { email: person.email, password: 'wrong' })).status,
+      );
+    }
+    expect(statuses).toEqual([401, 401, 401, 401, 429]);
+    const right = await pc.post('/auth/sign-in', {
+      email: person.email,
+      password: person.password,
+    });
+    expect(right.status).toBe(429);
+    expect(right.body.message).toContain('paused until');
+
+    await database.owner.query(
+      `UPDATE users SET locked_until = now() - interval '1 minute' WHERE id = $1`,
+      [person.id],
+    );
+    expect(
+      (await pc.post('/auth/sign-in', { email: person.email, password: person.password })).status,
+    ).toBe(200);
+  });
+});
+
+describe('the Proprietor and Admins', () => {
+  it('need the code from their authenticator app before anything else works', async () => {
+    const phone = browser();
+    const first = await phone.post('/auth/sign-in', {
+      email: admin.email,
+      password: admin.password,
+    });
+    expect(first.body).toEqual({ stage: 'awaiting_code', needsAuthenticatorSetup: false });
+    expect((await phone.get('/auth/me')).status).toBe(401);
+
+    expect((await phone.post('/auth/code', { code: '000000' })).status).toBe(401);
+    const second = await phone.post('/auth/code', { code: currentCode(admin.secret as string) });
+    expect(second.body).toEqual({ stage: 'active', needsAuthenticatorSetup: false });
+
+    const me = await phone.get('/auth/me');
+    expect(me.body).toMatchObject({
+      user: { role: 'admin' },
+      device: { officePc: false },
+      lockAfterMinutes: 30,
+    });
+    // The browser was registered quietly, so the session can be listed and ended.
+    expect(phone.cookies.has('divhelp_device')).toBe(true);
+  });
+
+  it('set up the authenticator app at their first sign-in', async () => {
+    const proprietor = await addPerson(database, api.box, 'proprietor', 'Pops', {
+      withAuthenticator: false,
+    });
+    const phone = browser();
+    const first = await phone.post('/auth/sign-in', {
+      email: proprietor.email,
+      password: proprietor.password,
+    });
+    expect(first.body).toEqual({ stage: 'awaiting_code', needsAuthenticatorSetup: true });
+
+    const setup = await phone.post('/auth/authenticator/start');
+    expect(setup.body.qrDataUrl).toMatch(/^data:image\/png;base64,/);
+    expect((await phone.post('/auth/authenticator/confirm', { code: '123456' })).status).toBe(401);
+    const done = await phone.post('/auth/authenticator/confirm', {
+      code: currentCode(setup.body.secret),
+    });
+    expect(done.body.stage).toBe('active');
+    expect((await phone.get('/auth/me')).body.user.role).toBe('proprietor');
+
+    const { rows } = await database.owner.query(
+      'SELECT mfa_enabled, totp_secret FROM users WHERE id = $1',
+      [proprietor.id],
+    );
+    expect(rows[0].mfa_enabled).toBe(true);
+    // Encrypted at rest: the stored value is not the secret.
+    expect(rows[0].totp_secret).not.toContain(setup.body.secret);
+  });
+});
+
+describe('sessions', () => {
+  it('end at sign-out', async () => {
+    const phone = browser();
+    await signIn(phone, otherAdmin);
+    expect((await phone.post('/auth/sign-out')).status).toBe(200);
+    expect((await phone.get('/auth/me')).status).toBe(401);
+  });
+
+  it('keep tokens out of reach of page scripts and out of the database', async () => {
+    const phone = browser();
+    const response = await fetch(`${api.url}/auth/sign-in`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email: admin.email, password: admin.password }),
+    });
+    const cookies = response.headers.getSetCookie();
+    expect(cookies.length).toBeGreaterThan(0);
+    for (const cookie of cookies)
+      expect(cookie).toMatch(/HttpOnly.*SameSite=Strict|SameSite=Strict.*HttpOnly/);
+    const token = cookies
+      .find((cookie) => cookie.startsWith('divhelp_session='))
+      ?.split(';')[0]
+      ?.split('=')[1];
+    const { rows } = await database.owner.query(
+      'SELECT count(*) AS n FROM sessions WHERE token_hash = $1',
+      [token],
+    );
+    expect(rows[0].n).toBe('0');
+    void phone;
+  });
+
+  it('refuse a change that is not sent as JSON', async () => {
+    const reply = await browser().post(
+      '/auth/sign-in',
+      'email=a',
+      'application/x-www-form-urlencoded',
+    );
+    expect(reply.status).toBe(415);
+  });
+
+  it('end everywhere else when the password is changed', async () => {
+    const person = await addPerson(database, api.box, 'admin', 'Password Changer');
+    const laptop = browser();
+    const phone = browser();
+    await signIn(laptop, person);
+    await signIn(phone, person);
+    const changed = await laptop.post('/auth/password', {
+      currentPassword: person.password,
+      newPassword: 'a much longer new phrase',
+    });
+    expect(changed.status).toBe(200);
+    expect((await laptop.get('/auth/me')).status).toBe(200);
+    expect((await phone.get('/auth/me')).status).toBe(401);
+    expect(
+      (await browser().post('/auth/sign-in', { email: person.email, password: person.password }))
+        .status,
+    ).toBe(401);
+  });
+});
+
+describe('the audit log', () => {
+  it('records sign-ins and refusals without any secret', async () => {
+    const rows = await auditRows(accountant.id);
+    expect(rows.filter((row) => row.action === 'login').length).toBeGreaterThan(1);
+    const text = JSON.stringify(
+      await database.owner.query('SELECT * FROM audit_log').then((r) => r.rows),
+    );
+    for (const secret of [admin.password, accountant.password, admin.secret as string]) {
+      expect(text).not.toContain(secret);
+    }
+  });
+});
+
+describe('Admins managing people and PCs', () => {
+  it('create a login with a temporary password the person can use', async () => {
+    const office = browser();
+    await signIn(office, admin);
+    const created = await office.post('/users', {
+      fullName: 'Ibrahim Musa',
+      email: 'Ibrahim.Musa@Example.com',
+      role: 'accountant',
+    });
+    expect(created.status).toBe(201);
+    expect(created.body.temporaryPassword).toMatch(/^\w{4}-\w{4}-\w{4}-\w{4}$/);
+
+    const pc = browser();
+    await registerOfficePc(database, pc, admin, 'M');
+    const reply = await pc.post('/auth/sign-in', {
+      email: 'ibrahim.musa@example.com',
+      password: created.body.temporaryPassword,
+    });
+    expect(reply.status).toBe(200);
+
+    const list = await office.get('/users');
+    const fields = new Set<string>(list.body.flatMap((user: object) => Object.keys(user)));
+    expect([...fields].filter((field) => /password|totp|secret|token/i.test(field))).toEqual([]);
+    expect(
+      (
+        await office.post('/users', {
+          fullName: 'Copy',
+          email: 'ibrahim.musa@example.com',
+          role: 'admin',
+        })
+      ).status,
+    ).toBe(409);
+  });
+
+  it('register the PC they are on with a receipt letter, once', async () => {
+    const pc = browser();
+    await signIn(pc, admin);
+    expect(
+      (await pc.post('/devices/this-pc', { name: 'Bursary PC', receiptPrefix: 'a' })).status,
+    ).toBe(409);
+    expect(
+      (await pc.post('/devices/this-pc', { name: 'Bursary PC', receiptPrefix: 'b' })).status,
+    ).toBe(200);
+    expect(
+      (await pc.post('/devices/this-pc', { name: 'Bursary PC', receiptPrefix: 'C' })).status,
+    ).toBe(409);
+
+    // The accountant can now sign in on that same browser.
+    await pc.post('/auth/sign-out');
+    await signIn(pc, accountant);
+    expect((await pc.get('/auth/me')).body.device).toMatchObject({
+      name: 'Bursary PC',
+      receiptPrefix: 'B',
+    });
+  });
+
+  it('remove a stolen PC, which signs everyone on it out', async () => {
+    const pc = browser();
+    const deviceId = await registerOfficePc(database, pc, admin, 'S');
+    await signIn(pc, accountant);
+    const office = browser();
+    await signIn(office, admin);
+    expect((await office.post(`/devices/${deviceId}/remove`)).status).toBe(200);
+    expect((await pc.get('/auth/me')).status).toBe(401);
+    expect(
+      (await pc.post('/auth/sign-in', { email: accountant.email, password: accountant.password }))
+        .status,
+    ).toBe(403);
+  });
+
+  it('are the only ones who can', async () => {
+    const pc = browser();
+    await registerOfficePc(database, pc, admin, 'Q');
+    await signIn(pc, accountant);
+    expect((await pc.get('/users')).status).toBe(403);
+    expect(
+      (await pc.post('/users', { fullName: 'X', email: 'x@example.com', role: 'admin' })).status,
+    ).toBe(403);
+    expect((await pc.post('/devices/this-pc', { name: 'Mine', receiptPrefix: 'X' })).status).toBe(
+      403,
+    );
+  });
+});

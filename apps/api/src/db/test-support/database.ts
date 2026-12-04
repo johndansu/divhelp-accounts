@@ -10,6 +10,8 @@ export interface TestDatabase {
   /** Connected as the API's own login, with only the divhelp_app role's rights. */
   readonly app: pg.Pool;
   readonly appDb: Db;
+  /** The API login's connection string, for starting the API against this database. */
+  readonly appUrl: string;
   drop(): Promise<void>;
 }
 
@@ -45,6 +47,7 @@ export async function createTestDatabase(): Promise<TestDatabase> {
     owner,
     app,
     appDb,
+    appUrl: appUrl.toString(),
     async drop() {
       await Promise.all([owner.end(), app.end()]);
       const cleanup = new pg.Client({ connectionString: ownerUrl });

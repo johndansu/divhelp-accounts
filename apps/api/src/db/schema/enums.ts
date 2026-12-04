@@ -12,7 +12,11 @@ export const auditAction = pgEnum('audit_action', [
   'update_setup',
   'login',
   'export',
+  // Opening a staff member's bank details, pension PIN or tax ID (John, 4 Dec 2026).
+  'view_private',
 ]);
+
+export const sessionStage = pgEnum('session_stage', ['awaiting_code', 'active']);
 
 export const approvalKind = pgEnum('approval_kind', [
   'reversal',
@@ -22,6 +26,10 @@ export const approvalKind = pgEnum('approval_kind', [
   'write_off',
   'payroll',
   'stock_adjustment',
+  // Added for rows in docs/03 that had no kind (John, 4 Dec 2026).
+  'student_withdrawal',
+  'staff_loan',
+  'asset_disposal',
 ]);
 
 export const approvalStatus = pgEnum('approval_status', ['pending', 'approved', 'rejected']);

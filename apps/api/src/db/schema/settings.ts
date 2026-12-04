@@ -19,10 +19,17 @@ export const schoolSettings = pgTable(
     currency: text('currency').notNull().default('NGN'),
     currentTermId: uuid('current_term_id').references(() => terms.id),
     approvalThresholds: jsonb('approval_thresholds'),
+    // Minutes without activity before the app locks (docs/03, DECIDE: confirm the timings).
+    lockOfficePcMinutes: integer('lock_office_pc_minutes').notNull().default(15),
+    lockOtherMinutes: integer('lock_other_minutes').notNull().default(30),
   },
   (t) => [
     uniqueIndex('school_settings_one_row').on(sql`(true)`),
     check('school_settings_ngn', sql`${t.currency} = 'NGN'`),
+    check(
+      'school_settings_lock_minutes',
+      sql`${t.lockOfficePcMinutes} BETWEEN 1 AND 240 AND ${t.lockOtherMinutes} BETWEEN 1 AND 240`,
+    ),
   ],
 );
 

@@ -36,13 +36,16 @@ pnpm dev
 
 The web app opens on http://localhost:5173 and the API on http://localhost:3000.
 
-The API needs the database. You need [Docker](https://www.docker.com) for it. Copy `.env.example` to `.env`, change the passwords, then:
+The API needs the database. You need [Docker](https://www.docker.com) for it. Copy `.env.example` to `.env`, change the passwords, set `DATA_ENCRYPTION_KEY` (the file says how to make one), then:
 
 ```
 docker compose up -d
 pnpm db:migrate
 pnpm db:seed
+pnpm db:create-admin --name "Your Name" --email you@example.com --role admin
 ```
+
+The last line prints a temporary password. Sign in with it and set up an authenticator app when asked.
 
 ## Commands
 
@@ -56,6 +59,8 @@ pnpm db:seed
 | `pnpm test:e2e` | Runs the browser tests |
 | `pnpm db:migrate` | Brings the database up to date and creates the API's own database login |
 | `pnpm db:seed` | Fills an empty database with sample data |
+| `pnpm db:create-admin` | Creates a Proprietor or Admin login and prints its temporary password |
+| `pnpm db:studio` | Opens the database in a browser to look around (https://local.drizzle.studio) |
 | `pnpm lint` | Checks code style, including the money rules |
 | `pnpm typecheck` | Checks types |
 | `pnpm --filter @divhelp/accounting coverage` | Test coverage of the accounting rules, which must stay at 100% |

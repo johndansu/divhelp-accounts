@@ -1,0 +1,398 @@
+import {
+  ConflictException,
+  ForbiddenException,
+  HttpException,
+  HttpStatus,
+  Inject,
+  Injectable,
+  UnauthorizedException,
+} from '@nestjs/common';
+import { newId, type Role, type SignInRequest } from '@divhelp/shared';
+import { and, eq, gt, isNull, ne } from 'drizzle-orm';
+import { writeAudit } from '../audit/audit.js';
+import { SecretBox } from '../crypto/secret-box.js';
+import { Database } from '../db/database.js';
+import { devices, schoolSettings, sessions, users } from '../db/schema/index.js';
+import type { Actor } from './actor.js';
+import {
+  decoyHash,
+  hashPassword,
+  hashToken,
+  newAuthenticator,
+  newToken,
+  verifyCode,
+  verifyPassword,
+} from './credentials.js';
+
+// docs/03, Sign-in and sessions. The lockout numbers are ours (John, 4 Dec 2026: 5 tries,
+// then a 15-minute wait); the lock timings live in school_settings.
+export const MAX_FAILED_SIGN_INS = 5;
+export const LOCKOUT_MINUTES = 15;
+/** An office PC stays signed in through the 7 days its PIN works offline. */
+const OFFICE_PC_SESSION_MS = 7 * 24 * 60 * 60 * 1000;
+const OTHER_SESSION_MS = 12 * 60 * 60 * 1000;
+const AWAITING_CODE_MS = 10 * 60 * 1000;
+const LAST_SEEN_EVERY_MS = 60 * 1000;
+const DEFAULT_LOCK = { officePcMinutes: 15, otherMinutes: 30 };
+
+const WRONG_SIGN_IN = 'Email or password is wrong.';
+
+/** What the controller sets as cookies after a sign-in step. */
+export interface SignInResult {
+  readonly stage: 'awaiting_code' | 'active';
+  /** Only when awaiting the code: the person has no authenticator app set up yet. */
+  readonly needsAuthenticatorSetup: boolean;
+  readonly sessionToken: string;
+  readonly sessionMaxAgeMs: number;
+  /** A new device cookie, when this browser was not known yet. */
+  readonly deviceToken: string | null;
+}
+
+interface FoundSession {
+  readonly stage: 'awaiting_code' | 'active';
+  readonly actor: Actor;
+}
+
+function tooManyTries(until: Date): HttpException {
+  const time = until.toLocaleTimeString('en-NG', {
+    timeZone: 'Africa/Lagos',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+  return new HttpException(
+    `Too many wrong tries. Sign-in is paused until ${time}.`,
+    HttpStatus.TOO_MANY_REQUESTS,
+  );
+}
+
+@Injectable()
+export class AuthService {
+  constructor(
+    @Inject(Database) private readonly database: Database,
+    @Inject(SecretBox) private readonly box: SecretBox,
+  ) {}
+
+  private get db() {
+    return this.database.db;
+  }
+
+  async signIn(input: SignInRequest, deviceToken: string | undefined): Promise<SignInResult> {
+    const [user] = await this.db.select().from(users).where(eq(users.email, input.email)).limit(1);
+    const device = deviceToken ? await this.deviceByToken(deviceToken) : undefined;
+    const who = { userId: user?.id ?? null, deviceId: device?.id ?? null };
+
+    if (user === undefined || !user.isActive || user.passwordHash === null) {
+      await verifyPassword(await decoyHash(), input.password);
+      await writeAudit(this.db, who, {
+        action: 'login',
+        entityType: 'users',
+        entityId: user?.id ?? null,
+        after: { result: 'refused', why: 'unknown_or_inactive' },
+      });
+      throw new UnauthorizedException(WRONG_SIGN_IN);
+    }
+    if (user.lockedUntil !== null && user.lockedUntil > new Date()) {
+      throw tooManyTries(user.lockedUntil);
+    }
+    if (!(await verifyPassword(user.passwordHash, input.password))) {
+      await this.countFailure(user.id, user.failedSignIns, who, 'wrong_password');
+      throw new UnauthorizedException(WRONG_SIGN_IN);
+    }
+
+    // Rules for the device (docs/03): accountants only on a registered office PC; anyone
+    // else's browser is registered quietly so their sessions can be listed and ended.
+    let deviceId = device?.id ?? null;
+    let newDeviceToken: string | null = null;
+    const officePc = device?.receiptPrefix != null;
+    if (user.role === 'accountant' && !officePc) {
+      await writeAudit(this.db, who, {
+        action: 'login',
+        entityType: 'users',
+        entityId: user.id,
+        after: { result: 'refused', why: 'unregistered_device' },
+      });
+      throw new ForbiddenException(
+        'This PC is not registered for the accounts app. Ask an Admin to register it.',
+      );
+    }
+    if (deviceId === null) {
+      newDeviceToken = newToken();
+      deviceId = newId();
+      await this.db.insert(devices).values({
+        id: deviceId,
+        userId: user.id,
+        name: 'Browser',
+        tokenHash: hashToken(newDeviceToken),
+        createdBy: user.id,
+      });
+    }
+
+    await this.db
+      .update(users)
+      .set({ failedSignIns: 0, lockedUntil: null, updatedAt: new Date() })
+      .where(eq(users.id, user.id));
+
+    // The Proprietor and Admins always finish with a code from their authenticator app.
+    const stage = user.role === 'accountant' ? 'active' : 'awaiting_code';
+    const lifetime = stage === 'awaiting_code' ? AWAITING_CODE_MS : sessionLifetime(officePc);
+    const sessionToken = newToken();
+    await this.db.insert(sessions).values({
+      id: newId(),
+      userId: user.id,
+      createdBy: user.id,
+      deviceId,
+      tokenHash: hashToken(sessionToken),
+      stage,
+      expiresAt: new Date(Date.now() + lifetime),
+    });
+    if (stage === 'active') await this.recordSignIn(user.id, deviceId);
+
+    return {
+      stage,
+      needsAuthenticatorSetup: stage === 'awaiting_code' && !user.mfaEnabled,
+      sessionToken,
+      sessionMaxAgeMs: lifetime,
+      deviceToken: newDeviceToken,
+    };
+  }
+
+  /** The second step: the code from the authenticator app. Starts a fresh session token. */
+  async verifySignInCode(actor: Actor, code: string): Promise<SignInResult> {
+    const user = await this.userById(actor.userId);
+    if (!user.mfaEnabled || user.totpSecret === null) {
+      throw new ConflictException('Set up your authenticator app first.');
+    }
+    if (user.lockedUntil !== null && user.lockedUntil > new Date()) {
+      throw tooManyTries(user.lockedUntil);
+    }
+    if (!verifyCode(this.box.open(user.totpSecret), code)) {
+      await this.countFailure(user.id, user.failedSignIns, actor, 'wrong_code');
+      throw new UnauthorizedException(
+        'That code is wrong. Check the time on your phone and try again.',
+      );
+    }
+    await this.db
+      .update(users)
+      .set({ failedSignIns: 0, lockedUntil: null, updatedAt: new Date() })
+      .where(eq(users.id, user.id));
+    return this.activate(actor);
+  }
+
+  /** First sign-in of the Proprietor or an Admin: a new secret, shown as a QR code once. */
+  async startAuthenticatorSetup(actor: Actor): Promise<{ qrDataUrl: string; secret: string }> {
+    const user = await this.userById(actor.userId);
+    if (user.mfaEnabled) {
+      throw new ConflictException('An authenticator app is already set up. An Admin can reset it.');
+    }
+    const authenticator = await newAuthenticator(user.email);
+    await this.db
+      .update(users)
+      .set({ totpSecret: this.box.seal(authenticator.secret), updatedAt: new Date() })
+      .where(eq(users.id, user.id));
+    return { qrDataUrl: authenticator.qrDataUrl, secret: authenticator.secret };
+  }
+
+  /** The first code proves the app was set up; it also finishes this sign-in. */
+  async confirmAuthenticatorSetup(actor: Actor, code: string): Promise<SignInResult> {
+    const user = await this.userById(actor.userId);
+    if (user.mfaEnabled || user.totpSecret === null) {
+      throw new ConflictException('Start the authenticator setup first.');
+    }
+    if (!verifyCode(this.box.open(user.totpSecret), code)) {
+      throw new UnauthorizedException('That code is wrong. Scan the QR code again and retry.');
+    }
+    await this.db
+      .update(users)
+      .set({ mfaEnabled: true, updatedAt: new Date() })
+      .where(eq(users.id, user.id));
+    await writeAudit(this.db, actor, {
+      action: 'update_setup',
+      entityType: 'users',
+      entityId: user.id,
+      after: { authenticator: 'set_up' },
+    });
+    return this.activate(actor);
+  }
+
+  async signOut(actor: Actor): Promise<void> {
+    await this.endSessions(eq(sessions.id, actor.sessionId), 'signed_out');
+  }
+
+  async changePassword(actor: Actor, currentPassword: string, newPassword: string): Promise<void> {
+    const user = await this.userById(actor.userId);
+    if (user.passwordHash === null || !(await verifyPassword(user.passwordHash, currentPassword))) {
+      throw new UnauthorizedException('Your current password is wrong.');
+    }
+    await this.db
+      .update(users)
+      .set({ passwordHash: await hashPassword(newPassword), updatedAt: new Date() })
+      .where(eq(users.id, user.id));
+    // Anyone else signed in with the old password is signed out.
+    await this.endSessions(
+      and(eq(sessions.userId, user.id), ne(sessions.id, actor.sessionId)),
+      'password_changed',
+    );
+    await writeAudit(this.db, actor, {
+      action: 'update_setup',
+      entityType: 'users',
+      entityId: user.id,
+      after: { password: 'changed' },
+    });
+  }
+
+  /** What the app needs after sign-in: who this is, which PC, when to lock. */
+  async me(actor: Actor) {
+    const [device] = await this.db.select().from(devices).where(eq(devices.id, actor.deviceId));
+    const lock = await this.lockTimings();
+    return {
+      user: { id: actor.userId, fullName: actor.fullName, role: actor.role },
+      device: {
+        id: actor.deviceId,
+        name: device?.name ?? 'Browser',
+        receiptPrefix: device?.receiptPrefix ?? null,
+        officePc: actor.officePc,
+      },
+      lockAfterMinutes: actor.officePc ? lock.officePcMinutes : lock.otherMinutes,
+    };
+  }
+
+  /** Used by the guard on every request. */
+  async findSession(token: string): Promise<FoundSession | null> {
+    const now = new Date();
+    const [row] = await this.db
+      .select({
+        sessionId: sessions.id,
+        stage: sessions.stage,
+        lastSeenAt: sessions.lastSeenAt,
+        userId: users.id,
+        role: users.role,
+        fullName: users.fullName,
+        deviceId: devices.id,
+        receiptPrefix: devices.receiptPrefix,
+      })
+      .from(sessions)
+      .innerJoin(users, eq(users.id, sessions.userId))
+      .innerJoin(devices, eq(devices.id, sessions.deviceId))
+      .where(
+        and(
+          eq(sessions.tokenHash, hashToken(token)),
+          isNull(sessions.endedAt),
+          gt(sessions.expiresAt, now),
+          eq(users.isActive, true),
+          eq(devices.isActive, true),
+        ),
+      )
+      .limit(1);
+    if (row === undefined) return null;
+    if (now.getTime() - row.lastSeenAt.getTime() > LAST_SEEN_EVERY_MS) {
+      await this.db.update(sessions).set({ lastSeenAt: now }).where(eq(sessions.id, row.sessionId));
+    }
+    return {
+      stage: row.stage,
+      actor: {
+        userId: row.userId,
+        role: row.role as Role,
+        fullName: row.fullName,
+        sessionId: row.sessionId,
+        deviceId: row.deviceId,
+        officePc: row.receiptPrefix !== null,
+      },
+    };
+  }
+
+  async endSessions(where: ReturnType<typeof and>, reason: string): Promise<void> {
+    await this.db
+      .update(sessions)
+      .set({ endedAt: new Date(), endReason: reason, updatedAt: new Date() })
+      .where(and(where, isNull(sessions.endedAt)));
+  }
+
+  async lockTimings(): Promise<{ officePcMinutes: number; otherMinutes: number }> {
+    const [settings] = await this.db
+      .select({
+        officePcMinutes: schoolSettings.lockOfficePcMinutes,
+        otherMinutes: schoolSettings.lockOtherMinutes,
+      })
+      .from(schoolSettings)
+      .limit(1);
+    return settings ?? DEFAULT_LOCK;
+  }
+
+  private async activate(actor: Actor): Promise<SignInResult> {
+    const sessionToken = newToken();
+    const lifetime = sessionLifetime(actor.officePc);
+    await this.db
+      .update(sessions)
+      .set({
+        stage: 'active',
+        tokenHash: hashToken(sessionToken),
+        expiresAt: new Date(Date.now() + lifetime),
+        updatedAt: new Date(),
+      })
+      .where(eq(sessions.id, actor.sessionId));
+    await this.recordSignIn(actor.userId, actor.deviceId);
+    return {
+      stage: 'active',
+      needsAuthenticatorSetup: false,
+      sessionToken,
+      sessionMaxAgeMs: lifetime,
+      deviceToken: null,
+    };
+  }
+
+  private async recordSignIn(userId: string, deviceId: string): Promise<void> {
+    await this.db.update(users).set({ lastLoginAt: new Date() }).where(eq(users.id, userId));
+    await writeAudit(
+      this.db,
+      { userId, deviceId },
+      { action: 'login', entityType: 'users', entityId: userId, after: { result: 'signed_in' } },
+    );
+  }
+
+  private async countFailure(
+    userId: string,
+    failedSoFar: number,
+    who: { userId: string | null; deviceId: string | null },
+    why: string,
+  ): Promise<void> {
+    const failed = failedSoFar + 1;
+    const lock = failed >= MAX_FAILED_SIGN_INS;
+    const lockedUntil = lock ? new Date(Date.now() + LOCKOUT_MINUTES * 60 * 1000) : null;
+    await this.db
+      .update(users)
+      .set({ failedSignIns: lock ? 0 : failed, lockedUntil, updatedAt: new Date() })
+      .where(eq(users.id, userId));
+    await writeAudit(this.db, who, {
+      action: 'login',
+      entityType: 'users',
+      entityId: userId,
+      after: { result: 'refused', why, paused: lock },
+    });
+    if (lockedUntil !== null) {
+      await this.endSessions(
+        and(eq(sessions.userId, userId), eq(sessions.stage, 'awaiting_code')),
+        'too_many_tries',
+      );
+      throw tooManyTries(lockedUntil);
+    }
+  }
+
+  private async deviceByToken(token: string) {
+    const [device] = await this.db
+      .select()
+      .from(devices)
+      .where(and(eq(devices.tokenHash, hashToken(token)), eq(devices.isActive, true)))
+      .limit(1);
+    return device;
+  }
+
+  private async userById(id: string) {
+    const [user] = await this.db.select().from(users).where(eq(users.id, id)).limit(1);
+    if (user === undefined) throw new UnauthorizedException('Sign in to continue.');
+    return user;
+  }
+}
+
+function sessionLifetime(officePc: boolean): number {
+  return officePc ? OFFICE_PC_SESSION_MS : OTHER_SESSION_MS;
+}

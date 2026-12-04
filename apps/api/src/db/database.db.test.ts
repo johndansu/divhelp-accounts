@@ -61,7 +61,7 @@ describe('migrations', () => {
        WHERE table_schema = 'public' AND table_type = 'BASE TABLE' ORDER BY table_name`,
     );
     expect(rows.map((row) => row.table_name)).toEqual(expected);
-    expect(expected).toHaveLength(51);
+    expect(expected).toHaveLength(52); // 51 from step 03, plus sessions (sign-in)
   });
 
   it('do nothing when run again', async () => {
