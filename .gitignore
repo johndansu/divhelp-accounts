@@ -1,0 +1,46 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build output and caches
+dist/
+build/
+.turbo/
+.vite/
+*.tsbuildinfo
+
+# Tests
+coverage/
+playwright-report/
+test-results/
+blob-report/
+
+# Secrets: never commit these (CLAUDE.md rule 15). Only .env.example is committed.
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Local database data and backups (real student and staff data)
+pgdata/
+backups/
+*.dump
+*.sqlite
+*.sqlite3
+
+# Personal Claude Code settings (project settings in .claude/settings.json are shared)
+.claude/settings.local.json
+
+# Logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/*
+!.vscode/extensions.json

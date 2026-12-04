@@ -1,0 +1,37 @@
+# Divhelp Accounts
+
+Divhelp Accounts is the accounts app for a Nigerian school. Accountants record fees, payments, salaries, expenses, stock and assets on office PCs that keep working offline. The Proprietor views a live, read-only dashboard from his phone.
+
+Live PRD (source of truth for scope): https://claude.ai/artifact/NVSupDWDdYBWDaFThhpqjR
+
+## What's in this folder
+
+| File | What it is | Status |
+| --- | --- | --- |
+| `CLAUDE.md` | Instructions for AI coding sessions: stack, rules, definition of done | Draft, stack to confirm |
+| `docs/00-prd.md` | Copy of the PRD, taken 4 Dec 2026 | Done |
+| `docs/01-accounting-rules.md` | Every calculation, with worked naira examples | Draft, has DECIDE items |
+| `docs/02-data-model.md` | Tables, fields and relationships | Draft |
+| `docs/03-roles-permissions.md` | Who can do what, and approvals | Draft, has DECIDE items |
+| `docs/04-screens.md` | Every screen and its main action | Draft |
+| `docs/05-brand-tokens.md` | Colours, type, spacing, CSS variables | Draft |
+| `docs/design-rules.md` | General UI design rules | Done |
+| `.claude/skills/ui-design-rules/SKILL.md` | The design rules as a Claude skill | Done |
+| `.claude/skills/` (build-step and 4 review skills) | `/build-step 07` runs a prompt; `/accounting-audit`, `/design-review`, `/security-data-review` and `/offline-test` run the review prompts. Each reads its file in `prompts/` | Done |
+| `.claude/settings.json` | Project permissions: tests and lint run freely, adding a package always asks, real `.env` files cannot be read | Done |
+| `prompts/` | 20 build and review prompts, in build order (see `prompts/README.md`) | Ready |
+
+## Still to write
+
+- `docs/06-offline-sync.md`
+- `docs/07-migration-mapping.md`
+- `docs/08-security-data-protection.md`
+- `docs/09-report-definitions.md`
+- `docs/10-print-templates.md`
+- `docs/11-test-cases.md`
+- `docs/12-accountant-quick-guide.md`
+- `docs/13-go-live-checklist.md`
+
+## Open decisions
+
+Search the docs for **DECIDE**. Each one has a default the code uses until it is confirmed.
