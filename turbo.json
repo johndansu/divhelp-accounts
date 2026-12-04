@@ -21,7 +21,8 @@
     },
     "test:db": {
       "dependsOn": ["^build"],
-      "cache": false
+      "cache": false,
+      "passThroughEnv": ["DATABASE_OWNER_URL"]
     }
   }
 }
