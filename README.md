@@ -8,13 +8,16 @@ Live PRD (source of truth for scope): https://claude.ai/artifact/NVSupDWDdYBWDaF
 
 | File | What it is | Status |
 | --- | --- | --- |
-| `CLAUDE.md` | Instructions for AI coding sessions: stack, rules, definition of done | Draft, stack to confirm |
+| `CLAUDE.md` | Instructions for AI coding sessions: stack, rules, definition of done | Stack and sign-in confirmed |
 | `docs/00-prd.md` | Copy of the PRD, taken 4 Dec 2026 | Done |
 | `docs/01-accounting-rules.md` | Every calculation, with worked naira examples | Draft, has DECIDE items |
 | `docs/02-data-model.md` | Tables, fields and relationships | Draft |
 | `docs/03-roles-permissions.md` | Who can do what, and approvals | Draft, has DECIDE items |
 | `docs/04-screens.md` | Every screen and its main action | Draft |
 | `docs/05-brand-tokens.md` | Colours, type, spacing, CSS variables | Draft |
+| `docs/11-test-cases.md` | Every rule as a numbered test case, worked to the kobo, plus 6 open questions | Draft |
+| `docs/12-accountant-quick-guide.md` | One-page guide for the accountants | Draft, check against the real screens |
+| `docs/13-go-live-checklist.md` | Everything to tick off before go-live, with sign-off | Draft |
 | `docs/design-rules.md` | General UI design rules | Done |
 | `.claude/skills/ui-design-rules/SKILL.md` | The design rules as a Claude skill | Done |
 | `.claude/skills/` (build-step and 4 review skills) | `/build-step 07` runs a prompt; `/accounting-audit`, `/design-review`, `/security-data-review` and `/offline-test` run the review prompts. Each reads its file in `prompts/` | Done |
@@ -28,10 +31,9 @@ Live PRD (source of truth for scope): https://claude.ai/artifact/NVSupDWDdYBWDaF
 - `docs/08-security-data-protection.md`
 - `docs/09-report-definitions.md`
 - `docs/10-print-templates.md`
-- `docs/11-test-cases.md`
-- `docs/12-accountant-quick-guide.md`
-- `docs/13-go-live-checklist.md`
+
+Each of these is written by a build prompt (05, 16, 19, 14 and 15) and shown to John before coding.
 
 ## Open decisions
 
-Search the docs for **DECIDE**. Each one has a default the code uses until it is confirmed.
+Search the docs for **DECIDE**. Each one has a default the code uses until it is confirmed. The open questions at the end of `docs/11-test-cases.md` also need answers.
