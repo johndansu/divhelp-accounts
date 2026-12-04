@@ -1,49 +1,71 @@
 # Divhelp Accounts
 
-Divhelp Accounts is the accounts app for a Nigerian school. Accountants record fees, payments, salaries, expenses, stock and assets on office PCs that keep working offline. The Proprietor views a live, read-only dashboard from his phone.
+The accounts app for a Nigerian school. Accountants record fees, payments, salaries, expenses, stock and assets on the office PCs, and keep working when the internet is down. The Proprietor sees a live, read-only dashboard on their phone and approves the big decisions.
 
-Live PRD (source of truth for scope): https://claude.ai/artifact/NVSupDWDdYBWDaFThhpqjR
+## How it runs
 
-## What's in this folder
+Divhelp Accounts is a web app that installs like an app (a Progressive Web App):
 
-The specs (`docs/`), build prompts (`prompts/`), `CLAUDE.md` and the Claude skills are kept private and are not in the public repository.
+- **Office PCs:** opened in Chrome or Edge, then installed to the desktop. It opens in its own window, with no address bar.
+- **Offline:** every save goes to a database on the PC first and uploads when the connection comes back. Receipt numbers are issued on the PC, so nothing waits for the internet.
+- **Proprietor's phone:** the same app, added to the home screen.
+- **Server:** an API and a PostgreSQL database, run with Docker.
 
-| File | What it is | Status |
+There is nothing to download from an app store, and updates arrive by themselves the next time the app opens.
+
+## Status
+
+| Part | What it is | Status |
 | --- | --- | --- |
-| `CLAUDE.md` | Instructions for AI coding sessions: stack, rules, definition of done | Stack and sign-in confirmed |
-| `docs/00-prd.md` | Copy of the PRD, taken 4 Dec 2026 | Done |
-| `docs/01-accounting-rules.md` | Every calculation, with worked naira examples | Draft, has DECIDE items |
-| `docs/02-data-model.md` | Tables, fields and relationships | Draft |
-| `docs/03-roles-permissions.md` | Who can do what, and approvals | Draft, has DECIDE items |
-| `docs/04-screens.md` | Every screen and its main action | Draft |
-| `docs/05-brand-tokens.md` | Colours, type, spacing, CSS variables | Draft |
-| `docs/11-test-cases.md` | Every rule as a numbered test case, worked to the kobo, plus 6 open questions | Draft |
-| `docs/12-accountant-quick-guide.md` | One-page guide for the accountants | Draft, check against the real screens |
-| `docs/13-go-live-checklist.md` | Everything to tick off before go-live, with sign-off | Draft |
-| `docs/design-rules.md` | General UI design rules | Done |
-| `.claude/skills/ui-design-rules/SKILL.md` | The design rules as a Claude skill | Done |
-| `.claude/skills/` (build-step and 4 review skills) | `/build-step 07` runs a prompt; `/accounting-audit`, `/design-review`, `/security-data-review` and `/offline-test` run the review prompts. Each reads its file in `prompts/` | Done |
-| `.claude/settings.json` | Project permissions: tests and lint run freely, adding a package always asks, real `.env` files cannot be read | Done |
-| `prompts/` | 20 build and review prompts, in build order (see `prompts/README.md`) | Ready |
-| `apps/web/` | React + Vite PWA. Brand tokens and self-hosted fonts loaded; a token check page only | Scaffolded (prompt 01) |
-| `apps/api/` | NestJS API with `GET /health` | Scaffolded (prompt 01) |
-| `packages/shared/` | `Kobo` type, `formatNaira()`, `formatBalance()` and `parseNaira()`, with tests | Done (prompts 01, 02) |
-| `packages/accounting/` | Every accounting rule as pure functions: bills, discounts, allocation, credit, reversals, payments, money accounts, statements, payroll, stock, assets, report figures. Golden, unit and property tests at 100% coverage | Done (prompt 02) |
-| `compose.yaml`, `.env.example` | PostgreSQL 16 (Alpine) for local work | Scaffolded, not yet started |
-| `.github/workflows/ci.yml` | Lint, typecheck and test on every push | Running on GitHub |
+| `packages/accounting` | Every accounting rule as tested functions: bills, discounts, payment allocation, credit, reversals, receipts, bank accounts and statements, payroll, stock, assets and report figures | Done |
+| `packages/shared` | Money type and naira formatting, shared by the web app and the API | Done |
+| `apps/web` | The web app: brand colours and fonts set up, no screens yet | Started |
+| `apps/api` | The API: a health check only | Started |
+| Database, sign-in, offline sync, screens, reports, printing, data import | | Next |
 
-Commands are in the Commands section of `CLAUDE.md`.
+## Getting started
 
-## Still to write
+You need [Node.js](https://nodejs.org) 22.22 or later and pnpm 12:
 
-- `docs/06-offline-sync.md`
-- `docs/07-migration-mapping.md`
-- `docs/08-security-data-protection.md`
-- `docs/09-report-definitions.md`
-- `docs/10-print-templates.md`
+```
+npm install -g pnpm@12
+pnpm install
+pnpm dev
+```
 
-Each of these is written by a build prompt (05, 16, 19, 14 and 15) and shown to John before coding.
+The web app opens on http://localhost:5173 and the API on http://localhost:3000.
 
-## Open decisions
+For the local database, copy `.env.example` to `.env`, fill in the values, and run `docker compose up -d`.
 
-Search the docs for **DECIDE**. Each one has a default the code uses until it is confirmed. The open questions at the end of `docs/11-test-cases.md` also need answers.
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `pnpm dev` | Runs the web app and the API, reloading on changes |
+| `pnpm build` | Builds everything |
+| `pnpm test` | Runs all unit tests |
+| `pnpm test:golden` | Runs the accounting worked examples and test cases, which must match to the kobo |
+| `pnpm test:e2e` | Runs the browser tests |
+| `pnpm lint` | Checks code style, including the money rules |
+| `pnpm typecheck` | Checks types |
+| `pnpm --filter @divhelp/accounting coverage` | Test coverage of the accounting rules, which must stay at 100% |
+
+## Project layout
+
+```
+apps/
+  web/            The web app (React, Vite, installable and offline)
+  api/            The API (NestJS, PostgreSQL)
+packages/
+  accounting/     Every calculation, as pure functions with their tests
+  shared/         Types and money helpers used by both apps
+```
+
+## Rules for anyone changing the code
+
+- **Money is whole kobo** in a `bigint`: ₦1,250.50 is `125050n`. Never use decimals for money. Lint blocks `parseFloat`, `toFixed` and `Number()` in the money packages.
+- **Every calculation lives in `packages/accounting`.** The apps call it; they never work money out themselves.
+- **Nothing is edited or deleted** in the money records. A mistake is fixed with a reversal, so the history always adds up.
+- **Every change keeps the tests passing**, including the golden tests and 100% coverage of the accounting package.
+
+The product specs and accounting rules are kept private and are not in this repository.
