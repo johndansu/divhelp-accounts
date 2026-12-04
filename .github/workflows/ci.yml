@@ -23,3 +23,33 @@ jobs:
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
+
+  # Schema, append-only locks and seed, against a real PostgreSQL 16.
+  database:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: divhelp
+          # A throwaway container that lives only for this job: not a secret.
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: divhelp
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U divhelp -d divhelp"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_OWNER_URL: postgres://divhelp:ci-only-password@localhost:5432/divhelp
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test:db

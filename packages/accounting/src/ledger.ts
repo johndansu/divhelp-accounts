@@ -97,7 +97,7 @@ export function balanceStatus(balanceKobo: bigint): BalanceStatus {
   return { kind: 'paid', amountKobo: 0n };
 }
 
-/** Ids of entries that have been reversed: the cache behind "is_reversed" and "Reversed". */
+/** Ids of entries that have been reversed, worked out from the reversals: nothing is stored. */
 export function reversedEntryIds(entries: readonly LedgerEntry[]): Set<string> {
   const ids = new Set<string>();
   for (const entry of entries) {

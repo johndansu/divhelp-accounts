@@ -1,0 +1,118 @@
+import { pgEnum } from 'drizzle-orm/pg-core';
+
+// Every enum in docs/02-data-model.md. Values are stored as written there.
+
+export const userRole = pgEnum('user_role', ['proprietor', 'admin', 'accountant']);
+
+export const auditAction = pgEnum('audit_action', [
+  'create',
+  'approve',
+  'reject',
+  'reverse',
+  'update_setup',
+  'login',
+  'export',
+]);
+
+export const approvalKind = pgEnum('approval_kind', [
+  'reversal',
+  'discount',
+  'credit_transfer',
+  'refund',
+  'write_off',
+  'payroll',
+  'stock_adjustment',
+]);
+
+export const approvalStatus = pgEnum('approval_status', ['pending', 'approved', 'rejected']);
+
+export const termName = pgEnum('term_name', ['first', 'second', 'third']);
+
+export const termStatus = pgEnum('term_status', ['planned', 'open', 'closed']);
+
+export const studentStatus = pgEnum('student_status', ['active', 'withdrawn', 'graduated']);
+
+export const gender = pgEnum('gender', ['female', 'male']);
+
+export const feeItemKind = pgEnum('fee_item_kind', ['compulsory', 'optional', 'one_off', 'stock']);
+
+export const discountValueKind = pgEnum('discount_value_kind', ['percent', 'fixed']);
+
+export const discountScope = pgEnum('discount_scope', ['bill', 'item']);
+
+export const discountSplit = pgEnum('discount_split', ['by_size', 'priority_first']);
+
+export const billLineKind = pgEnum('bill_line_kind', ['charge', 'discount']);
+
+export const entryType = pgEnum('entry_type', [
+  'charge',
+  'discount',
+  'payment',
+  'credit_transfer_out',
+  'credit_transfer_in',
+  'refund',
+  'write_off',
+  'reversal',
+]);
+
+export const paymentMethod = pgEnum('payment_method', ['bank_transfer', 'cash', 'pos']);
+
+export const moneyAccountKind = pgEnum('money_account_kind', ['bank', 'cash']);
+
+export const movementDirection = pgEnum('movement_direction', ['in', 'out']);
+
+export const cashSource = pgEnum('cash_source', [
+  'payment',
+  'other_income',
+  'expense',
+  'payroll',
+  'refund',
+  'transfer',
+  'asset_purchase',
+]);
+
+export const statementLineStatus = pgEnum('statement_line_status', [
+  'unmatched',
+  'matched',
+  'skipped',
+]);
+
+export const matchSource = pgEnum('match_source', [
+  'payment',
+  'other_income',
+  'expense',
+  'transfer',
+  'payroll',
+  'refund',
+]);
+
+export const staffType = pgEnum('staff_type', ['teaching', 'non_teaching']);
+
+export const staffStatus = pgEnum('staff_status', ['active', 'left']);
+
+export const payComponentKind = pgEnum('pay_component_kind', [
+  'earning',
+  'deduction',
+  'employer_contribution',
+]);
+
+export const payCalc = pgEnum('pay_calc', ['fixed', 'percent_of', 'band_table', 'loan']);
+
+export const loanStatus = pgEnum('loan_status', ['active', 'cleared']);
+
+export const payrollStatus = pgEnum('payroll_status', ['draft', 'submitted', 'approved', 'paid']);
+
+export const stockMovementType = pgEnum('stock_movement_type', [
+  'purchase',
+  'sale',
+  'issue',
+  'adjustment',
+  'count_adjustment',
+  'opening',
+]);
+
+export const stockCountStatus = pgEnum('stock_count_status', ['open', 'posted']);
+
+export const assetStatus = pgEnum('asset_status', ['in_use', 'disposed']);
+
+export const disposalKind = pgEnum('disposal_kind', ['sold', 'scrapped', 'stolen', 'donated']);

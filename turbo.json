@@ -18,6 +18,10 @@
       "dependsOn": ["^build"],
       "cache": false,
       "persistent": true
+    },
+    "test:db": {
+      "dependsOn": ["^build"],
+      "cache": false
     }
   }
 }

@@ -11,7 +11,10 @@ if (first.status !== 0) process.exit(first.status ?? 1);
 
 const children = [
   spawn('tsc', [...project, '--watch', '--preserveWatchOutput'], { stdio: 'inherit', shell }),
-  spawn(process.execPath, ['--watch', 'dist/main.js'], { stdio: 'inherit' }),
+  // The API reads DATABASE_URL and the rest from the repo's .env.
+  spawn(process.execPath, ['--env-file-if-exists=../../.env', '--watch', 'dist/main.js'], {
+    stdio: 'inherit',
+  }),
 ];
 
 function stop() {

@@ -11,9 +11,12 @@
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
     "test:golden": "turbo run test:golden",
+    "test:db": "turbo run test:db",
     "test:e2e": "pnpm --filter @divhelp/web test:e2e",
     "lint": "eslint . && prettier --check .",
-    "format": "prettier --write ."
+    "format": "prettier --write .",
+    "db:migrate": "pnpm --filter @divhelp/api db:migrate",
+    "db:seed": "pnpm --filter @divhelp/api db:seed"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

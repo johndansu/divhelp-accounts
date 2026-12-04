@@ -6,3 +6,4 @@ export {
   parseNaira,
   NairaParseError,
 } from './money.js';
+export { newId } from './ids.js';
