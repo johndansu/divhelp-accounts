@@ -45,3 +45,8 @@ desktop.ini
 .idea/
 .vscode/*
 !.vscode/extensions.json
+
+# Specs, build prompts and Claude instructions stay on this PC only (John, 4 Dec 2026).
+# The repo is public: README.md is the only Markdown file published.
+*.md
+!/README.md

@@ -6,6 +6,8 @@ Live PRD (source of truth for scope): https://claude.ai/artifact/NVSupDWDdYBWDaF
 
 ## What's in this folder
 
+The specs (`docs/`), build prompts (`prompts/`), `CLAUDE.md` and the Claude skills are kept private and are not in the public repository.
+
 | File | What it is | Status |
 | --- | --- | --- |
 | `CLAUDE.md` | Instructions for AI coding sessions: stack, rules, definition of done | Stack and sign-in confirmed |
