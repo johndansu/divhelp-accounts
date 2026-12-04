@@ -89,6 +89,65 @@ export class DevicesController {
     return { registered: true };
   }
 
+  /**
+   * docs/06 §6: a PC whose browser data was cleared comes back as a new browser. An Admin,
+   * signed in on it, says which PC it is, so it keeps its letter and its receipt numbering
+   * instead of starting a new series. The browser's device cookie moves to that PC's record.
+   */
+  @Post(':id/relink-this-pc')
+  @Can('device.manage')
+  @HttpCode(200)
+  async relinkThisPc(@Param('id', ParseUUIDPipe) id: string, @CurrentActor() actor: Actor) {
+    if (id === actor.deviceId) throw new ConflictException('This browser is already that PC.');
+    await this.database.db.transaction(async (tx) => {
+      const [current] = await tx
+        .select()
+        .from(devices)
+        .where(eq(devices.id, actor.deviceId))
+        .for('update');
+      const [target] = await tx.select().from(devices).where(eq(devices.id, id)).for('update');
+      if (current === undefined || target === undefined) throw new NotFoundException('No such PC.');
+      if (current.receiptPrefix !== null) {
+        throw new ConflictException(
+          `This browser is already ${current.name}, with the letter ${current.receiptPrefix}.`,
+        );
+      }
+      if (target.receiptPrefix === null) {
+        throw new ConflictException(`${target.name} is not an office PC with a receipt letter.`);
+      }
+      if (!target.isActive) {
+        throw new ConflictException(
+          `${target.name} was removed. Register this PC with a new letter.`,
+        );
+      }
+      // Whoever still holds the PC's old cookie is signed out: that cookie stops working.
+      await tx
+        .update(sessions)
+        .set({ endedAt: new Date(), endReason: 'device_relinked', updatedAt: new Date() })
+        .where(and(eq(sessions.deviceId, target.id), isNull(sessions.endedAt)));
+      await tx
+        .update(devices)
+        .set({ tokenHash: null, isActive: false, updatedAt: new Date() })
+        .where(eq(devices.id, current.id));
+      await tx
+        .update(devices)
+        .set({ tokenHash: current.tokenHash, updatedAt: new Date() })
+        .where(eq(devices.id, target.id));
+      await tx
+        .update(sessions)
+        .set({ deviceId: target.id, updatedAt: new Date() })
+        .where(eq(sessions.id, actor.sessionId));
+      await writeAudit(tx, actor, {
+        action: 'update_setup',
+        entityType: 'devices',
+        entityId: target.id,
+        before: { browserDeviceId: current.id },
+        after: { relinked: true, name: target.name, receiptPrefix: target.receiptPrefix },
+      });
+    });
+    return { relinked: true };
+  }
+
   /** For a PC that is lost, stolen or replaced: everyone on it is signed out at once. */
   @Post(':id/remove')
   @Can('device.manage')

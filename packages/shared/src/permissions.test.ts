@@ -25,6 +25,8 @@ const DOC: readonly [Action, string, string, string][] = [
   ['receipt.print', '✓', '✓', '✓'],
   ['payment.duplicate_override', '✓', '✓', '✗'],
   ['payment.reverse', 'R', 'A', 'A'],
+  ['receipt.cancel_refused', '✗', '✓', '✗'],
+  ['sync_flag.resolve', '✗', '✓', '✗'],
   ['entry.reverse_closed_term', 'R', 'R', 'A'],
   ['credit.move', 'R', 'A', 'A'],
   ['credit.refund', 'R', 'R', 'A'],

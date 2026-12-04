@@ -12,7 +12,7 @@ import {
   varchar,
   type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
-import { stamp } from './columns.js';
+import { stamp, xid8 } from './columns.js';
 import { approvalKind, approvalStatus, auditAction, sessionStage, userRole } from './enums.js';
 
 /**
@@ -27,6 +27,11 @@ export const shared = () => ({
   deviceId: uuid('device_id').references((): AnyPgColumn => devices.id),
   updatedAt: stamp('updated_at').notNull().defaultNow(),
   version: integer('version').notNull().default(1),
+  // The transaction that last wrote the row, stamped by a trigger, so the office PCs can
+  // download only what changed without ever missing a row (docs/06 §5).
+  syncTxid: xid8('sync_txid')
+    .notNull()
+    .default(sql`pg_current_xact_id()`),
 });
 
 /**

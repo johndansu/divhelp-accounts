@@ -20,8 +20,9 @@ export default defineConfig({
         icons: [],
       },
       workbox: {
-        // Fonts are self-hosted and precached so the app looks the same offline.
-        globPatterns: ['**/*.{js,css,html,woff2}'],
+        // Fonts are self-hosted and precached so the app looks the same offline, and so is
+        // sqlite3.wasm: the PC's database must open with no connection (docs/06).
+        globPatterns: ['**/*.{js,css,html,woff2,wasm}'],
       },
     }),
   ],
@@ -31,9 +32,16 @@ export default defineConfig({
     // The API on the same origin, as Nginx serves it in production, so the SameSite=Strict
     // sign-in cookies are sent and no CORS is needed.
     proxy: {
-      '/api': { target: 'http://localhost:3000', rewrite: (path) => path.replace(/^\/api/, '') },
+      '/api': {
+        // The browser tests point this at their own API on another port.
+        target: process.env.DIVHELP_API_URL ?? 'http://localhost:3000',
+        rewrite: (path) => path.replace(/^\/api/, ''),
+      },
     },
   },
+  // SQLite ships its own WebAssembly file, which Vite's pre-bundling would lose.
+  optimizeDeps: { exclude: ['@sqlite.org/sqlite-wasm'] },
+  worker: { format: 'es' },
   test: {
     exclude: [...configDefaults.exclude, 'e2e/**'],
     passWithNoTests: true,

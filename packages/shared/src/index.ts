@@ -23,3 +23,5 @@ export {
   type Role,
 } from './permissions.js';
 export * from './requests.js';
+export * from './sync.js';
+export * from './sync-tables.js';

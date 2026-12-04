@@ -50,3 +50,6 @@ desktop.ini
 # The repo is public: README.md is the only Markdown file published.
 *.md
 !/README.md
+
+# Written by the browser tests' API: test logins for a throwaway database.
+apps/web/e2e/.fixtures.json

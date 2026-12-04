@@ -24,7 +24,7 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
 
-  # Schema, append-only locks and seed, against a real PostgreSQL 16.
+  # Schema, append-only locks, seed, sync and the browser tests, against a real PostgreSQL 16.
   database:
     runs-on: ubuntu-latest
     services:
@@ -53,3 +53,6 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm test:db
+      # The browser tests (offline and sync) start their own API on a throwaway database here.
+      - run: pnpm --filter @divhelp/web exec playwright install --with-deps chromium
+      - run: pnpm test:e2e

@@ -14,6 +14,7 @@
     "db:migrate": "tsc -p tsconfig.build.json && node --env-file-if-exists=../../.env dist/db/migrate-cli.js",
     "db:seed": "tsc -p tsconfig.build.json && node --env-file-if-exists=../../.env dist/db/seed-cli.js",
     "db:studio": "drizzle-kit studio",
+    "sync:manifest": "tsc -p tsconfig.build.json && node dist/sync/manifest-cli.js && prettier --write src/sync",
     "db:create-admin": "tsc -p tsconfig.build.json && node --env-file-if-exists=../../.env dist/db/create-admin-cli.js"
   },
   "dependencies": {

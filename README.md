@@ -20,9 +20,11 @@ There is nothing to download from an app store, and updates arrive by themselves
 | `packages/accounting` | Every accounting rule as tested functions: bills, discounts, payment allocation, credit, reversals, receipts, bank accounts and statements, payroll, stock, assets and report figures | Done |
 | `packages/shared` | Money type, naira formatting and record ids, shared by the web app and the API | Done |
 | Database | Every table, with money records locked against changes inside PostgreSQL itself, and sample data for a school of 300 students | Done |
-| `apps/web` | The web app: brand colours and fonts set up, no screens yet | Started |
-| `apps/api` | The API: database connection, nightly balance check and a health check | Started |
-| Sign-in, offline sync, screens, reports, printing, data import | | Next |
+| `apps/web` | The web app: brand colours and fonts, the PIN unlock, and each office PC's own copy of the data, which works offline and syncs with the server. No screens yet | Started |
+| `apps/api` | The API: database, nightly balance check, sign-in with roles and approvals, and sync with the office PCs | Started |
+| Sign-in, roles and approvals | Passwords, authenticator codes, registered office PCs, permissions checked on every request | Done |
+| Offline sync | Payments saved on an office PC with no internet, then sent and checked by the server. Receipt numbers never clash; a bank reference used twice is flagged for an Admin | Done |
+| Screens, reports, printing, data import | | Next |
 
 ## Getting started
 
@@ -56,7 +58,7 @@ The last line prints a temporary password. Sign in with it and set up an authent
 | `pnpm test` | Runs all unit tests |
 | `pnpm test:golden` | Runs the accounting worked examples and test cases, which must match to the kobo |
 | `pnpm test:db` | Runs the database tests in a throwaway database (needs Docker running) |
-| `pnpm test:e2e` | Runs the browser tests |
+| `pnpm test:e2e` | Runs the browser tests, including offline and sync, against their own throwaway database (needs Docker running) |
 | `pnpm db:migrate` | Brings the database up to date and creates the API's own database login |
 | `pnpm db:seed` | Fills an empty database with sample data |
 | `pnpm db:create-admin` | Creates a Proprietor or Admin login and prints its temporary password |

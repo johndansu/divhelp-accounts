@@ -1,0 +1,162 @@
+import { Inject, Injectable } from '@nestjs/common';
+import { canStart, type SyncAction, type UploadEntry, type UploadResult } from '@divhelp/shared';
+import { and, eq } from 'drizzle-orm';
+import type { Actor } from '../auth/actor.js';
+import { Database, type Tx } from '../db/database.js';
+import { devices, sessions, syncUploads, users } from '../db/schema/index.js';
+import { Refusal, type Saved, type UploadContext } from './context.js';
+import { cancelRefusedPayment, recordPayment, seeReceiptNumber } from './payment-uploads.js';
+
+type Handler = (tx: Tx, context: UploadContext, payload: unknown) => Promise<Saved>;
+
+const HANDLERS: Record<SyncAction, Handler> = {
+  'payment.record': recordPayment,
+  'receipt.cancel_refused': cancelRefusedPayment,
+};
+
+/** PostgreSQL's integrity errors (class 23) are the same every time: refuse, do not retry. */
+function integrityError(error: unknown): { constraint: string | undefined } | null {
+  const cause = (error as { cause?: unknown })?.cause ?? error;
+  const code = (cause as { code?: unknown })?.code;
+  if (typeof code === 'string' && code.startsWith('23')) {
+    return { constraint: (cause as { constraint?: string }).constraint };
+  }
+  return null;
+}
+
+/**
+ * docs/06 §4. Each entry is handled on its own, in its own transaction, in the order the PC
+ * made them. The answer is kept, so an entry sent again gets the same answer and changes
+ * nothing.
+ */
+@Injectable()
+export class SyncUploads {
+  constructor(@Inject(Database) private readonly database: Database) {}
+
+  async upload(uploader: Actor, entries: readonly UploadEntry[]): Promise<UploadResult[]> {
+    const [device] = await this.database.db
+      .select({ id: devices.id, receiptPrefix: devices.receiptPrefix })
+      .from(devices)
+      .where(eq(devices.id, uploader.deviceId));
+    if (device?.receiptPrefix == null) throw new Error('Uploads come only from office PCs.');
+    const results: UploadResult[] = [];
+    for (const entry of entries) {
+      results.push(
+        await this.one(uploader, { id: device.id, receiptPrefix: device.receiptPrefix }, entry),
+      );
+    }
+    return results;
+  }
+
+  private async one(
+    uploader: Actor,
+    device: UploadContext['device'],
+    entry: UploadEntry,
+  ): Promise<UploadResult> {
+    const earlier = await this.answered(entry.id);
+    if (earlier !== null) return earlier;
+
+    const now = new Date();
+    const made = new Date(entry.madeAt);
+    // A PC clock set in the future must not put records ahead of the server's.
+    const madeAt = made.getTime() > now.getTime() ? now : made;
+
+    try {
+      const author = await this.author(entry, device.id);
+      const context: UploadContext = { entryId: entry.id, author, device, madeAt };
+      const saved = await this.database.db.transaction(async (tx) => {
+        const result = await HANDLERS[entry.action](tx, context, entry.payload);
+        await tx.insert(syncUploads).values({
+          id: entry.id,
+          action: entry.action,
+          status: result.flag === null ? 'accepted' : 'flagged',
+          reason: result.flag,
+          madeAt,
+          createdBy: author.userId,
+          deviceId: device.id,
+          uploadedBy: uploader.userId,
+        });
+        return result;
+      });
+      return saved.flag === null
+        ? { id: entry.id, status: 'accepted' }
+        : { id: entry.id, status: 'flagged', reason: saved.flag };
+    } catch (error) {
+      if (!(error instanceof Refusal)) {
+        const integrity = integrityError(error);
+        // The same entry arrived twice at once: the first one's answer stands.
+        if (integrity?.constraint === 'sync_uploads_pkey') {
+          return (await this.answered(entry.id)) as UploadResult;
+        }
+        if (integrity === null) throw error;
+      }
+      const reason =
+        error instanceof Refusal
+          ? error.message
+          : 'The server could not save this record as it is. Ask an Admin.';
+      return this.refuse(uploader, device, entry, madeAt, reason);
+    }
+  }
+
+  /** The author must be active, allowed to do this, and have signed in on this PC before. */
+  private async author(entry: UploadEntry, deviceId: string): Promise<UploadContext['author']> {
+    const [person] = await this.database.db
+      .select({ id: users.id, role: users.role, isActive: users.isActive })
+      .from(users)
+      .where(eq(users.id, entry.authorId));
+    if (person === undefined || !person.isActive) {
+      throw new Refusal('The person who made this is no longer an active user. Ask an Admin.');
+    }
+    if (!canStart(person.role, entry.action)) {
+      throw new Refusal('The person who made this is not allowed to do it.');
+    }
+    const [signedIn] = await this.database.db
+      .select({ id: sessions.id })
+      .from(sessions)
+      .where(and(eq(sessions.userId, person.id), eq(sessions.deviceId, deviceId)))
+      .limit(1);
+    if (signedIn === undefined) {
+      throw new Refusal('The person who made this has never signed in on this PC.');
+    }
+    return { userId: person.id, role: person.role, deviceId };
+  }
+
+  private async refuse(
+    uploader: Actor,
+    device: UploadContext['device'],
+    entry: UploadEntry,
+    madeAt: Date,
+    reason: string,
+  ): Promise<UploadResult> {
+    await this.database.db.transaction(async (tx) => {
+      // docs/06 §6: a receipt number the server has seen is never handed out again, even
+      // on a payment it refused.
+      if (entry.action === 'payment.record') await seeReceiptNumber(tx, device, entry.payload);
+      await tx
+        .insert(syncUploads)
+        .values({
+          id: entry.id,
+          action: entry.action,
+          status: 'refused',
+          reason,
+          madeAt,
+          createdBy: null,
+          deviceId: device.id,
+          uploadedBy: uploader.userId,
+        })
+        .onConflictDoNothing();
+    });
+    return (await this.answered(entry.id)) as UploadResult;
+  }
+
+  private async answered(entryId: string): Promise<UploadResult | null> {
+    const [row] = await this.database.db
+      .select({ status: syncUploads.status, reason: syncUploads.reason })
+      .from(syncUploads)
+      .where(eq(syncUploads.id, entryId));
+    if (row === undefined) return null;
+    return row.status === 'accepted'
+      ? { id: entryId, status: 'accepted' }
+      : { id: entryId, status: row.status, reason: row.reason ?? '' };
+  }
+}

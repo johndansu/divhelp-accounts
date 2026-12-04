@@ -1,0 +1,178 @@
+import type { LocalDb, Row, SqlValue, Statement } from './db.js';
+import { Offline, SyncEngine, type Transport } from './engine.js';
+import {
+  cancelRefused,
+  localBalance,
+  recordPayment,
+  sendRefusedAgain,
+  type PaymentInput,
+  type Saver,
+} from './payments.js';
+import { prepareSchema, readMeta, writeMeta } from './schema.js';
+import type { WorkerReply, WorkerRequest } from './worker.js';
+
+/** LocalDb for the browser: every call goes to the SQLite worker. */
+class WorkerDb implements LocalDb {
+  private next = 1;
+  private readonly waiting = new Map<
+    number,
+    { resolve: (value: unknown) => void; reject: (error: Error) => void }
+  >();
+
+  constructor(private readonly worker: Worker) {
+    worker.onmessage = (event: MessageEvent<WorkerReply>) => {
+      const reply = event.data;
+      const call = this.waiting.get(reply.id);
+      this.waiting.delete(reply.id);
+      if (reply.ok) call?.resolve(reply.result);
+      else call?.reject(new Error(reply.message));
+    };
+  }
+
+  private send(
+    request: WorkerRequest extends infer R ? (R extends unknown ? Omit<R, 'id'> : never) : never,
+  ): Promise<unknown> {
+    const id = this.next++;
+    return new Promise((resolve, reject) => {
+      this.waiting.set(id, { resolve, reject });
+      this.worker.postMessage({ ...request, id });
+    });
+  }
+
+  all(sql: string, params: readonly SqlValue[] = []): Promise<Row[]> {
+    return this.send({ kind: 'all', sql, params }) as Promise<Row[]>;
+  }
+
+  async batch(statements: readonly Statement[]): Promise<void> {
+    await this.send({ kind: 'batch', statements });
+  }
+}
+
+/** The API through the same origin (/api), as Nginx serves it. No answer at all means offline. */
+export function fetchTransport(base = '/api'): Transport {
+  const call = async (path: string, init: RequestInit) => {
+    if (!navigator.onLine) throw new Offline('The browser is offline.');
+    let response: Response;
+    try {
+      response = await fetch(base + path, { credentials: 'same-origin', ...init });
+    } catch {
+      throw new Offline('The server could not be reached.');
+    }
+    // A proxy with no API behind it answers 502-504: treat that as offline too.
+    if (response.status >= 502 && response.status <= 504)
+      throw new Offline('The server is not answering.');
+    const text = await response.text();
+    return { status: response.status, body: text === '' ? null : (JSON.parse(text) as unknown) };
+  };
+  return {
+    get: (path) => call(path, { method: 'GET' }),
+    post: (path, body) =>
+      call(path, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      }),
+  };
+}
+
+export interface LocalData {
+  readonly db: LocalDb;
+  readonly engine: SyncEngine;
+  /** The person signed in on this PC, or the last one, for work saved offline. */
+  saver(): Promise<Saver>;
+  recordPayment(input: PaymentInput): Promise<{ paymentId: string; receiptNo: string }>;
+  sendRefusedAgain(queueId: string): Promise<string>;
+  cancelRefused(queueId: string, reason: string): Promise<string>;
+  balance(studentId: string): Promise<bigint>;
+  close(): void;
+}
+
+/** docs/06 §2: one tab owns the PC's database; a second tab is told so. */
+export class OpenInAnotherTab extends Error {
+  constructor() {
+    super('Divhelp is open in another tab.');
+  }
+}
+
+function holdTheTab(): Promise<() => void> {
+  return new Promise((resolve, reject) => {
+    void navigator.locks.request('divhelp-local-database', { ifAvailable: true }, (lock) => {
+      if (lock === null) {
+        reject(new OpenInAnotherTab());
+        return undefined;
+      }
+      // Held until the tab closes, or close() lets go.
+      return new Promise<void>((release) => resolve(release));
+    });
+  });
+}
+
+/** Who this PC is, from the server when it answers. Kept for when it does not. */
+async function refreshIdentity(db: LocalDb, transport: Transport): Promise<void> {
+  try {
+    const me = await transport.get('/auth/me');
+    if (me.status !== 200) return;
+    const body = me.body as {
+      user: { id: string };
+      device: { id: string; receiptPrefix: string | null };
+    };
+    await db.batch([
+      writeMeta('device_id', body.device.id),
+      writeMeta('receipt_prefix', body.device.receiptPrefix),
+      writeMeta('user_id', body.user.id),
+    ]);
+  } catch (error) {
+    if (!(error instanceof Offline)) throw error;
+  }
+}
+
+/** Opens the PC's copy and starts syncing in the background (docs/06 §10). */
+export async function openLocalData(): Promise<LocalData> {
+  const release = await holdTheTab();
+  // Ask the browser not to clear this storage to free space (docs/06 §2).
+  await navigator.storage?.persist?.();
+  const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
+  const db = new WorkerDb(worker);
+  await prepareSchema(db);
+  const transport = fetchTransport();
+  await refreshIdentity(db, transport);
+  const engine = new SyncEngine(db, transport);
+
+  const kick = () => void engine.syncNow();
+  const timer = setInterval(() => {
+    if (engine.due()) kick();
+  }, 5_000);
+  window.addEventListener('online', kick);
+  kick();
+
+  const saver = async (): Promise<Saver> => {
+    const userId = await readMeta(db, 'user_id');
+    const deviceId = await readMeta(db, 'device_id');
+    if (userId === null || deviceId === null) throw new Error('Sign in on this PC first.');
+    return { userId, deviceId };
+  };
+  const afterSave = <T>(result: T): T => {
+    // Online, every save goes up at once (docs/06 §10).
+    kick();
+    return result;
+  };
+
+  return {
+    db,
+    engine,
+    saver,
+    recordPayment: async (input) =>
+      afterSave(await recordPayment(db, input, await saver(), new Date())),
+    sendRefusedAgain: async (queueId) =>
+      afterSave(await sendRefusedAgain(db, queueId, await saver(), new Date())),
+    cancelRefused: async (queueId, reason) =>
+      afterSave(await cancelRefused(db, queueId, reason, await saver(), new Date())),
+    balance: (studentId) => localBalance(db, studentId),
+    close() {
+      clearInterval(timer);
+      window.removeEventListener('online', kick);
+      worker.terminate();
+      release();
+    },
+  };
+}

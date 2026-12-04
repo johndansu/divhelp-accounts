@@ -55,7 +55,11 @@ export async function studentEntries(tx: Tx, studentId: string): Promise<LedgerE
  * Rules §6: which charges each payment pays for, rebuilt from scratch from the student's
  * ledger whenever it changes, inside the same transaction as that change.
  */
-export async function rebuildAllocations(tx: Tx, studentId: string, actor: Actor): Promise<void> {
+export async function rebuildAllocations(
+  tx: Tx,
+  studentId: string,
+  actor: Pick<Actor, 'userId' | 'deviceId'>,
+): Promise<void> {
   const entries = await studentEntries(tx, studentId);
   const { termRank } = await loadTerms(tx);
   const priorities = await tx

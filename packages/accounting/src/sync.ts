@@ -1,0 +1,62 @@
+import { RECEIPT_MIN_DIGITS } from './defaults.js';
+import { normalizeReference } from './payments.js';
+import { ok, refuse, type Result } from './result.js';
+import type { TermStatus } from './reversals.js';
+
+// The rules a payment saved offline is checked against again when it reaches the server
+// (docs/06-offline-sync.md). The PC applies the same rules before saving.
+
+const RECEIPT_NO = new RegExp(`^([A-Z]+)-(\\d{${RECEIPT_MIN_DIGITS},})$`);
+
+/** The reverse of formatReceiptNo: "A-000123" is PC A's receipt 123. */
+export function parseReceiptNo(receiptNo: string): { prefix: string; sequence: number } | null {
+  const match = RECEIPT_NO.exec(receiptNo);
+  if (match === null) return null;
+  const sequence = Number.parseInt(match[2] as string, 10);
+  if (!Number.isSafeInteger(sequence) || sequence < 1) return null;
+  return { prefix: match[1] as string, sequence };
+}
+
+/**
+ * docs/06 §6: a PC carries on from its own next number, or the server's if that is higher,
+ * as it is after the PC's storage was wiped. No jump and no reuse of a number the server
+ * has seen (John, 4 Dec 2026).
+ */
+export function nextReceiptSequence(input: { local: number | null; serverNext: number }): number {
+  return Math.max(input.local ?? 1, input.serverNext);
+}
+
+/** Rules §3: payments are posted while a term is open. A term may close while a PC is offline. */
+export function checkPaymentTerm(termStatus: TermStatus | undefined): Result<true> {
+  if (termStatus === 'open') return ok(true);
+  if (termStatus === 'closed') {
+    return refuse(
+      'term_closed',
+      'The term was closed before this payment was sent. Ask an Admin to check it.',
+    );
+  }
+  return refuse('term_not_open', 'This payment is for a term that is not open.');
+}
+
+/**
+ * Rules §6: a duplicate reference found when a payment syncs (two PCs entered it offline) is
+ * kept and flagged for Admin review. Payments the accountant already saw on the PC and
+ * explained with an override reason are not flagged again.
+ */
+export function duplicatesFoundOnSync(input: {
+  moneyAccountId: string;
+  reference: string;
+  overrodeIds: readonly string[];
+  saved: readonly { id: string; moneyAccountId: string; referenceNormalized: string }[];
+}): string[] {
+  const reference = normalizeReference(input.reference);
+  if (reference === '') return [];
+  return input.saved
+    .filter(
+      (payment) =>
+        payment.moneyAccountId === input.moneyAccountId &&
+        payment.referenceNormalized === reference &&
+        !input.overrodeIds.includes(payment.id),
+    )
+    .map((payment) => payment.id);
+}

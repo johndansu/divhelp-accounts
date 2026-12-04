@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   forgetPin,
   MAX_WRONG_PINS,
@@ -9,6 +9,10 @@ import {
   type PinRecord,
   type PinStore,
 } from './offline-pin.js';
+
+// Each PIN check is deliberately slow (600,000 rounds), and the wrong-PIN tests do seven. With
+// every package's tests running at once they can pass Vitest's 5-second default.
+vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 });
 
 class MemoryStore implements PinStore {
   readonly records = new Map<string, PinRecord>();

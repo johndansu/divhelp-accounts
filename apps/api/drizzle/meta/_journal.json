@@ -22,6 +22,20 @@
       "when": 1796409565154,
       "tag": "0002_sign_in",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796412210119,
+      "tag": "0003_sync",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796412223437,
+      "tag": "0004_sync_protection",
+      "breakpoints": true
     }
   ]
 }

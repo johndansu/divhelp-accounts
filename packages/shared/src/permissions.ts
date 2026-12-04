@@ -74,6 +74,15 @@ export const POLICY = {
   'payment.reverse': rule('Reverse a payment (open term)', ADMIN_OR_PROPRIETOR, {
     approval: 'reversal',
   }),
+  // docs/06 (John, 4 Dec 2026): an Admin deals with what sync could not take or flagged.
+  'receipt.cancel_refused': rule(
+    'Cancel a payment the server refused at sync (its receipt number is kept)',
+    NO_YES_NO,
+  ),
+  'sync_flag.resolve': rule(
+    'Resolve a sync flag (the same reference entered on two PCs)',
+    NO_YES_NO,
+  ),
   'entry.reverse_closed_term': rule('Reverse any entry in a closed term', PROPRIETOR_ONLY, {
     approval: 'reversal',
   }),
