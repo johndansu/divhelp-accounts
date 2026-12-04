@@ -23,6 +23,14 @@ Live PRD (source of truth for scope): https://claude.ai/artifact/NVSupDWDdYBWDaF
 | `.claude/skills/` (build-step and 4 review skills) | `/build-step 07` runs a prompt; `/accounting-audit`, `/design-review`, `/security-data-review` and `/offline-test` run the review prompts. Each reads its file in `prompts/` | Done |
 | `.claude/settings.json` | Project permissions: tests and lint run freely, adding a package always asks, real `.env` files cannot be read | Done |
 | `prompts/` | 20 build and review prompts, in build order (see `prompts/README.md`) | Ready |
+| `apps/web/` | React + Vite PWA. Brand tokens and self-hosted fonts loaded; a token check page only | Scaffolded (prompt 01) |
+| `apps/api/` | NestJS API with `GET /health` | Scaffolded (prompt 01) |
+| `packages/shared/` | `Kobo` type, `formatNaira()` and `parseNaira()`, with tests | Scaffolded (prompt 01) |
+| `packages/accounting/` | Empty, ready for prompt 02 | Scaffolded (prompt 01) |
+| `compose.yaml`, `.env.example` | PostgreSQL 16 (Alpine) for local work | Scaffolded, not yet started |
+| `.github/workflows/ci.yml` | Lint, typecheck and test on every push | Written, not yet run on GitHub |
+
+Commands are in the Commands section of `CLAUDE.md`.
 
 ## Still to write
 

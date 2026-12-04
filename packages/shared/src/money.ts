@@ -1,0 +1,63 @@
+/**
+ * Money is a whole number of kobo (CLAUDE.md rule 1). The brand stops a plain bigint,
+ * such as a count or a sequence number, being passed where money is expected.
+ */
+export type Kobo = bigint & { readonly __brand: 'Kobo' };
+
+export function kobo(value: bigint): Kobo {
+  return value as Kobo;
+}
+
+// The docs show negative line amounts with a true minus sign (−₦12,000), not a hyphen.
+const MINUS = '−';
+
+/**
+ * Formats kobo as naira: "₦1,250,000" with no kobo, "₦1,250.50" with kobo.
+ * Balances are shown in words ("Credit ₦5,000") by the caller; this only formats the amount.
+ */
+export function formatNaira(amount: Kobo): string {
+  const negative = amount < 0n;
+  const abs = negative ? -amount : amount;
+  const naira = groupThousands((abs / 100n).toString());
+  const remainder = abs % 100n;
+  const koboPart = remainder === 0n ? '' : '.' + remainder.toString().padStart(2, '0');
+  return `${negative ? MINUS : ''}₦${naira}${koboPart}`;
+}
+
+function groupThousands(digits: string): string {
+  return digits.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+}
+
+export class NairaParseError extends Error {
+  override name = 'NairaParseError';
+}
+
+const PLAIN = /^\d+(?:\.\d{1,2})?$/;
+const GROUPED = /^\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?$/;
+const TOO_MANY_DECIMALS = /^[\d,]*\.\d{3,}$/;
+
+/**
+ * Reads an amount typed in naira ("45,000", "₦1,250.50", "1250.5") into kobo.
+ * Amounts are entered as positive numbers: the sign of a ledger entry comes from its type.
+ * Anything it cannot read exactly is refused, never rounded, so a typing slip cannot
+ * quietly change an amount.
+ */
+export function parseNaira(input: string): Kobo {
+  const text = input.trim().replace(/^₦\s*/, '');
+
+  if (text === '') {
+    throw new NairaParseError('Enter an amount.');
+  }
+  if (text.startsWith('-') || text.startsWith(MINUS)) {
+    throw new NairaParseError('Enter the amount without a minus sign.');
+  }
+  if (TOO_MANY_DECIMALS.test(text)) {
+    throw new NairaParseError('Use at most 2 digits after the point, for the kobo.');
+  }
+  if (!PLAIN.test(text) && !GROUPED.test(text)) {
+    throw new NairaParseError('Enter an amount in naira, for example 45,000 or 1250.50.');
+  }
+
+  const [whole = '0', fraction = ''] = text.replace(/,/g, '').split('.');
+  return kobo(BigInt(whole) * 100n + BigInt(fraction.padEnd(2, '0')));
+}

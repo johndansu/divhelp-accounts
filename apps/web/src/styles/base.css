@@ -1,0 +1,32 @@
+/* Only tokens from tokens.css (docs/05-brand-tokens.md). No other colours, sizes or spacing. */
+
+html {
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--font-body);
+}
+
+body {
+  margin: 0;
+  font-size: var(--text-md);
+  line-height: 1.5;
+}
+
+h1 {
+  margin: 0 0 var(--space-4);
+  font-family: var(--font-heading);
+  font-weight: 700;
+  font-size: var(--text-3xl);
+  /* 36 / 44 px from the type scale */
+  line-height: calc(44 / 36);
+  color: var(--navy-900);
+}
+
+.page {
+  max-width: 65ch;
+  padding: var(--space-16) var(--space-8);
+}
+
+.code {
+  font-family: var(--font-mono);
+}

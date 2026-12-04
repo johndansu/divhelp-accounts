@@ -1,0 +1,17 @@
+# Specs and prompts are hand-written; Prettier would reflow their tables.
+*.md
+docs/
+prompts/
+.claude/
+
+# Copied exactly from docs/05-brand-tokens.md, and generated from @fontsource: keep byte for byte.
+apps/web/src/styles/tokens.css
+apps/web/src/styles/fonts.css
+
+pnpm-lock.yaml
+**/dist/
+**/dev-dist/
+**/coverage/
+**/playwright-report/
+**/test-results/
+.turbo/
