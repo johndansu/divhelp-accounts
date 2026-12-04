@@ -16,7 +16,8 @@
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
     "db:migrate": "pnpm --filter @divhelp/api db:migrate",
-    "db:seed": "pnpm --filter @divhelp/api db:seed"
+    "db:seed": "pnpm --filter @divhelp/api db:seed",
+    "db:studio": "pnpm --filter @divhelp/api db:studio"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

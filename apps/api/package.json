@@ -12,7 +12,8 @@
     "test:db": "vitest run --config vitest.db.config.mts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsc -p tsconfig.build.json && node --env-file-if-exists=../../.env dist/db/migrate-cli.js",
-    "db:seed": "tsc -p tsconfig.build.json && node --env-file-if-exists=../../.env dist/db/seed-cli.js"
+    "db:seed": "tsc -p tsconfig.build.json && node --env-file-if-exists=../../.env dist/db/seed-cli.js",
+    "db:studio": "drizzle-kit studio"
   },
   "dependencies": {
     "@divhelp/accounting": "workspace:*",
