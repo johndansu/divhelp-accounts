@@ -24,6 +24,16 @@ export function formatNaira(amount: Kobo): string {
   return `${negative ? MINUS : ''}₦${naira}${koboPart}`;
 }
 
+/**
+ * A student's balance in words (rules §1, §2): "Owes ₦78,000", "Paid" or "Credit ₦5,000".
+ * Positive means the student owes; negative means the school holds credit for them.
+ */
+export function formatBalance(balance: Kobo): string {
+  if (balance > 0n) return `Owes ${formatNaira(balance)}`;
+  if (balance < 0n) return `Credit ${formatNaira(kobo(-balance))}`;
+  return 'Paid';
+}
+
 function groupThousands(digits: string): string {
   return digits.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 }

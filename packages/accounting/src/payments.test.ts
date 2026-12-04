@@ -1,0 +1,116 @@
+import { describe, expect, it } from 'vitest';
+import {
+  checkDuplicateReference,
+  formatReceiptNo,
+  normalizeReference,
+  paymentEntry,
+} from './payments.js';
+
+describe('normalizeReference', () => {
+  it('P1: drops spaces and ignores case', () => {
+    expect(normalizeReference(' ft 2309 ab ')).toBe('FT2309AB');
+    expect(normalizeReference('ft\t2309\nab')).toBe('FT2309AB');
+  });
+});
+
+describe('checkDuplicateReference', () => {
+  const existing = [{ moneyAccountId: 'gtb-fees', referenceNormalized: 'FT2309AB' }];
+
+  it('P2: blocks the same reference into the same account', () => {
+    expect(
+      checkDuplicateReference({ moneyAccountId: 'gtb-fees', reference: 'ft 2309ab', existing }),
+    ).toMatchObject({ ok: false, refusal: { code: 'duplicate_reference' } });
+  });
+
+  it('P3: allows the same reference into a different account', () => {
+    expect(
+      checkDuplicateReference({ moneyAccountId: 'access', reference: 'ft 2309ab', existing }),
+    ).toEqual({
+      ok: true,
+      value: { referenceNormalized: 'FT2309AB', duplicate: false, overrideReason: null },
+    });
+  });
+
+  it('P4: saves with a reason, which is kept; a blank reason is not enough', () => {
+    expect(
+      checkDuplicateReference({
+        moneyAccountId: 'gtb-fees',
+        reference: 'ft 2309ab',
+        existing,
+        overrideReason: " It's a different payment ",
+      }),
+    ).toEqual({
+      ok: true,
+      value: {
+        referenceNormalized: 'FT2309AB',
+        duplicate: true,
+        overrideReason: "It's a different payment",
+      },
+    });
+    expect(
+      checkDuplicateReference({
+        moneyAccountId: 'gtb-fees',
+        reference: 'ft 2309ab',
+        existing,
+        overrideReason: ' ',
+      }),
+    ).toMatchObject({ ok: false, refusal: { code: 'duplicate_reference' } });
+  });
+
+  it('never matches on an empty reference, such as cash with no teller number', () => {
+    expect(
+      checkDuplicateReference({
+        moneyAccountId: 'cash',
+        reference: '  ',
+        existing: [{ moneyAccountId: 'cash', referenceNormalized: '' }],
+      }),
+    ).toMatchObject({ ok: true, value: { duplicate: false } });
+  });
+});
+
+describe('formatReceiptNo', () => {
+  it('P5: device prefix and a six-digit sequence', () => {
+    expect(formatReceiptNo('A', 123)).toBe('A-000123');
+    expect(formatReceiptNo('A', 1)).toBe('A-000001');
+    expect(formatReceiptNo('B', 999_999)).toBe('B-999999');
+  });
+
+  it('carries on with seven digits past 999,999 (defaults.ts)', () => {
+    expect(formatReceiptNo('A', 1_000_000)).toBe('A-1000000');
+  });
+
+  it.each([
+    ['a', 1],
+    ['', 1],
+    ['A1', 1],
+    ['A', 0],
+    ['A', 1.5],
+    ['A', -3],
+  ])('refuses prefix "%s" with sequence %s', (prefix, sequence) => {
+    expect(() => formatReceiptNo(prefix, sequence)).toThrow(RangeError);
+  });
+});
+
+describe('paymentEntry', () => {
+  it('posts the payment as a negative entry', () => {
+    expect(paymentEntry({ amountKobo: 10_000_000n, postedOn: '2026-09-08', termId: 't1' })).toEqual(
+      {
+        ok: true,
+        value: {
+          termId: 't1',
+          entryType: 'payment',
+          amountKobo: -10_000_000n,
+          postedOn: '2026-09-08',
+        },
+      },
+    );
+  });
+
+  it('refuses ₦0 or less; part payments of any size are fine', () => {
+    expect(paymentEntry({ amountKobo: 0n, postedOn: '2026-09-08', termId: 't1' })).toMatchObject({
+      ok: false,
+      refusal: { code: 'amount_not_positive' },
+    });
+    expect(paymentEntry({ amountKobo: 1n, postedOn: '2026-09-08', termId: 't1' }).ok).toBe(true);
+  });
+});

@@ -27,10 +27,10 @@ The specs (`docs/`), build prompts (`prompts/`), `CLAUDE.md` and the Claude skil
 | `prompts/` | 20 build and review prompts, in build order (see `prompts/README.md`) | Ready |
 | `apps/web/` | React + Vite PWA. Brand tokens and self-hosted fonts loaded; a token check page only | Scaffolded (prompt 01) |
 | `apps/api/` | NestJS API with `GET /health` | Scaffolded (prompt 01) |
-| `packages/shared/` | `Kobo` type, `formatNaira()` and `parseNaira()`, with tests | Scaffolded (prompt 01) |
-| `packages/accounting/` | Empty, ready for prompt 02 | Scaffolded (prompt 01) |
+| `packages/shared/` | `Kobo` type, `formatNaira()`, `formatBalance()` and `parseNaira()`, with tests | Done (prompts 01, 02) |
+| `packages/accounting/` | Every accounting rule as pure functions: bills, discounts, allocation, credit, reversals, payments, money accounts, statements, payroll, stock, assets, report figures. Golden, unit and property tests at 100% coverage | Done (prompt 02) |
 | `compose.yaml`, `.env.example` | PostgreSQL 16 (Alpine) for local work | Scaffolded, not yet started |
-| `.github/workflows/ci.yml` | Lint, typecheck and test on every push | Written, not yet run on GitHub |
+| `.github/workflows/ci.yml` | Lint, typecheck and test on every push | Running on GitHub |
 
 Commands are in the Commands section of `CLAUDE.md`.
 

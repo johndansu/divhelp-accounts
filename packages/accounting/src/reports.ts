@@ -1,0 +1,161 @@
+import { allocate } from './allocation.js';
+import { isOnOrBetween, type IsoDate } from './dates.js';
+import { stockValue, type StockState } from './inventory.js';
+import type { EntryType, LedgerEntry } from './ledger.js';
+import { BASIS_POINTS, roundHalfUp, sumKobo } from './money.js';
+import { isPriorTermAdjustment, type TermStatus } from './reversals.js';
+
+/** Rules §15 "Expected fees (term)": the sum of net bills, without brought forward. */
+export function expectedFees(bills: readonly { netKobo: bigint }[]): bigint {
+  return sumKobo(bills.map((bill) => bill.netKobo));
+}
+
+/**
+ * The original entry of each reversal posted in the period, when it is of the given type.
+ * A reversal counts in the period it is posted (rules §8), never back in the original's.
+ */
+function reversalsInPeriod(
+  entries: readonly LedgerEntry[],
+  originalType: EntryType,
+  from: IsoDate,
+  to: IsoDate,
+): { reversal: LedgerEntry; original: LedgerEntry }[] {
+  const byId = new Map(entries.map((entry) => [entry.id, entry]));
+  return entries.flatMap((reversal) => {
+    if (reversal.entryType !== 'reversal' || !isOnOrBetween(reversal.postedOn, from, to)) return [];
+    const original = byId.get(reversal.reversesEntryId ?? '');
+    return original?.entryType === originalType ? [{ reversal, original }] : [];
+  });
+}
+
+/**
+ * Rules §15 "Collected (period)": payments posted in the period, less reversals of
+ * payments posted in the period. Pass every entry that might be an original.
+ */
+export function collectedInPeriod(
+  entries: readonly LedgerEntry[],
+  from: IsoDate,
+  to: IsoDate,
+): bigint {
+  const paid = entries.filter(
+    (entry) => entry.entryType === 'payment' && isOnOrBetween(entry.postedOn, from, to),
+  );
+  const reversed = reversalsInPeriod(entries, 'payment', from, to);
+  return (
+    sumKobo(paid.map((entry) => -entry.amountKobo)) -
+    sumKobo(reversed.map(({ reversal }) => reversal.amountKobo))
+  );
+}
+
+const COLLECTED_TYPES: ReadonlySet<EntryType> = new Set(['payment', 'credit_transfer_in']);
+
+/**
+ * Rules §15 "Collected against this term": allocations from payments and credit moved in
+ * to this term's charges. Worked out from entries posted in this term and earlier terms
+ * only, so a closed term's figure never moves (rules §8).
+ */
+export function collectedAgainstTerm(input: {
+  /** Each student's entries. */
+  students: readonly (readonly LedgerEntry[])[];
+  termId: string;
+  termRank: ReadonlyMap<string, number>;
+  feeItemPriority: ReadonlyMap<string, number>;
+}): bigint {
+  const rankOf = (termId: string): number => {
+    const rank = input.termRank.get(termId);
+    if (rank === undefined) throw new RangeError(`No order is known for term ${termId}.`);
+    return rank;
+  };
+  const upTo = rankOf(input.termId);
+
+  let total = 0n;
+  for (const studentEntries of input.students) {
+    const entries = studentEntries.filter((entry) => rankOf(entry.termId) <= upTo);
+    const byId = new Map(entries.map((entry) => [entry.id, entry]));
+    const result = allocate({
+      entries,
+      termRank: input.termRank,
+      feeItemPriority: input.feeItemPriority,
+    });
+    for (const allocation of result.allocations) {
+      const from = byId.get(allocation.fromEntryId) as LedgerEntry;
+      const to = byId.get(allocation.toEntryId) as LedgerEntry;
+      if (
+        COLLECTED_TYPES.has(from.entryType) &&
+        to.entryType === 'charge' &&
+        to.termId === input.termId
+      ) {
+        total += allocation.amountKobo;
+      }
+    }
+  }
+  return total;
+}
+
+/**
+ * Rules §15 "Collection rate", in basis points rounded half up: 4494 is 44.94%.
+ * null when nothing was expected.
+ */
+export function collectionRateBp(collectedKobo: bigint, expectedKobo: bigint): bigint | null {
+  if (expectedKobo <= 0n) return null;
+  return roundHalfUp(collectedKobo * BASIS_POINTS, expectedKobo);
+}
+
+/** Rules §15 "Total owed" and "Total credit held", from student balances as of a date. */
+export function debtSummary(balances: readonly bigint[]): {
+  totalOwedKobo: bigint;
+  totalCreditKobo: bigint;
+  owingCount: number;
+  creditCount: number;
+} {
+  const owing = balances.filter((balance) => balance > 0n);
+  const credit = balances.filter((balance) => balance < 0n);
+  return {
+    totalOwedKobo: sumKobo(owing),
+    totalCreditKobo: -sumKobo(credit),
+    owingCount: owing.length,
+    creditCount: credit.length,
+  };
+}
+
+/**
+ * Rules §15 "Discounts given": discount entries posted in the period, less reversals of
+ * discounts posted in the period, by discount type. Amounts are positive.
+ */
+export function discountsGiven(
+  entries: readonly LedgerEntry[],
+  from: IsoDate,
+  to: IsoDate,
+): Map<string, bigint> {
+  const totals = new Map<string, bigint>();
+  const add = (entry: LedgerEntry, amount: bigint) => {
+    if (!entry.discountTypeId) throw new RangeError('A discount entry needs its discount type.');
+    totals.set(entry.discountTypeId, (totals.get(entry.discountTypeId) ?? 0n) + amount);
+  };
+  for (const entry of entries) {
+    if (entry.entryType === 'discount' && isOnOrBetween(entry.postedOn, from, to)) {
+      add(entry, -entry.amountKobo);
+    }
+  }
+  for (const { reversal, original } of reversalsInPeriod(entries, 'discount', from, to)) {
+    add(original, -reversal.amountKobo);
+  }
+  return totals;
+}
+
+/** Rules §8: the reversals that report as prior-term adjustments. */
+export function priorTermAdjustments(
+  entries: readonly LedgerEntry[],
+  termStatus: ReadonlyMap<string, TermStatus>,
+): LedgerEntry[] {
+  const byId = new Map(entries.map((entry) => [entry.id, entry]));
+  return entries.filter((entry) => {
+    const original = byId.get(entry.reversesEntryId ?? '');
+    return original !== undefined && isPriorTermAdjustment(entry, original, termStatus);
+  });
+}
+
+/** Rules §15 "Stock value": every item's quantity × average cost, added up. */
+export function stockValueTotal(items: readonly StockState[]): bigint {
+  return sumKobo(items.map(stockValue));
+}

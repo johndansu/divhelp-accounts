@@ -1,0 +1,73 @@
+/**
+ * Business dates are plain calendar dates, "2026-09-08", never Date objects: a posted_on
+ * date has no time or time zone, and a Date would shift it near midnight.
+ * "Today" is always passed in by the caller; nothing here reads the clock.
+ */
+
+export type IsoDate = string;
+/** A month as "2026-10". */
+export type YearMonth = string;
+
+const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
+const YEAR_MONTH = /^(\d{4})-(\d{2})$/;
+
+export function parseIsoDate(text: IsoDate): { year: number; month: number; day: number } {
+  const match = ISO_DATE.exec(text);
+  if (!match) throw new RangeError(`"${text}" is not a date like 2026-09-08.`);
+  const year = Number.parseInt(match[1] as string, 10);
+  const month = Number.parseInt(match[2] as string, 10);
+  const day = Number.parseInt(match[3] as string, 10);
+  if (month < 1 || month > 12 || day < 1 || day > daysInMonth(year, month)) {
+    throw new RangeError(`"${text}" is not a real date.`);
+  }
+  return { year, month, day };
+}
+
+export function parseYearMonth(text: YearMonth): { year: number; month: number } {
+  const match = YEAR_MONTH.exec(text);
+  if (!match) throw new RangeError(`"${text}" is not a month like 2026-10.`);
+  const year = Number.parseInt(match[1] as string, 10);
+  const month = Number.parseInt(match[2] as string, 10);
+  if (month < 1 || month > 12) throw new RangeError(`"${text}" is not a real month.`);
+  return { year, month };
+}
+
+export function daysInMonth(year: number, month: number): number {
+  if (month === 2) {
+    const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+    return leap ? 29 : 28;
+  }
+  return [4, 6, 9, 11].includes(month) ? 30 : 31;
+}
+
+/** Months counted from year 0, so the number of months between two dates is a subtraction. */
+export function monthIndex(date: IsoDate): number {
+  const { year, month } = parseIsoDate(date);
+  return year * 12 + (month - 1);
+}
+
+export function monthOf(date: IsoDate): YearMonth {
+  return date.slice(0, 7);
+}
+
+/** ISO dates compare correctly as text. Both ends are included. */
+export function isOnOrBetween(date: IsoDate, from: IsoDate, to: IsoDate): boolean {
+  return date >= from && date <= to;
+}
+
+/** Calendar days in the month on which the staff member was employed (rules §11). */
+export function daysEmployedInMonth(
+  month: YearMonth,
+  employedOn: IsoDate,
+  leftOn: IsoDate | null,
+): number {
+  const { year, month: monthNumber } = parseYearMonth(month);
+  const lastDay = daysInMonth(year, monthNumber);
+  const first = `${month}-01`;
+  const last = `${month}-${String(lastDay).padStart(2, '0')}`;
+
+  const start = employedOn > first ? employedOn : first;
+  const end = leftOn !== null && leftOn < last ? leftOn : last;
+  if (start > end) return 0;
+  return parseIsoDate(end).day - parseIsoDate(start).day + 1;
+}

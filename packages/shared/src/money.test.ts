@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatNaira, kobo, NairaParseError, parseNaira } from './money.js';
+import { formatBalance, formatNaira, kobo, NairaParseError, parseNaira } from './money.js';
 
 describe('formatNaira', () => {
   it.each([
@@ -50,5 +50,17 @@ describe('parseNaira', () => {
     for (const value of [0n, 5n, 99n, 100n, 125_050n, 125_000_000n, 99_999_999_999_999n]) {
       expect(parseNaira(formatNaira(kobo(value)))).toBe(value);
     }
+  });
+});
+
+describe('formatBalance', () => {
+  // docs/11 L1, L2, L3 and M2: a balance is shown in words, never with a minus sign.
+  it.each([
+    [7_800_000n, 'Owes ₦78,000'],
+    [0n, 'Paid'],
+    [-500_000n, 'Credit ₦5,000'],
+    [-125_050n, 'Credit ₦1,250.50'],
+  ])('shows a balance of %s kobo as "%s"', (value, expected) => {
+    expect(formatBalance(kobo(value))).toBe(expected);
   });
 });

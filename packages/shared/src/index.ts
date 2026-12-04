@@ -1,1 +1,8 @@
-export { type Kobo, kobo, formatNaira, parseNaira, NairaParseError } from './money.js';
+export {
+  type Kobo,
+  kobo,
+  formatBalance,
+  formatNaira,
+  parseNaira,
+  NairaParseError,
+} from './money.js';
