@@ -84,6 +84,8 @@ export interface LocalData {
   sendRefusedAgain(queueId: string): Promise<string>;
   cancelRefused(queueId: string, reason: string): Promise<string>;
   balance(studentId: string): Promise<bigint>;
+  /** Who saves work from now on: set when someone unlocks this PC with their PIN. */
+  workAs(userId: string): Promise<void>;
   close(): void;
 }
 
@@ -126,8 +128,21 @@ async function refreshIdentity(db: LocalDb, transport: Transport): Promise<void>
   }
 }
 
-/** Opens the PC's copy and starts syncing in the background (docs/06 §10). */
-export async function openLocalData(): Promise<LocalData> {
+let opened: Promise<LocalData> | null = null;
+
+/**
+ * Opens the PC's copy and starts syncing in the background (docs/06 §10). Within one tab it
+ * is opened once: a second call gets the same copy.
+ */
+export function openLocalData(): Promise<LocalData> {
+  opened ??= open().catch((error: unknown) => {
+    opened = null;
+    throw error;
+  });
+  return opened;
+}
+
+async function open(): Promise<LocalData> {
   const release = await holdTheTab();
   // Ask the browser not to clear this storage to free space (docs/06 §2).
   await navigator.storage?.persist?.();
@@ -168,7 +183,9 @@ export async function openLocalData(): Promise<LocalData> {
     cancelRefused: async (queueId, reason) =>
       afterSave(await cancelRefused(db, queueId, reason, await saver(), new Date())),
     balance: (studentId) => localBalance(db, studentId),
+    workAs: (userId) => db.batch([writeMeta('user_id', userId)]),
     close() {
+      opened = null;
       clearInterval(timer);
       window.removeEventListener('online', kick);
       worker.terminate();

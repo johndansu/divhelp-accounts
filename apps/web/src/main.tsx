@@ -3,9 +3,11 @@ import { createRoot } from 'react-dom/client';
 import './styles/fonts.css';
 import './styles/tokens.css';
 import './styles/base.css';
+import './styles/components.css';
+import './styles/shell.css';
 import { App } from './App';
 
-// For the browser tests until the screens come in step 06: open the PC's copy by hand.
+// For the sync browser tests (e2e/sync.spec.ts): the PC's copy, the same one the app opens.
 if (import.meta.env.DEV) {
   Object.assign(window, {
     __divhelp: { openLocalData: () => import('./local/browser.js').then((m) => m.openLocalData()) },

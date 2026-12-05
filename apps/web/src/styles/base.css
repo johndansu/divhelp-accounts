@@ -1,9 +1,22 @@
 /* Only tokens from tokens.css (docs/05-brand-tokens.md). No other colours, sizes or spacing. */
 
+:root {
+  /* Sizes docs/05 gives in words rather than as variables. */
+  --control-height: 44px; /* §5: buttons, inputs, table rows, every target */
+  --row-dense: 40px; /* §5: dense tables on office PCs */
+  --icon-size: 20px; /* §7: Lucide at 20 px */
+  --rule: 1px; /* §4: every border is 1 px */
+  --focus-width: 2px; /* §5: the focus outline */
+  --sidebar-width: calc(var(--space-16) * 4);
+  --content-max: calc(var(--space-16) * 18);
+}
+
 html {
   background: var(--surface);
   color: var(--ink);
   font-family: var(--font-body);
+  /* Windows text size and browser zoom scale everything, so older eyes can enlarge it. */
+  -webkit-text-size-adjust: 100%;
 }
 
 body {
@@ -12,21 +25,130 @@ body {
   line-height: 1.5;
 }
 
-h1 {
-  margin: 0 0 var(--space-4);
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+h1,
+h2,
+h3 {
+  margin: 0;
   font-family: var(--font-heading);
-  font-weight: 700;
-  font-size: var(--text-3xl);
-  /* 36 / 44 px from the type scale */
-  line-height: calc(44 / 36);
   color: var(--navy-900);
 }
 
-.page {
+h1 {
+  font-weight: 700;
+  font-size: var(--text-xl);
+  line-height: calc(30 / 22);
+}
+
+h2 {
+  font-weight: 600;
+  font-size: var(--text-lg);
+  line-height: calc(28 / 18);
+}
+
+h3 {
+  font-family: var(--font-body);
+  font-weight: 600;
+  font-size: var(--text-md);
+}
+
+p {
+  margin: 0;
   max-width: 65ch;
-  padding: var(--space-16) var(--space-8);
+}
+
+a {
+  color: var(--navy-700);
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
 }
 
 .code {
   font-family: var(--font-mono);
+}
+
+.money {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.muted {
+  color: var(--ink-3);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: var(--rule);
+  height: var(--rule);
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.icon {
+  width: var(--icon-size);
+  height: var(--icon-size);
+  flex: none;
+}
+
+/* A page inside the shell: title row, then sections. */
+.page {
+  max-width: var(--content-max);
+  padding: var(--space-8);
+  display: grid;
+  gap: var(--space-8);
+}
+
+.page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.page-head p {
+  color: var(--ink-2);
+}
+
+.stack {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.panel {
+  background: var(--bg);
+  border: var(--rule) solid var(--line);
+  border-radius: var(--radius-md);
+  padding: var(--space-6);
+}
+
+@media (max-width: 40em) {
+  .page {
+    padding: var(--space-4);
+    gap: var(--space-6);
+  }
+
+  .panel {
+    padding: var(--space-4);
+  }
 }

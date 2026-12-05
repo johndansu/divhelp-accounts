@@ -1,0 +1,64 @@
+import type { Role } from '@divhelp/shared';
+
+/** The server could not be reached at all: not an error on an office PC (docs/04). */
+export class NoConnection extends Error {
+  constructor() {
+    super('No internet connection.');
+  }
+}
+
+/** The server answered with a refusal; the message is in plain words, for the screen. */
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+/** Calls the API on the same origin (/api, as Nginx serves it), with the session cookie. */
+export async function api<T>(path: string, body?: unknown): Promise<T> {
+  if (!navigator.onLine) throw new NoConnection();
+  let response: Response;
+  try {
+    response = await fetch(`/api${path}`, {
+      method: body === undefined ? 'GET' : 'POST',
+      credentials: 'same-origin',
+      headers: body === undefined ? undefined : { 'content-type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    throw new NoConnection();
+  }
+  // A proxy with no API behind it answers 502 to 504: the same as no connection.
+  if (response.status >= 502 && response.status <= 504) throw new NoConnection();
+  const text = await response.text();
+  const parsed: unknown = text === '' ? null : JSON.parse(text);
+  if (!response.ok) throw new ApiError(response.status, messageOf(parsed));
+  return parsed as T;
+}
+
+function messageOf(body: unknown): string {
+  const message = (body as { message?: unknown } | null)?.message;
+  if (typeof message === 'string') return message;
+  if (Array.isArray(message) && typeof message[0] === 'string') return message[0];
+  return 'Something went wrong on the server. Try again.';
+}
+
+/** GET /auth/me (apps/api auth.service me()). */
+export interface Me {
+  readonly user: { readonly id: string; readonly fullName: string; readonly role: Role };
+  readonly device: {
+    readonly id: string;
+    readonly name: string;
+    readonly receiptPrefix: string | null;
+    readonly officePc: boolean;
+  };
+  readonly lockAfterMinutes: number;
+}
+
+export interface SignInAnswer {
+  readonly stage: 'awaiting_code' | 'active';
+  readonly needsAuthenticatorSetup: boolean;
+}

@@ -39,6 +39,11 @@ export default defineConfig({
       },
     },
   },
+  build: {
+    // Some office PCs run Windows 7 or 8.1, where Chrome and Edge stop at 109 (CLAUDE.md).
+    // tsconfig keeps the JavaScript library at ES2022 for the same reason.
+    target: ['chrome109', 'edge109'],
+  },
   // SQLite ships its own WebAssembly file, which Vite's pre-bundling would lose.
   optimizeDeps: { exclude: ['@sqlite.org/sqlite-wasm'] },
   worker: { format: 'es' },

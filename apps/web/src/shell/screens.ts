@@ -1,0 +1,174 @@
+import type { Role } from '@divhelp/shared';
+
+/**
+ * Every screen in docs/04-screens.md: where it lives, who may open it, and which build step
+ * makes it. Until then it is a placeholder that says so (prompt 06).
+ */
+export interface Screen {
+  readonly path: string;
+  readonly title: string;
+  /** The docs/04 reference, for example "A6". */
+  readonly ref: string;
+  /** The build prompt that makes it, or null when no step plans it yet. */
+  readonly builtBy: { readonly step: string; readonly name: string } | null;
+  /** Shown as a tab of its section, in this order. */
+  readonly tab?: string;
+  /** Who may open it. Office screens are for accountants and Admins. */
+  readonly roles: readonly Role[];
+  /** Built in this step: no placeholder. */
+  readonly built?: boolean;
+}
+
+const OFFICE: readonly Role[] = ['accountant', 'admin'];
+const ADMIN: readonly Role[] = ['admin'];
+const PROPRIETOR: readonly Role[] = ['proprietor'];
+
+const STEP = {
+  '07': 'Students and recording payments',
+  '08': 'Money dashboard',
+  '09': 'Bills, discounts and starting a new term',
+  '10': 'Debtors',
+  '11': 'Salaries',
+  '12': 'Stock and assets',
+  '13': "Proprietor's phone dashboard",
+  '14': 'Reports and exports',
+} as const;
+
+const by = (step: keyof typeof STEP) => ({ step, name: STEP[step] });
+
+export const SCREENS: readonly Screen[] = [
+  { path: '/', title: 'Students', ref: 'A1', builtBy: by('07'), roles: OFFICE },
+  { path: '/students/:id', title: 'Student account', ref: 'A2', builtBy: by('07'), roles: OFFICE },
+  {
+    path: '/students/:id/pay',
+    title: 'Record payment',
+    ref: 'A3',
+    builtBy: by('07'),
+    roles: OFFICE,
+  },
+  { path: '/classes/:id', title: 'Class view', ref: 'A4', builtBy: by('09'), roles: OFFICE },
+  { path: '/debtors', title: 'Debtors', ref: 'A5', builtBy: by('10'), roles: OFFICE },
+  { path: '/money', title: 'Money', ref: 'A6', builtBy: by('08'), tab: 'Overview', roles: OFFICE },
+  {
+    path: '/money/expenses',
+    title: 'Money',
+    ref: 'A6',
+    builtBy: by('08'),
+    tab: 'Expenses',
+    roles: OFFICE,
+  },
+  {
+    path: '/money/income',
+    title: 'Money',
+    ref: 'A6',
+    builtBy: by('08'),
+    tab: 'Other income',
+    roles: OFFICE,
+  },
+  {
+    path: '/money/transfers',
+    title: 'Money',
+    ref: 'A6',
+    builtBy: by('08'),
+    tab: 'Transfers',
+    roles: OFFICE,
+  },
+  {
+    path: '/money/accounts',
+    title: 'Money',
+    ref: 'A6',
+    builtBy: by('08'),
+    tab: 'Bank balances',
+    roles: OFFICE,
+  },
+  {
+    path: '/salaries',
+    title: 'Salaries',
+    ref: 'A7',
+    builtBy: by('11'),
+    tab: 'Payroll',
+    roles: OFFICE,
+  },
+  {
+    path: '/salaries/staff',
+    title: 'Salaries',
+    ref: 'A7',
+    builtBy: by('11'),
+    tab: 'Staff',
+    roles: OFFICE,
+  },
+  {
+    path: '/salaries/loans',
+    title: 'Salaries',
+    ref: 'A7',
+    builtBy: by('11'),
+    tab: 'Loans',
+    roles: OFFICE,
+  },
+  {
+    path: '/stock',
+    title: 'Stock & assets',
+    ref: 'A8',
+    builtBy: by('12'),
+    tab: 'Stock',
+    roles: OFFICE,
+  },
+  {
+    path: '/stock/assets',
+    title: 'Stock & assets',
+    ref: 'A8',
+    builtBy: by('12'),
+    tab: 'Assets',
+    roles: OFFICE,
+  },
+  { path: '/reports', title: 'Reports', ref: 'A9', builtBy: by('14'), roles: OFFICE },
+  { path: '/approvals', title: 'Approvals', ref: 'A10', builtBy: null, roles: OFFICE },
+  { path: '/setup', title: 'Setup', ref: 'A11', builtBy: null, roles: ADMIN, built: true },
+  { path: '/sync', title: 'Sync status', ref: 'A12', builtBy: null, roles: OFFICE, built: true },
+  // Proprietor, phone first (docs/04 B1 to B4).
+  { path: '/overview', title: 'Overview', ref: 'B1', builtBy: by('13'), roles: PROPRIETOR },
+  { path: '/approvals', title: 'Approvals', ref: 'B2', builtBy: by('13'), roles: PROPRIETOR },
+  { path: '/reports', title: 'Reports', ref: 'B3', builtBy: by('14'), roles: PROPRIETOR },
+  { path: '/search', title: 'Search', ref: 'B4', builtBy: by('13'), roles: PROPRIETOR },
+];
+
+/** docs/04 A11: the Setup pages, each built by the step that needs it, or not planned yet. */
+export const SETUP_PAGES: readonly (Screen & { readonly note?: string })[] = [
+  ['school', 'School details and letterhead', null],
+  ['terms', 'Sessions and terms', by('09')],
+  ['classes', 'Classes and promotion order', null],
+  ['fees', 'Fee items and amounts per class', by('09')],
+  ['discounts', 'Discount types', by('09')],
+  ['money-accounts', 'Money accounts', null],
+  ['categories', 'Expense and income categories', null],
+  ['pay', 'Staff pay components, deductions and tax bands', by('11')],
+  ['stock-items', 'Stock items', by('12')],
+  ['asset-categories', 'Asset categories and useful lives', by('12')],
+  ['people', 'Users and office PCs', null],
+  ['thresholds', 'Approval thresholds', by('13')],
+].map(([slug, title, builtBy]) => ({
+  path: `/setup/${String(slug)}`,
+  title: String(title),
+  ref: 'A11',
+  builtBy: builtBy as Screen['builtBy'],
+  roles: ADMIN,
+  ...(slug === 'thresholds'
+    ? { note: 'Only the Proprietor changes these, from his phone (docs/03).' }
+    : {}),
+}));
+
+/** The six sections of the office sidebar, in order (docs/04 Navigation). */
+export const SECTIONS = [
+  { path: '/', label: 'Students', match: ['/', '/students', '/classes'] },
+  { path: '/debtors', label: 'Debtors', match: ['/debtors'] },
+  { path: '/money', label: 'Money', match: ['/money'] },
+  { path: '/salaries', label: 'Salaries', match: ['/salaries'] },
+  { path: '/stock', label: 'Stock & assets', match: ['/stock'] },
+  { path: '/reports', label: 'Reports', match: ['/reports'] },
+] as const;
+
+/** The tabs of a section, for a screen that has them. */
+export function tabsOf(screen: Screen): readonly Screen[] {
+  if (screen.tab === undefined) return [];
+  return SCREENS.filter((other) => other.title === screen.title && other.tab !== undefined);
+}

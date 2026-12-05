@@ -26,9 +26,30 @@ const scope = self as unknown as {
   onmessage: ((event: MessageEvent<WorkerRequest>) => void) | null;
 };
 
+/**
+ * After a reload, the page before may still hold the file for a moment, and the browser then
+ * refuses it. Try again for about ten seconds, letting go of anything half-opened each time
+ * and never clearing the data.
+ */
+async function openPool(sqlite3: Awaited<ReturnType<typeof sqlite3InitModule>>) {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await sqlite3.installOpfsSAHPoolVfs({
+        name: 'divhelp',
+        preserveOnInitFailure: true,
+        // In SQLite 3.54, not yet in its type definitions.
+        ...({ forceReinitIfPreviouslyFailed: true } as object),
+      });
+    } catch (error) {
+      if (attempt >= 20) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    }
+  }
+}
+
 const opened = (async () => {
   const sqlite3 = await sqlite3InitModule();
-  const pool = await sqlite3.installOpfsSAHPoolVfs({ name: 'divhelp' });
+  const pool = await openPool(sqlite3);
   return sqliteLocalDb(new pool.OpfsSAHPoolDb('/divhelp.sqlite3') as unknown as Oo1Database);
 })();
 

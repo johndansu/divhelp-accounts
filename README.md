@@ -20,10 +20,11 @@ There is nothing to download from an app store, and updates arrive by themselves
 | `packages/accounting` | Every accounting rule as tested functions: bills, discounts, payment allocation, credit, reversals, receipts, bank accounts and statements, payroll, stock, assets and report figures | Done |
 | `packages/shared` | Money type, naira formatting and record ids, shared by the web app and the API | Done |
 | Database | Every table, with money records locked against changes inside PostgreSQL itself, and sample data for a school of 300 students | Done |
-| `apps/web` | The web app: brand colours and fonts, the PIN unlock, and each office PC's own copy of the data, which works offline and syncs with the server. No screens yet | Started |
+| `apps/web` | The web app: sign-in, PIN and lock screens, the office layout and the Proprietor's phone layout, the sync status page, shared buttons, fields, tables and messages, and each office PC's own copy of the data, which works offline and syncs with the server. Runs on Chrome and Edge 109 for older Windows PCs | Started |
 | `apps/api` | The API: database, nightly balance check, sign-in with roles and approvals, and sync with the office PCs | Started |
-| Sign-in, roles and approvals | Passwords, authenticator codes, registered office PCs, permissions checked on every request | Done |
+| Sign-in, roles and approvals | Passwords, registered office PCs, permissions checked on every request. Authenticator codes are built but switched off for now | Done |
 | Offline sync | Payments saved on an office PC with no internet, then sent and checked by the server. Receipt numbers never clash; a bank reference used twice is flagged for an Admin | Done |
+| App shell | Menus, search box, sync status in words, approvals count, every screen's place with a note saying which step builds it | Done |
 | Screens, reports, printing, data import | | Next |
 
 ## Getting started

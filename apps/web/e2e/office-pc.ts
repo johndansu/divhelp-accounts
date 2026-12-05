@@ -5,6 +5,8 @@ import { expect, type Browser, type BrowserContext, type Page } from '@playwrigh
 export interface Fixtures {
   readonly ada: Person;
   readonly bola: Person;
+  readonly admin: Person;
+  readonly proprietor: Person;
   readonly pcs: Record<
     'P' | 'Q',
     { readonly id: string; readonly prefix: string; readonly token: string }

@@ -52,6 +52,9 @@ const LOCAL_DDL = [
   'CREATE INDEX IF NOT EXISTS _queue_status ON _queue (status, seq)',
   // Bookmark, last sync time, this PC's letter and next receipt number, and so on.
   'CREATE TABLE IF NOT EXISTS _meta (key TEXT PRIMARY KEY, value TEXT)',
+  // Offline PINs for the accountants who use this PC (docs/03, docs/04 S3 and S4): each a
+  // slow hash and its salt, never the PIN. Kept when the copied tables are rebuilt.
+  'CREATE TABLE IF NOT EXISTS _pins (user_id TEXT PRIMARY KEY, record TEXT NOT NULL)',
 ];
 
 const INDEXES = [

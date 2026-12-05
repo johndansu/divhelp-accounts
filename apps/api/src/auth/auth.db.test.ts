@@ -126,7 +126,26 @@ describe('wrong passwords', () => {
   });
 });
 
-describe('the Proprietor and Admins', () => {
+describe('the Proprietor and Admins, while codes are off (John, 4 Dec 2026)', () => {
+  it('sign in with a password alone, with no code step', async () => {
+    const phone = browser();
+    const first = await phone.post('/auth/sign-in', {
+      email: admin.email,
+      password: admin.password,
+    });
+    expect(first.body).toEqual({ stage: 'active', needsAuthenticatorSetup: false });
+    expect((await phone.get('/auth/me')).body).toMatchObject({ user: { role: 'admin' } });
+  });
+});
+
+describe('the Proprietor and Admins, once codes are switched on', () => {
+  beforeAll(() => {
+    process.env.AUTHENTICATOR_REQUIRED = 'true';
+  });
+  afterAll(() => {
+    delete process.env.AUTHENTICATOR_REQUIRED;
+  });
+
   it('need the code from their authenticator app before anything else works', async () => {
     const phone = browser();
     const first = await phone.post('/auth/sign-in', {

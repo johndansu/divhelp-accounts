@@ -1,0 +1,137 @@
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { expect, type Browser, type Page } from '@playwright/test';
+import { registerPc, type Person } from './office-pc.js';
+
+/** docs/05 §5 and prompt 06: every target at least 44 × 44 px. */
+export const TARGET = 44;
+
+export const SIZES = {
+  office: { width: 1366, height: 768 },
+  phone: { width: 390, height: 844 },
+  // A 1366 × 768 screen with Windows text size at 150% (John, 4 Dec 2026: older users).
+  largeText: { width: 911, height: 512 },
+} as const;
+
+export const PIN = '482913';
+
+/** A browser on a registered office PC (or any device, without a token). */
+export async function openDevice(
+  browser: Browser,
+  options: { token?: string; size?: keyof typeof SIZES } = {},
+): Promise<Page> {
+  const context = await browser.newContext({ viewport: SIZES[options.size ?? 'office'] });
+  if (options.token) await registerPc(context, options.token);
+  const page = await context.newPage();
+  await page.goto('/');
+  return page;
+}
+
+/** S1, through the screen, as a person would. */
+export async function signInWithScreen(page: Page, person: Person): Promise<void> {
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+  await page.getByLabel('Email').fill(person.email);
+  await page.getByLabel('Password').fill(person.password);
+  await page.getByLabel('Password').press('Enter');
+}
+
+/** S3, the first time an accountant signs in on a PC. */
+export async function setPinWithScreen(page: Page, pin = PIN): Promise<void> {
+  await expect(page.getByRole('heading', { name: 'Set a PIN for this PC' })).toBeVisible();
+  await page.getByLabel('PIN', { exact: true }).fill(pin);
+  await page.getByLabel('Confirm PIN').fill(pin);
+  await page.getByLabel('Confirm PIN').press('Enter');
+}
+
+/** Signed in on an office PC as an accountant, PIN set, shell showing. */
+export async function accountantAtPc(
+  browser: Browser,
+  token: string,
+  person: Person,
+  size?: keyof typeof SIZES,
+) {
+  const page = await openDevice(browser, { token, size });
+  await signInWithScreen(page, person);
+  await setPinWithScreen(page);
+  // The top bar's search box shows only in the shell, at every size.
+  await expect(page.getByRole('searchbox')).toBeVisible();
+  return page;
+}
+
+/** No sideways scrolling at this size: everything fits the width. */
+export async function fitsWidth(page: Page): Promise<void> {
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow, 'the page scrolls sideways').toBeLessThanOrEqual(0);
+}
+
+/** Every visible control is at least 44 × 44 px, except links inside sentences (WCAG 2.5.8). */
+export async function targetsAreBigEnough(page: Page): Promise<void> {
+  const small = await page.evaluate((target) => {
+    const found: string[] = [];
+    const controls = document.querySelectorAll<HTMLElement>(
+      'a[href], button, select, input:not([type=radio]):not([type=checkbox]), label.choice, summary',
+    );
+    for (const element of controls) {
+      const box = element.getBoundingClientRect();
+      const style = getComputedStyle(element);
+      if (box.width === 0 || box.height === 0 || style.visibility === 'hidden') continue;
+      if (element.closest('[inert], dialog:not([open])')) continue;
+      if (element.classList.contains('skip-link')) continue;
+      if (element.tagName === 'A' && element.closest('p')) continue;
+      if (box.width < target - 0.5 || box.height < target - 0.5) {
+        found.push(
+          `${element.tagName.toLowerCase()} "${element.textContent?.trim().slice(0, 40)}" ${Math.round(box.width)}×${Math.round(box.height)}`,
+        );
+      }
+    }
+    return found;
+  }, TARGET);
+  expect(small, 'controls smaller than 44 × 44 px').toEqual([]);
+}
+
+/**
+ * Tabs through the whole page from the top. Every stop must show the focus outline from
+ * docs/05 §5. Returns the names of the stops, for checking that everything is reachable.
+ */
+export async function tabThrough(page: Page, max = 80): Promise<string[]> {
+  await page.evaluate(() => {
+    (document.activeElement as HTMLElement | null)?.blur();
+    window.scrollTo(0, 0);
+  });
+  const stops: string[] = [];
+  let first: string | null = null;
+  for (let i = 0; i < max; i += 1) {
+    await page.keyboard.press('Tab');
+    const stop = await page.evaluate(() => {
+      const element = document.activeElement as HTMLElement | null;
+      if (element === null || element === document.body) return null;
+      const style = getComputedStyle(element);
+      const name =
+        element.getAttribute('aria-label') ??
+        ((element as HTMLInputElement).labels?.[0]?.textContent ?? element.textContent ?? '')
+          .trim()
+          .replace(/\s+/g, ' ');
+      const path = `${element.tagName.toLowerCase()}:${name}`;
+      return {
+        path,
+        outlined: style.outlineStyle !== 'none' && Number.parseFloat(style.outlineWidth) >= 2,
+      };
+    });
+    if (stop === null) continue;
+    expect(stop.outlined, `no visible focus on ${stop.path}`).toBe(true);
+    if (stop.path === first) break;
+    first ??= stop.path;
+    stops.push(stop.path);
+  }
+  return stops;
+}
+
+/** Saves a screenshot for the design review when REVIEW_SHOTS names a folder. */
+export async function shot(page: Page, name: string): Promise<void> {
+  const folder = process.env.REVIEW_SHOTS;
+  if (!folder) return;
+  mkdirSync(folder, { recursive: true });
+  await page.screenshot({ path: join(folder, `${name}.png`), fullPage: true });
+}

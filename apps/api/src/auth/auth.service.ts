@@ -32,6 +32,15 @@ export const LOCKOUT_MINUTES = 15;
 const OFFICE_PC_SESSION_MS = 7 * 24 * 60 * 60 * 1000;
 const OTHER_SESSION_MS = 12 * 60 * 60 * 1000;
 const AWAITING_CODE_MS = 10 * 60 * 1000;
+
+/**
+ * John, 4 Dec 2026: authenticator codes are off for now, and he will switch them on later
+ * with AUTHENTICATOR_REQUIRED=true, once the code screen (docs/04 S2) is built. Read on each
+ * sign-in so the tests can switch it on.
+ */
+function authenticatorRequired(): boolean {
+  return process.env.AUTHENTICATOR_REQUIRED === 'true';
+}
 const LAST_SEEN_EVERY_MS = 60 * 1000;
 const DEFAULT_LOCK = { officePcMinutes: 15, otherMinutes: 30 };
 
@@ -132,8 +141,10 @@ export class AuthService {
       .set({ failedSignIns: 0, lockedUntil: null, updatedAt: new Date() })
       .where(eq(users.id, user.id));
 
-    // The Proprietor and Admins always finish with a code from their authenticator app.
-    const stage = user.role === 'accountant' ? 'active' : 'awaiting_code';
+    // The Proprietor and Admins finish with a code from their authenticator app, once codes
+    // are switched on (docs/03).
+    const stage =
+      user.role === 'accountant' || !authenticatorRequired() ? 'active' : 'awaiting_code';
     const lifetime = stage === 'awaiting_code' ? AWAITING_CODE_MS : sessionLifetime(officePc);
     const sessionToken = newToken();
     await this.db.insert(sessions).values({

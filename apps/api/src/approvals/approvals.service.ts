@@ -5,7 +5,14 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { canApprove, isAction, newId, type Action, type ApprovalKind } from '@divhelp/shared';
+import {
+  actionIn,
+  canApprove,
+  newId,
+  waitsFor,
+  type Action,
+  type ApprovalKind,
+} from '@divhelp/shared';
 import { and, desc, eq } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { Actor } from '../auth/actor.js';
@@ -88,12 +95,9 @@ export class ApprovalsService {
   /** Requests waiting for this person: their role can decide them, and they did not ask. */
   async waitingFor(actor: Actor) {
     const rows = await this.list(eq(approvals.status, 'pending'));
-    return rows.filter((row) => {
-      const action = actionIn(row.payload);
-      return (
-        row.requestedById !== actor.userId && action !== null && canApprove(actor.role, action)
-      );
-    });
+    return rows.filter((row) =>
+      waitsFor(actor, { requestedBy: row.requestedById, payload: row.payload }),
+    );
   }
 
   /** The person's own requests, newest first, so they can see what was decided. */
@@ -195,12 +199,6 @@ export class ApprovalsService {
       .orderBy(desc(approvals.requestedAt))
       .limit(200);
   }
-}
-
-/** The policy action stored with a request. One that is not in the map can be decided by nobody. */
-function actionIn(payload: unknown): Action | null {
-  const action = (payload as { action?: unknown } | null)?.action;
-  return typeof action === 'string' && isAction(action) ? action : null;
 }
 
 function actionOf(payload: unknown): Action {

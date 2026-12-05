@@ -198,3 +198,24 @@ export function canApprove(role: Role, action: Action): boolean {
 export function isAction(value: string): value is Action {
   return Object.hasOwn(POLICY, value);
 }
+
+/** The policy action stored with a request. One that is not in the map can be decided by nobody. */
+export function actionIn(payload: unknown): Action | null {
+  const action = (payload as { action?: unknown } | null)?.action;
+  return typeof action === 'string' && isAction(action) ? action : null;
+}
+
+/**
+ * Is this pending request waiting for this person? Their role can decide it and they did not
+ * ask for it (docs/03: nobody decides their own request). The API's list and the office PCs'
+ * offline Approvals count both use this.
+ */
+export function waitsFor(
+  person: { readonly userId: string; readonly role: Role },
+  request: { readonly requestedBy: string; readonly payload: unknown },
+): boolean {
+  const action = actionIn(request.payload);
+  return (
+    request.requestedBy !== person.userId && action !== null && canApprove(person.role, action)
+  );
+}

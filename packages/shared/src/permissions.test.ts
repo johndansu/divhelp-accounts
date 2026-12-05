@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  actionIn,
   approversFor,
   canApprove,
   canStart,
@@ -9,6 +10,7 @@ import {
   type Action,
   type Grant,
   type Role,
+  waitsFor,
 } from './permissions.js';
 
 // Every row of the tables in docs/03-roles-permissions.md, copied in its own symbols:
@@ -138,5 +140,25 @@ describe('reading the map', () => {
   it('knows its own action names', () => {
     expect(isAction('payment.reverse')).toBe(true);
     expect(isAction('toString')).toBe(false);
+  });
+});
+
+describe('a request waiting for someone', () => {
+  const refund = { requestedBy: 'ada', payload: { action: 'credit.refund' } };
+
+  it('waits for a role that decides it, unless they asked for it themselves', () => {
+    expect(waitsFor({ userId: 'pops', role: 'proprietor' }, refund)).toBe(true);
+    expect(waitsFor({ userId: 'funmi', role: 'admin' }, refund)).toBe(false);
+    const reversal = { requestedBy: 'funmi', payload: { action: 'payment.reverse' } };
+    expect(waitsFor({ userId: 'funmi', role: 'admin' }, reversal)).toBe(false);
+    expect(waitsFor({ userId: 'john', role: 'admin' }, reversal)).toBe(true);
+  });
+
+  it('waits for nobody when it does not say what it is for', () => {
+    expect(actionIn({ action: 'nonsense' })).toBeNull();
+    expect(actionIn(null)).toBeNull();
+    expect(
+      waitsFor({ userId: 'pops', role: 'proprietor' }, { requestedBy: 'ada', payload: {} }),
+    ).toBe(false);
   });
 });

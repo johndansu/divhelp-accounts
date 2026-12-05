@@ -43,7 +43,7 @@ const { pool, db } = connect(appUrl.toString());
 const seed = buildSeedData();
 await insertSeedData(db, seed);
 
-async function person(name) {
+async function person(name, role = 'accountant') {
   const id = newId();
   const email = `${name.toLowerCase()}@e2e.example.com`;
   const secret = `${name}-e2e-password`;
@@ -51,7 +51,7 @@ async function person(name) {
     id,
     fullName: `${name} E2E`,
     email,
-    role: 'accountant',
+    role,
     passwordHash: await hashPassword(secret),
   });
   return { id, email, password: secret };
@@ -76,6 +76,9 @@ const debtors = (
 const fixtures = {
   ada: await person('Ada'),
   bola: await person('Bola'),
+  // Codes are off (John, 4 Dec 2026), so these sign in with a password alone.
+  admin: await person('Funmi', 'admin'),
+  proprietor: await person('Pops', 'proprietor'),
   pcs: { P: await pc('P'), Q: await pc('Q') },
   students: debtors,
   bankId: seed.moneyAccounts.find((account) => account.kind === 'bank').id,

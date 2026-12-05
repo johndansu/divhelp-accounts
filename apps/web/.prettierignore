@@ -1,0 +1,8 @@
+# Prettier reads the ignore file of the folder it runs in, so running it from here would skip
+# the root one. These two are copied byte for byte (see the root .prettierignore).
+src/styles/tokens.css
+src/styles/fonts.css
+dist/
+dev-dist/
+test-results/
+playwright-report/
