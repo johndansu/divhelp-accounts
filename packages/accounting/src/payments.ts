@@ -42,6 +42,42 @@ export function checkDuplicateReference(input: {
   });
 }
 
+/**
+ * Rules §6, no reference: a bank alert SMS often has no reference, so for a transfer or POS
+ * payment saved without one, the same student, account, amount and day is the sign it was
+ * entered twice. It is saved only with a reason, which is kept and logged.
+ */
+export function checkLikelyRepeat(input: {
+  studentId: string;
+  moneyAccountId: string;
+  amountKobo: bigint;
+  postedOn: string;
+  /** Payments already saved, at least those for the same student. */
+  existing: readonly {
+    studentId: string;
+    moneyAccountId: string;
+    amountKobo: bigint;
+    postedOn: string;
+  }[];
+  overrideReason?: string | null;
+}): Result<{ repeat: boolean; overrideReason: string | null }> {
+  const repeat = input.existing.some(
+    (payment) =>
+      payment.studentId === input.studentId &&
+      payment.moneyAccountId === input.moneyAccountId &&
+      payment.amountKobo === input.amountKobo &&
+      payment.postedOn === input.postedOn,
+  );
+  if (!repeat) return ok({ repeat, overrideReason: null });
+  if (isBlank(input.overrideReason)) {
+    return refuse(
+      'likely_repeat',
+      'This student already has a payment of this amount into this account on this day. Check it, or enter a reason to save it anyway.',
+    );
+  }
+  return ok({ repeat, overrideReason: (input.overrideReason as string).trim() });
+}
+
 /** Rules §6: "A-000123", from the device's prefix and its own sequence. */
 export function formatReceiptNo(devicePrefix: string, sequence: number): string {
   if (!/^[A-Z]+$/.test(devicePrefix)) {

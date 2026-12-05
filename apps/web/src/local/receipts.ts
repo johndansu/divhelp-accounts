@@ -69,6 +69,32 @@ export async function sameReference(
   }));
 }
 
+/**
+ * Rules §6, no reference: the same student's payments of the same amount into the same
+ * account on the same day, for the likely-repeat warning.
+ */
+export async function likelyRepeats(
+  db: LocalDb,
+  input: { studentId: string; moneyAccountId: string; amountKobo: bigint; postedOn: string },
+): Promise<EarlierPayment[]> {
+  if (input.moneyAccountId === '' || input.postedOn === '' || input.amountKobo <= 0n) return [];
+  const rows = await db.all(
+    `SELECT p.id, p.receipt_no, p.amount_kobo, p.posted_on, s.first_name, s.middle_name, s.last_name
+       FROM payments p LEFT JOIN students s ON s.id = p.student_id
+      WHERE p.student_id = ? AND p.money_account_id = ? AND p.posted_on = ?
+        AND CAST(p.amount_kobo AS TEXT) = ?
+      ORDER BY p.receipt_no`,
+    [input.studentId, input.moneyAccountId, input.postedOn, input.amountKobo.toString()],
+  );
+  return rows.map((row) => ({
+    id: String(row.id),
+    receiptNo: text(row.receipt_no),
+    student: fullName(row),
+    amountKobo: wholeNumber(row.amount_kobo ?? 0),
+    postedOn: text(row.posted_on),
+  }));
+}
+
 export interface School {
   readonly name: string;
   readonly address: string;

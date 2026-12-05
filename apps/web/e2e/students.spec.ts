@@ -174,6 +174,50 @@ test('a reference used before is warned about, and needs a reason to save', asyn
   await page.context().close();
 });
 
+test('a transfer from a bank SMS with no reference saves; the same again is a likely repeat', async ({
+  browser,
+}) => {
+  // Rules §6, no reference: the same student, account, amount and day needs a reason.
+  const page = await accountantAtPc(browser, f.pcs.P.token, f.ada);
+  await readyPc(page);
+  const who = f.students[5]!;
+  await openPayPanel(page, who);
+  let panel = page.getByRole('dialog', { name: /^Record payment for/ });
+  await expect(panel.getByLabel('Reference (optional)')).toHaveValue('');
+  await panel.getByLabel('Amount').fill('1,111');
+  await panel.getByRole('button', { name: 'Save payment' }).click();
+  const first = page.getByRole('dialog', { name: 'Payment saved' });
+  const firstReceipt = (await first.getByRole('status').textContent())!.match(/P-\d{6}/)![0];
+  await first.getByRole('button', { name: 'Done' }).click();
+
+  await openPayPanel(page, who);
+  panel = page.getByRole('dialog', { name: /^Record payment for/ });
+  await panel.getByLabel('Amount').fill('1,111');
+  const warning = panel.getByRole('alert', { name: 'Possible repeat' });
+  await expect(warning).toContainText(firstReceipt);
+  await panel.getByRole('button', { name: 'Save payment' }).click();
+  await expect(panel.getByText(/This looks like a payment already recorded/)).toBeVisible();
+  await shot(page, 'payment-likely-repeat');
+  // With a reference from the alert it is an ordinary payment, so the warning goes.
+  await panel.getByLabel('Reference (optional)').fill(ref());
+  await expect(warning).toBeHidden();
+  await panel.getByLabel('Reference (optional)').fill('');
+  await expect(warning).toBeVisible();
+  await warning.getByLabel('It’s a different payment').check();
+  await panel.getByLabel('Why it is a different payment').fill('Two transfers, two SMS alerts');
+  await panel.getByLabel('Why it is a different payment').press('Enter');
+  await expect(page.getByRole('dialog', { name: 'Payment saved' })).toBeVisible();
+
+  const rows = await localRows<{ reason: string | null }>(
+    page,
+    `SELECT duplicate_override_reason AS reason FROM payments
+      WHERE student_id = ? AND CAST(amount_kobo AS TEXT) = '111100' ORDER BY created_at`,
+    [who],
+  );
+  expect(rows.map((r) => r.reason)).toEqual([null, 'Two transfers, two SMS alerts']);
+  await page.context().close();
+});
+
 test('an amount above the balance says how much will be kept as credit', async ({ browser }) => {
   const page = await accountantAtPc(browser, f.pcs.P.token, f.ada);
   await readyPc(page);

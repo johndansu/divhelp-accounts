@@ -5,6 +5,7 @@ import type { LocalData } from '../local/browser.js';
 import { SaveRefused } from '../local/payments.js';
 import {
   lastAccount,
+  likelyRepeats,
   moneyAccounts,
   rememberAccount,
   sameReference,
@@ -36,6 +37,7 @@ interface Problems {
   account?: string;
   postedOn?: string;
   reference?: string;
+  repeat?: string;
   reason?: string;
   form?: string;
 }
@@ -146,6 +148,7 @@ function PaymentForm({
   const [postedOn, setPostedOn] = useState(prefill?.postedOn ?? today);
   const [reference, setReference] = useState(prefill?.reference ?? '');
   const [earlier, setEarlier] = useState<readonly EarlierPayment[]>([]);
+  const [repeats, setRepeats] = useState<readonly EarlierPayment[]>([]);
   const [different, setDifferent] = useState(false);
   const [reason, setReason] = useState('');
   const [problems, setProblems] = useState<Problems>({});
@@ -196,19 +199,49 @@ function PaymentForm({
     };
   }, [local, accountId, reference]);
 
-  useEffect(() => {
-    if (earlier.length === 0) {
-      setDifferent(false);
-      setReason('');
-    }
-  }, [earlier.length]);
-
   let amountKobo: bigint | null;
   try {
     amountKobo = parseNaira(amount);
   } catch {
     amountKobo = null;
   }
+
+  // Rules §6, no reference: a bank alert SMS often has none, so a transfer or POS payment
+  // left blank is checked for a likely repeat: same student, account, amount and day.
+  const checksRepeat = method !== 'cash' && reference.trim() === '';
+  useEffect(() => {
+    let current = true;
+    if (!checksRepeat || amountKobo === null) {
+      setRepeats([]);
+      return;
+    }
+    const timer = setTimeout(() => {
+      void likelyRepeats(local.db, {
+        studentId,
+        moneyAccountId: accountId,
+        amountKobo,
+        postedOn,
+      }).then((found) => {
+        if (current) setRepeats(found);
+      });
+    }, 120);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [local, studentId, accountId, postedOn, checksRepeat, amountKobo?.toString()]);
+
+  // One warning at a time: the same reference, or else a likely repeat.
+  const warning: 'reference' | 'repeat' | null =
+    earlier.length > 0 ? 'reference' : repeats.length > 0 ? 'repeat' : null;
+  const warnedAbout = warning === 'reference' ? earlier : repeats;
+
+  useEffect(() => {
+    if (warning === null) {
+      setDifferent(false);
+      setReason('');
+    }
+  }, [warning]);
   const creditKept =
     amountKobo !== null && amountKobo > 0n
       ? paymentOutcome({ balanceKobo, amountKobo }).creditKeptKobo
@@ -224,17 +257,15 @@ function PaymentForm({
     if (accountId === '') found.account = 'Choose the account the money was paid into.';
     if (postedOn === '') found.postedOn = 'Enter the date the money was paid.';
     else if (postedOn > today) found.postedOn = 'The date paid cannot be after today.';
-    if (method !== 'cash' && reference.trim() === '') {
-      found.reference =
-        method === 'pos'
-          ? 'Enter the reference from the POS slip.'
-          : 'Enter the reference from the bank alert or the parent’s transfer receipt.';
-    }
-    if (earlier.length > 0 && !different) {
+    if (warning === 'reference' && !different) {
       found.reference =
         'This reference was used before. Check the earlier payment, or tick “It’s a different payment”.';
     }
-    if (earlier.length > 0 && different && reason.trim() === '') {
+    if (warning === 'repeat' && !different) {
+      found.repeat =
+        'This looks like a payment already recorded. Check it, or tick “It’s a different payment”.';
+    }
+    if (warning !== null && different && reason.trim() === '') {
       found.reason = 'Say why this is a different payment.';
     }
     return found;
@@ -261,8 +292,8 @@ function PaymentForm({
         postedOn,
         method,
         moneyAccountId: accountId,
-        reference: method === 'cash' && reference.trim() === '' ? '' : reference.trim(),
-        overrideReason: earlier.length > 0 ? reason.trim() : null,
+        reference: reference.trim(),
+        overrideReason: warning !== null ? reason.trim() : null,
       });
       await rememberAccount(local.db, kind, accountId);
       await prefill?.afterSave(result.paymentId);
@@ -389,13 +420,13 @@ function PaymentForm({
       />
 
       <Input
-        label={method === 'cash' ? 'Reference (optional)' : 'Reference'}
+        label="Reference (optional)"
         value={reference}
         error={problems.reference}
         help={
           method === 'cash'
             ? undefined
-            : 'As it appears on the bank alert or POS slip. Spaces and capitals do not matter.'
+            : 'As it appears on the bank alert or POS slip. Leave it blank if there is none.'
         }
         onChange={(event) => {
           setReference(event.target.value);
@@ -405,14 +436,20 @@ function PaymentForm({
         spellCheck={false}
       />
 
-      {earlier.length > 0 && (
-        <section className="payment__warning" aria-label="Reference used before" role="alert">
+      {warning !== null && (
+        <section
+          className="payment__warning"
+          aria-label={warning === 'reference' ? 'Reference used before' : 'Possible repeat'}
+          role="alert"
+        >
           <p>
-            <StatusBadge status="warning">Check</StatusBadge> This reference was already used for
-            this account:
+            <StatusBadge status="warning">Check</StatusBadge>{' '}
+            {warning === 'reference'
+              ? 'This reference was already used for this account:'
+              : 'This student already has a payment of this amount into this account on this day:'}
           </p>
           <ul>
-            {earlier.map((payment) => (
+            {warnedAbout.map((payment) => (
               <li key={payment.id}>
                 Receipt <span className="code">{payment.receiptNo}</span> ·{' '}
                 {payment.student || 'another student'} ·{' '}
@@ -425,13 +462,21 @@ function PaymentForm({
             <input
               type="checkbox"
               checked={different}
+              aria-invalid={problems.repeat ? true : undefined}
+              aria-describedby={problems.repeat ? 'repeat-error' : undefined}
               onChange={(event) => {
                 setDifferent(event.target.checked);
                 clear('reference');
+                clear('repeat');
               }}
             />
             It&rsquo;s a different payment
           </label>
+          {problems.repeat && (
+            <p className="field__error" id="repeat-error">
+              {problems.repeat}
+            </p>
+          )}
           {different && (
             <Input
               label="Why it is a different payment"

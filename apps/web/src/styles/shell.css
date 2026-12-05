@@ -196,7 +196,7 @@
   align-items: center;
   gap: var(--space-4);
   padding: var(--space-4) var(--space-8);
-  background: var(--bg);
+  background: var(--surface);
   border-bottom: var(--rule) solid var(--line);
 }
 
@@ -392,7 +392,7 @@
   justify-content: space-between;
   gap: var(--space-3);
   padding: var(--space-3) var(--space-4);
-  background: var(--bg);
+  background: var(--surface);
   border-bottom: var(--rule) solid var(--line);
 }
 
@@ -411,7 +411,7 @@
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   padding: var(--space-1) var(--space-2) calc(var(--space-1) + env(safe-area-inset-bottom));
-  background: var(--bg);
+  background: var(--surface);
   border-top: var(--rule) solid var(--line);
 }
 
@@ -441,14 +441,14 @@
   font-size: var(--text-xs);
 }
 
-/* Screens with no shell: sign in, PIN, unlock, other tab. A white page with the form set to
+/* Screens with no shell: sign in, PIN, unlock, other tab. A paper page with the form set to
    the left like a page of a ledger, not a card floating in the middle; on wide screens a paper
    column beside it answers what people ask at this point. */
 .gate {
   min-height: 100vh;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  background: var(--bg);
+  background: var(--surface);
 }
 
 .gate__sheet {
