@@ -42,6 +42,8 @@ const COLUMNS = new Map(SYNC_TABLES.map((table) => [table.name, table.columns]))
 
 export class SyncEngine {
   private running: Promise<SyncStatus> | null = null;
+  /** One more run, after the current one, for requests made while it was running. */
+  private following: Promise<SyncStatus> | null = null;
   private state: SyncState = 'synced';
   private failures = 0;
   private nextAttemptAt = 0;
@@ -76,15 +78,28 @@ export class SyncEngine {
 
   /** Is a sync due? For the timer: after a failure it waits longer each time. */
   due(): boolean {
-    return this.now().getTime() >= this.nextAttemptAt;
+    // A run in progress is not a reason for another: the timer waits until it ends.
+    return this.running === null && this.now().getTime() >= this.nextAttemptAt;
   }
 
-  /** Sync now: upload first, then download (docs/06 §5). Calls made meanwhile share one run. */
+  /**
+   * Sync now: upload first, then download (docs/06 §5). One run at a time. A request made
+   * during a run may come from work saved after that run's upload, so it gets one more run
+   * once the current one ends; every request made meanwhile shares that one.
+   */
   syncNow(): Promise<SyncStatus> {
-    this.running ??= this.run().finally(() => {
-      this.running = null;
-    });
-    return this.running;
+    if (this.running === null) {
+      this.running = this.run().finally(() => {
+        this.running = null;
+      });
+      return this.running;
+    }
+    const next = () => {
+      this.following = null;
+      return this.syncNow();
+    };
+    this.following ??= this.running.then(next, next);
+    return this.following;
   }
 
   private async run(): Promise<SyncStatus> {
