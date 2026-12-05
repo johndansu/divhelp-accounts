@@ -1,6 +1,7 @@
 import { sumKobo } from '@divhelp/accounting';
 import { formatBalance, formatNaira, kobo } from '@divhelp/shared';
 import { Fragment } from 'react';
+import type { Debtor } from '../local/debtors.js';
 import type { ReceiptData, School } from '../local/receipts.js';
 import type { StudentAccount } from '../local/students.js';
 import { formatDay, formatMoment, todayIso } from '../ui/dates.js';
@@ -136,6 +137,78 @@ export function BillSheet({ account, school }: { account: StudentAccount; school
         <span className="money">{formatBalance(kobo(account.balanceKobo))}</span>
       </div>
       <p className="sheet__grey">Printed on {formatDay(todayIso())}</p>
+    </article>
+  );
+}
+
+/** docs/04 A5 Print list: the filters at the top, so the paper says which debtors it lists. */
+export function DebtorsSheet({
+  rows,
+  school,
+  filters,
+  totals,
+}: {
+  rows: readonly Debtor[];
+  school: School;
+  filters: string;
+  totals: { count: number; totalKobo: bigint };
+}) {
+  return (
+    <article className="sheet" aria-label="Debtors list">
+      <Letterhead school={school} />
+      <div className="sheet__title">
+        <span>Debtors</span>
+        <span>{formatDay(todayIso())}</span>
+      </div>
+      <dl className="sheet__facts">
+        <dt>Showing</dt>
+        <dd>{filters}</dd>
+        <dt>Students owing</dt>
+        <dd>{totals.count.toLocaleString('en-NG')}</dd>
+        <dt>Total owed</dt>
+        <dd>{money(totals.totalKobo)}</dd>
+      </dl>
+      <table className="sheet__table sheet__table--small">
+        <thead>
+          <tr>
+            <th scope="col">Student</th>
+            <th scope="col">Class</th>
+            <th scope="col" className="money">
+              Owed
+            </th>
+            <th scope="col" className="money">
+              Of which arrears
+            </th>
+            <th scope="col">Last payment</th>
+            <th scope="col">Guardian phone</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={row.studentId}>
+              <td>
+                {row.name}
+                {row.left && <span className="sheet__grey"> (left school)</span>}
+              </td>
+              <td>{row.className}</td>
+              <td className="money">{money(row.owedKobo)}</td>
+              <td className="money">{money(row.arrearsKobo)}</td>
+              <td>{row.lastPaymentOn === null ? 'None' : formatDay(row.lastPaymentOn)}</td>
+              <td>{row.guardianPhone ?? ''}</td>
+            </tr>
+          ))}
+        </tbody>
+        <tfoot>
+          <tr>
+            <th scope="row" colSpan={2}>
+              Total
+            </th>
+            <td className="money">{money(totals.totalKobo)}</td>
+            <td colSpan={3} />
+          </tr>
+        </tfoot>
+      </table>
+      <p className="sheet__grey">Printed on {formatMoment(new Date().toISOString())}</p>
     </article>
   );
 }

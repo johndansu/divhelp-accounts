@@ -152,7 +152,7 @@ function ClassScreen({ local }: { local: LocalData }) {
               cell: (row) => (
                 <span className="row">
                   <Link to={`/students/${row.studentId}`}>{row.name}</Link>
-                  {row.left && <StatusBadge status="reversed">Left school</StatusBadge>}
+                  {row.left && <StatusBadge status="left">Left school</StatusBadge>}
                 </span>
               ),
             },

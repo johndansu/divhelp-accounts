@@ -119,6 +119,30 @@ export function debtSummary(balances: readonly bigint[]): {
 }
 
 /**
+ * docs/04 A5 "Amount owed, of which arrears": what one student owes, and the part of it
+ * still unpaid on charges from terms before the current one. Payments pay the oldest term
+ * first (rules §6), so arrears are whatever older charges the allocation leaves outstanding.
+ * With no term open there is no current term to compare with, so nothing counts as arrears.
+ */
+export function debtorFigures(input: {
+  readonly entries: readonly LedgerEntry[];
+  readonly termRank: ReadonlyMap<string, number>;
+  readonly feeItemPriority: ReadonlyMap<string, number>;
+  readonly currentTermId: string | null;
+}): { owedKobo: bigint; arrearsKobo: bigint } {
+  const owedKobo = sumKobo(input.entries.map((entry) => entry.amountKobo));
+  const currentRank =
+    input.currentTermId === null ? undefined : input.termRank.get(input.currentTermId);
+  if (currentRank === undefined) return { owedKobo, arrearsKobo: 0n };
+  const { charges } = allocate(input);
+  const older = charges.filter(
+    // allocate() has already refused a charge in a term with no known order.
+    (charge) => (input.termRank.get(charge.termId) as number) < currentRank,
+  );
+  return { owedKobo, arrearsKobo: sumKobo(older.map((charge) => charge.outstandingKobo)) };
+}
+
+/**
  * Rules §15 "Discounts given": discount entries posted in the period, less reversals of
  * discounts posted in the period, by discount type. Amounts are positive.
  */

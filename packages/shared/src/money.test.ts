@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { formatBalance, formatNaira, kobo, NairaParseError, parseNaira } from './money.js';
+import {
+  formatBalance,
+  formatNaira,
+  kobo,
+  nairaForSpreadsheet,
+  NairaParseError,
+  parseNaira,
+} from './money.js';
 
 describe('formatNaira', () => {
   it.each([
@@ -50,6 +57,14 @@ describe('parseNaira', () => {
     for (const value of [0n, 5n, 99n, 100n, 125_050n, 125_000_000n, 99_999_999_999_999n]) {
       expect(parseNaira(formatNaira(kobo(value)))).toBe(value);
     }
+  });
+});
+
+describe('nairaForSpreadsheet', () => {
+  it('gives naira as a number, kobo as the decimal part', () => {
+    expect(nairaForSpreadsheet(kobo(4_500_000n))).toBe(45_000);
+    expect(nairaForSpreadsheet(kobo(125_050n))).toBe(1_250.5);
+    expect(nairaForSpreadsheet(kobo(-1n))).toBe(-0.01);
   });
 });
 

@@ -6,6 +6,7 @@ import {
   collectedInPeriod,
   collectionRateBp,
   debtSummary,
+  debtorFigures,
   discountsGiven,
   expectedFees,
   priorTermAdjustments,
@@ -133,6 +134,31 @@ describe('collectedInPeriod', () => {
       collectedAgainstTerm({ students: [entries], termId: 't0', termRank, feeItemPriority }),
     ).toBe(50_000n * N);
     expect(priorTermAdjustments(entries, termStatus).map((entry) => entry.id)).toEqual(['rev']);
+  });
+});
+
+describe('debtorFigures (docs/04 A5)', () => {
+  const figures = (entries: LedgerEntry[], currentTermId: string | null = 't1') =>
+    debtorFigures({ entries, termRank, feeItemPriority, currentTermId });
+
+  it('pays last term first, so ₦100,000 clears the ₦20,000 arrears', () => {
+    expect(figures(studentA)).toEqual({ owedKobo: 98_000n * N, arrearsKobo: 0n });
+  });
+
+  it('leaves arrears unpaid when the payment does not reach them', () => {
+    const paidLittle = [...studentA.slice(0, -1), e('pay', 'payment', -5_000n)];
+    expect(figures(paidLittle)).toEqual({ owedKobo: 193_000n * N, arrearsKobo: 15_000n * N });
+  });
+
+  it('counts a write-off against the oldest charges first', () => {
+    const left = [...studentA.slice(0, -1), e('wo', 'write_off', -20_000n)];
+    expect(figures(left).arrearsKobo).toBe(0n);
+  });
+
+  it('has no arrears when no term is open, or the current term is unknown', () => {
+    const unpaid = studentA.slice(0, -1);
+    expect(figures(unpaid, null)).toEqual({ owedKobo: 198_000n * N, arrearsKobo: 0n });
+    expect(figures(unpaid, 'gone').arrearsKobo).toBe(0n);
   });
 });
 

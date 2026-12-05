@@ -185,9 +185,7 @@ function AccountView({ local, paying }: { local: LocalData; paying: boolean }) {
                 {guardian.phone && <> · {guardian.phone}</>}
               </span>
             )}
-            {account.status !== 'active' && (
-              <StatusBadge status="reversed">Left school</StatusBadge>
-            )}
+            {account.status !== 'active' && <StatusBadge status="left">Left school</StatusBadge>}
           </p>
         </div>
         {canPay && (
