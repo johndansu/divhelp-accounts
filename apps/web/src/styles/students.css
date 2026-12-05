@@ -39,13 +39,13 @@
 }
 
 .results__item[aria-selected='true'] {
-  background: var(--gold-100);
-  box-shadow: inset calc(var(--rule) * 3) 0 0 var(--navy-700);
+  background: var(--accent-100);
+  box-shadow: inset calc(var(--rule) * 3) 0 0 var(--primary-700);
 }
 
 .results__name {
   font-weight: 600;
-  color: var(--navy-900);
+  color: var(--primary-900);
 }
 
 .results__meta {
@@ -108,12 +108,17 @@
   margin-top: calc(var(--space-4) * -1);
 }
 
+/* The balance is the account's opening line, like the balance line of a statement: ruled
+   above and below, not boxed. */
 .balance {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
   gap: var(--space-4);
+  padding: var(--space-4) 0;
+  border-top: var(--rule) solid var(--line-strong);
+  border-bottom: var(--rule) solid var(--line-strong);
 }
 
 .balance__words {
@@ -121,7 +126,7 @@
   font-size: var(--text-2xl);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-  color: var(--navy-900);
+  color: var(--primary-900);
 }
 
 .balance--owing .balance__words {
@@ -141,7 +146,7 @@
   padding: 0;
   border: 0;
   background: none;
-  color: var(--navy-700);
+  color: var(--primary-700);
   text-decoration: underline;
   cursor: pointer;
 }
@@ -252,7 +257,7 @@
   font-family: var(--font-heading);
   font-weight: 600;
   font-size: var(--text-lg);
-  color: var(--navy-900);
+  color: var(--primary-900);
 }
 
 @media (max-width: 40em) {

@@ -18,26 +18,59 @@ function Brand() {
   );
 }
 
+/**
+ * The screens before the shell: a white page with the form set to the left, like a page of
+ * a ledger, and on wide screens an optional paper column beside it with help.
+ */
 export function GatePanel({
   title,
   intro,
+  aside,
   children,
 }: {
   title: string;
   intro?: ReactNode;
+  aside?: ReactNode;
   children?: ReactNode;
 }) {
   return (
-    <main className="gate">
-      <section className="gate__panel" aria-labelledby="gate-title">
+    <main className={aside ? 'gate gate--with-aside' : 'gate'}>
+      <div className="gate__sheet">
         <Brand />
-        <div className="gate__intro">
-          <h1 id="gate-title">{title}</h1>
-          {intro && <p>{intro}</p>}
-        </div>
-        {children}
-      </section>
+        <section className="gate__panel" aria-labelledby="gate-title">
+          <div className="gate__intro">
+            <h1 id="gate-title">{title}</h1>
+            {intro && <p>{intro}</p>}
+          </div>
+          {children}
+        </section>
+      </div>
+      {aside && <aside className="gate__aside">{aside}</aside>}
     </main>
+  );
+}
+
+/** What people ask at the sign-in screen, answered before they have to ask. */
+function SignInHelp() {
+  return (
+    <>
+      <h2>If something stops you</h2>
+      <dl className="gate__help">
+        <dt>Forgotten your password</dt>
+        <dd>Ask an Admin to set a new one. They give it to you in person.</dd>
+        <dt>No internet</dt>
+        <dd>
+          On an office PC, an accountant who has signed in there before unlocks it with their PIN.
+          Everything still saves, and sends when the internet is back.
+        </dd>
+        <dt>Too many wrong tries</dt>
+        <dd>After 5 wrong passwords in a row, sign-in pauses. The screen says until when.</dd>
+        <dt>A new PC</dt>
+        <dd>
+          An Admin registers each office PC once. Until then, accountants cannot sign in on it.
+        </dd>
+      </dl>
+    </>
   );
 }
 
@@ -117,7 +150,11 @@ export function SignInScreen() {
     void session.peopleWithPins().then((people) => setCanUsePin(people.length > 0));
   }, [session]);
   return (
-    <GatePanel title="Sign in" intro="Sign in to the school accounts.">
+    <GatePanel
+      title="Sign in"
+      intro="The accounts office: fees, payments, salaries and school money."
+      aside={<SignInHelp />}
+    >
       <SignInForm />
       {canUsePin && (
         <Button variant="quiet" onClick={() => void session.goToUnlock()}>
@@ -442,10 +479,12 @@ export function NoConnectionScreen({ officePc }: { officePc: boolean }) {
 export function StartingScreen() {
   return (
     <main className="gate">
-      <section className="gate__panel">
+      <div className="gate__sheet">
         <Brand />
-        <Skeleton label="Opening Divhelp" lines={2} />
-      </section>
+        <section className="gate__panel">
+          <Skeleton label="Opening Divhelp" lines={2} />
+        </section>
+      </div>
     </main>
   );
 }

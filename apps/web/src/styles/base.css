@@ -11,6 +11,7 @@
   --content-max: calc(var(--space-16) * 18);
 }
 
+/* Warm paper behind every screen, like the pages of an account book. */
 html {
   background: var(--surface);
   color: var(--ink);
@@ -36,7 +37,7 @@ h2,
 h3 {
   margin: 0;
   font-family: var(--font-heading);
-  color: var(--navy-900);
+  color: var(--primary-900);
 }
 
 h1 {
@@ -63,7 +64,7 @@ p {
 }
 
 a {
-  color: var(--navy-700);
+  color: var(--primary-700);
 }
 
 button,

@@ -11,9 +11,9 @@ export default defineConfig({
         name: 'Divhelp Accounts',
         short_name: 'Divhelp',
         description: 'School accounts: fees, payments, salaries, stock and assets.',
-        // Same values as --navy-900 and --surface in docs/05-brand-tokens.md.
-        theme_color: '#13213D',
-        background_color: '#F5F6F8',
+        // Same values as --primary-900 and --surface in docs/05-brand-tokens.md.
+        theme_color: '#1C1E21',
+        background_color: '#F3F2EF',
         display: 'standalone',
         start_url: '/',
         // App icons come once the school logo is settled (docs/05, DECIDE on brand colours).

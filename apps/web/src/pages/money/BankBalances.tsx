@@ -44,6 +44,9 @@ export function BankBalances() {
 }
 
 function Balances({ local }: { local: LocalData }) {
+  const { person } = useSession();
+  // Reconciliation is bank work, which only Admins see (John, 5 Dec 2026).
+  const seesBank = canStart(person?.role ?? 'accountant', 'reconciliation.save');
   const today = todayIso();
   const read = useCallback(async () => {
     const position = await cashPosition(local.db, today);
@@ -71,15 +74,19 @@ function Balances({ local }: { local: LocalData }) {
               .filter(Boolean)
               .join(', ') || 'Bank',
     },
-    {
-      key: 'reconciled',
-      header: 'Last reconciled',
-      cell: (row) => {
-        if (row.account.kind === 'cash') return <span className="muted">Not reconciled</span>;
-        const month = last.get(row.account.id);
-        return month ? monthName(month) : <span className="muted">Never</span>;
-      },
-    },
+    ...(seesBank
+      ? [
+          {
+            key: 'reconciled',
+            header: 'Last reconciled',
+            cell: (row: CashPositionRow) => {
+              if (row.account.kind === 'cash') return <span className="muted">Not reconciled</span>;
+              const month = last.get(row.account.id);
+              return month ? monthName(month) : <span className="muted">Never</span>;
+            },
+          },
+        ]
+      : []),
     { key: 'now', header: 'Balance now', money: true, cell: (row) => naira(row.nowKobo) },
   ];
 
@@ -88,7 +95,11 @@ function Balances({ local }: { local: LocalData }) {
       <section className="money__part" aria-labelledby="balances-heading">
         <div className="money__part-head">
           <h2 id="balances-heading">Bank balances</h2>
-          <p className="muted">Open an account to see its movements and reconcile a month.</p>
+          <p className="muted">
+            {seesBank
+              ? 'Open an account to see its movements and reconcile a month.'
+              : 'Balances from what has been recorded. Open an account to see its movements.'}
+          </p>
         </div>
         {loaded.state === 'loading' && <Skeleton label="Loading the accounts" lines={4} />}
         {loaded.state === 'failed' && (
@@ -182,8 +193,9 @@ function Account({ local }: { local: LocalData }) {
 
   const { summary, rows, reconciliation } = loaded.data;
   const ended = monthBounds(month).last < today;
+  const seesBank = canStart(person?.role ?? 'accountant', 'reconciliation.save');
   const canReconcile =
-    canStart(person?.role ?? 'accountant', 'reconciliation.save') &&
+    seesBank &&
     summary.account.kind === 'bank' &&
     ended &&
     reconciliation !== null &&
@@ -233,7 +245,7 @@ function Account({ local }: { local: LocalData }) {
           <dt className="money__summary-total">{ended ? 'Balance at the end' : 'Balance today'}</dt>
           <dd className="money money__summary-total">{naira(summary.endKobo)}</dd>
         </dl>
-        {summary.account.kind === 'bank' && reconciliation !== null && (
+        {seesBank && summary.account.kind === 'bank' && reconciliation !== null && (
           <p className="row">
             Reconciliation: <ReconcileStatus row={reconciliation} />
             {reconciliation.saved?.note && (

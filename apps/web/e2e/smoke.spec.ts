@@ -13,8 +13,8 @@ test('the components page uses the brand fonts and colours, all served from the 
 
   const heading = page.getByRole('heading', { level: 1, name: 'Components' });
   await expect(heading).toBeVisible();
-  await expect(heading).toHaveCSS('color', 'rgb(19, 33, 61)'); // --navy-900
-  await expect(page.locator('html')).toHaveCSS('background-color', 'rgb(245, 246, 248)'); // --surface
+  await expect(heading).toHaveCSS('color', 'rgb(28, 30, 33)'); // --primary-900
+  await expect(page.locator('html')).toHaveCSS('background-color', 'rgb(243, 242, 239)'); // --surface
 
   // document.fonts.check() returns true for fonts that were never declared, so look at
   // the font faces themselves: each family must have at least one face actually loaded.
@@ -27,7 +27,7 @@ test('the components page uses the brand fonts and colours, all served from the 
     return [...families].sort();
   });
   expect(loaded).toEqual(
-    expect.arrayContaining(['Bricolage Grotesque', 'IBM Plex Mono', 'IBM Plex Sans']),
+    expect.arrayContaining(['Source Serif 4', 'Source Code Pro', 'Source Sans 3']),
   );
 
   await expect(page.getByRole('cell', { name: '₦22,500.50' }).first()).toBeVisible();

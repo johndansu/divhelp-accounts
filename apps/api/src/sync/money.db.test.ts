@@ -48,6 +48,9 @@ beforeAll(async () => {
   await registerOfficePc(database, pcM, admin, 'M');
   pcN = new Browser(api.url);
   await registerOfficePc(database, pcN, admin, 'N');
+  // Only Admins see the bank (John, 5 Dec 2026): the Admin works on both PCs too.
+  await signIn(pcM, admin);
+  await signIn(pcN, admin);
   await signIn(pcM, ada);
   await signIn(pcN, bola);
   adminBrowser = new Browser(api.url);
@@ -229,7 +232,7 @@ describe('bank statements', () => {
       fileName: 'Zenith December.csv',
       lines,
     };
-    const [result] = await upload(pcM, [entry(ada, 'statement.import', payload)]);
+    const [result] = await upload(pcM, [entry(admin, 'statement.import', payload)]);
     expect(result).toMatchObject({ status: 'accepted' });
     expect(
       await one(
@@ -240,7 +243,7 @@ describe('bank statements', () => {
       statement_from: '2026-12-02',
       statement_to: '2026-12-02',
       line_count: 3,
-      imported_by: ada.id,
+      imported_by: admin.id,
     });
     const saved = await rows(
       'SELECT status, reference_normalized, line_fingerprint FROM bank_statement_lines WHERE import_id = $1',
@@ -256,7 +259,7 @@ describe('bank statements', () => {
 
   it('refuses the same statement imported on a second PC, saying what to do', async () => {
     const [result] = await upload(pcN, [
-      entry(bola, 'statement.import', {
+      entry(admin, 'statement.import', {
         importId: newId(),
         moneyAccountId: account.zenith,
         fileName: 'Zenith December again.csv',
@@ -269,9 +272,27 @@ describe('bank statements', () => {
     );
   });
 
+  it('refuses bank work from an accountant: only Admins see the bank', async () => {
+    const results = await upload(pcM, [
+      entry(ada, 'statement.import', {
+        importId: newId(),
+        moneyAccountId: account.zenith,
+        fileName: 'zenith.csv',
+        lines: [statementLine()],
+      }),
+      entry(ada, 'statement.skip', { lineId: newId(), reason: 'Bank charges' }),
+    ]);
+    for (const result of results) {
+      expect(result).toMatchObject({
+        status: 'refused',
+        reason: 'The person who made this is not allowed to do it.',
+      });
+    }
+  });
+
   it('refuses a statement for the cash box', async () => {
     const [result] = await upload(pcM, [
-      entry(ada, 'statement.import', {
+      entry(admin, 'statement.import', {
         importId: newId(),
         moneyAccountId: account.cashBox,
         fileName: 'cash.csv',
@@ -293,7 +314,7 @@ describe('bank statements', () => {
       (m) => m.sourceType === 'transfer' && m.direction === 'out',
     )!;
     const wrong = await upload(pcM, [
-      entry(ada, 'statement.match', {
+      entry(admin, 'statement.match', {
         lineId: line.id,
         matches: [{ matchId: newId(), sourceType: 'transfer', sourceId: outSide.id }],
       }),
@@ -307,11 +328,11 @@ describe('bank statements', () => {
       lineId: line.id,
       matches: [{ matchId: newId(), sourceType: 'transfer', sourceId: inSide.id }],
     };
-    const [result] = await upload(pcM, [entry(ada, 'statement.match', payload)]);
+    const [result] = await upload(pcM, [entry(admin, 'statement.match', payload)]);
     expect(result).toMatchObject({ status: 'accepted' });
     expect(
       await one('SELECT status, matched_by FROM bank_statement_lines WHERE id = $1', [line.id]),
-    ).toEqual({ status: 'matched', matched_by: ada.id });
+    ).toEqual({ status: 'matched', matched_by: admin.id });
     expect(
       await one(
         `SELECT before, after->>'status' AS status FROM audit_log
@@ -322,7 +343,7 @@ describe('bank statements', () => {
 
     // The same line matched on another PC before it synced.
     const [second] = await upload(pcN, [
-      entry(bola, 'statement.match', {
+      entry(admin, 'statement.match', {
         ...payload,
         matches: [{ ...payload.matches[0], matchId: newId() }],
       }),
@@ -339,7 +360,7 @@ describe('bank statements', () => {
     );
     const matchedPayment = seed.bankStatementMatches.find((m) => m.sourceType === 'payment')!;
     const [taken] = await upload(pcM, [
-      entry(ada, 'statement.match', {
+      entry(admin, 'statement.match', {
         lineId: waiting[0]!.id,
         matches: [{ matchId: newId(), sourceType: 'payment', sourceId: matchedPayment.sourceId }],
       }),
@@ -352,7 +373,7 @@ describe('bank statements', () => {
       [account.gtbank],
     );
     const [differs] = await upload(pcM, [
-      entry(ada, 'statement.match', {
+      entry(admin, 'statement.match', {
         lineId: waiting[0]!.id,
         matches: [{ matchId: newId(), sourceType: 'other_income', sourceId: income.source_id }],
       }),
@@ -369,14 +390,14 @@ describe('bank statements', () => {
       [account.zenith],
     );
     const [empty] = await upload(pcM, [
-      entry(ada, 'statement.skip', { lineId: line.id, reason: '  ' }),
+      entry(admin, 'statement.skip', { lineId: line.id, reason: '  ' }),
     ]);
     expect(empty).toMatchObject({
       status: 'refused',
       reason: 'This record is incomplete: Say why this line is skipped.',
     });
     const [result] = await upload(pcM, [
-      entry(ada, 'statement.skip', { lineId: line.id, reason: 'Bank charge, recorded monthly' }),
+      entry(admin, 'statement.skip', { lineId: line.id, reason: 'Bank charge, recorded monthly' }),
     ]);
     expect(result).toMatchObject({ status: 'accepted' });
     expect(
@@ -436,7 +457,7 @@ describe('reconciliations', () => {
     const app = await zenithNovember();
     const [result] = await upload(pcM, [
       entry(
-        ada,
+        admin,
         'reconciliation.save',
         payload({ appBalanceKobo: (BigInt(app) - 100n).toString() }),
       ),
@@ -452,7 +473,7 @@ describe('reconciliations', () => {
     const app = await zenithNovember();
     const [result] = await upload(pcM, [
       entry(
-        ada,
+        admin,
         'reconciliation.save',
         payload({ appBalanceKobo: app, statementBalanceKobo: (BigInt(app) - 5250n).toString() }),
       ),
@@ -466,18 +487,18 @@ describe('reconciliations', () => {
   it('saves and locks the month, and refuses a second one from another PC', async () => {
     const app = await zenithNovember();
     const first = payload({ appBalanceKobo: app, statementBalanceKobo: app });
-    const [result] = await upload(pcM, [entry(ada, 'reconciliation.save', first)]);
+    const [result] = await upload(pcM, [entry(admin, 'reconciliation.save', first)]);
     expect(result).toMatchObject({ status: 'accepted' });
     expect(
       await one(
         'SELECT difference_kobo, locked_by, locked_at IS NOT NULL AS locked FROM reconciliations WHERE id = $1',
         [first.reconciliationId],
       ),
-    ).toEqual({ difference_kobo: '0', locked_by: ada.id, locked: true });
+    ).toEqual({ difference_kobo: '0', locked_by: admin.id, locked: true });
 
     const [second] = await upload(pcN, [
       entry(
-        bola,
+        admin,
         'reconciliation.save',
         payload({ appBalanceKobo: app, statementBalanceKobo: app }),
       ),
@@ -491,14 +512,14 @@ describe('reconciliations', () => {
   it('refuses a month that has not ended, and the cash box', async () => {
     const thisMonth = `${new Date().toISOString().slice(0, 7)}-01`;
     const [early] = await upload(pcM, [
-      entry(ada, 'reconciliation.save', payload({ month: thisMonth })),
+      entry(admin, 'reconciliation.save', payload({ month: thisMonth })),
     ]);
     expect(early).toMatchObject({
       status: 'refused',
       reason: 'A month can be reconciled once it has ended.',
     });
     const [cash] = await upload(pcM, [
-      entry(ada, 'reconciliation.save', payload({ moneyAccountId: account.cashBox })),
+      entry(admin, 'reconciliation.save', payload({ moneyAccountId: account.cashBox })),
     ]);
     expect(cash).toMatchObject({
       status: 'refused',

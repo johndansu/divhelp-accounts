@@ -11,19 +11,29 @@ const balanceOf = (studentId: string) =>
 
 describe('seed data', () => {
   it('has the school the prompt asks for', () => {
-    expect(data.classes.map((c) => `${c.name} ${c.arm}`)).toEqual([
-      'JSS 1 A',
-      'JSS 1 B',
-      'JSS 2 A',
-      'JSS 2 B',
-      'JSS 3 A',
-      'JSS 3 B',
-      'SS 1 A',
-      'SS 1 B',
-      'SS 2 A',
-      'SS 2 B',
-      'SS 3 A',
-      'SS 3 B',
+    // Creche to SS 3, one class each (John, 5 Dec 2026).
+    expect(data.classes.map((c) => c.name)).toEqual([
+      'Creche',
+      'Nursery 1',
+      'Nursery 2',
+      'Grade 1',
+      'Grade 2',
+      'Grade 3',
+      'Grade 4',
+      'Grade 5',
+      'Grade 6',
+      'JSS 1',
+      'JSS 2',
+      'JSS 3',
+      'SS 1',
+      'SS 2',
+      'SS 3',
+    ]);
+    expect(data.classes.every((c) => c.arm === null)).toBe(true);
+    // Each class promotes to the next; SS 3 graduates.
+    expect(data.classes.map((c) => c.nextClassId)).toEqual([
+      ...data.classes.slice(1).map((c) => c.id),
+      null,
     ]);
     expect(data.students).toHaveLength(300);
     expect(data.siblingGroups.length).toBeGreaterThan(20);

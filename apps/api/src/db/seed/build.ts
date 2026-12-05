@@ -76,9 +76,25 @@ const BILLED_ON = '2026-09-07';
 const PAYMENTS_FROM = '2026-09-01';
 const PAYMENTS_TO = '2026-11-27';
 
-const LEVELS = ['JSS 1', 'JSS 2', 'JSS 3', 'SS 1', 'SS 2', 'SS 3'] as const;
-const ARMS = ['A', 'B'] as const;
-const STUDENTS_PER_CLASS = 25;
+/** The school's classes, youngest first (John, 5 Dec 2026). One class each, so no arms. */
+const LEVELS = [
+  'Creche',
+  'Nursery 1',
+  'Nursery 2',
+  'Grade 1',
+  'Grade 2',
+  'Grade 3',
+  'Grade 4',
+  'Grade 5',
+  'Grade 6',
+  'JSS 1',
+  'JSS 2',
+  'JSS 3',
+  'SS 1',
+  'SS 2',
+  'SS 3',
+] as const;
+const STUDENTS_PER_CLASS = 20;
 
 const naira = (amount: bigint): bigint => amount * 100n;
 
@@ -228,18 +244,16 @@ export function buildSeedData(seed = 20262027): SeedData {
   );
   const termRank = new Map(termIds.map((id, index) => [id, index]));
 
-  const classIds = LEVELS.map(() => ARMS.map(() => newId()));
+  const classIds = LEVELS.map(() => newId());
   LEVELS.forEach((name, level) => {
-    ARMS.forEach((arm, armIndex) => {
-      data.classes.push({
-        id: classIds[level]?.[armIndex] as string,
-        name,
-        levelOrder: level + 1,
-        arm,
-        // SS 3 is the final year: promotion graduates the student instead.
-        nextClassId: classIds[level + 1]?.[armIndex] ?? null,
-        ...setup,
-      });
+    data.classes.push({
+      id: classIds[level] as string,
+      name,
+      levelOrder: level + 1,
+      arm: null,
+      // SS 3 is the final year: promotion graduates the student instead.
+      nextClassId: classIds[level + 1] ?? null,
+      ...setup,
     });
   });
 
@@ -308,12 +322,16 @@ export function buildSeedData(seed = 20262027): SeedData {
   const lunch = feeItem('Lunch', 'optional', DEFAULT_FEE_ITEM_PRIORITY.optional_items, true);
   const feeItemPriority = new Map(data.feeItems.map((item) => [item.id as string, item.priority]));
 
-  /** Naira amounts by level, JSS 1 to SS 3. Exam fees are for JSS 3 (BECE) and SS 3 (WASSCE). */
+  /**
+   * Naira amounts by level, Creche to SS 3. Exam fees are for Grade 6 (Common Entrance),
+   * JSS 3 (BECE) and SS 3 (WASSCE).
+   */
+  // prettier-ignore
   const prices: { item: typeof tuition; naira: readonly (bigint | null)[] }[] = [
-    { item: tuition, naira: [185_000n, 185_000n, 190_000n, 215_000n, 215_000n, 220_000n] },
-    { item: levy, naira: [25_000n, 25_000n, 25_000n, 25_000n, 25_000n, 25_000n] },
-    { item: books, naira: [32_500n, 32_500n, 34_000n, 38_000n, 38_000n, 41_500n] },
-    { item: exams, naira: [null, null, 15_000n, null, null, 45_000n] },
+    { item: tuition, naira: [95_000n, 110_000n, 110_000n, 140_000n, 140_000n, 140_000n, 150_000n, 150_000n, 155_000n, 185_000n, 185_000n, 190_000n, 215_000n, 215_000n, 220_000n] },
+    { item: levy, naira: [15_000n, 15_000n, 15_000n, 20_000n, 20_000n, 20_000n, 20_000n, 20_000n, 20_000n, 25_000n, 25_000n, 25_000n, 25_000n, 25_000n, 25_000n] },
+    { item: books, naira: [8_500n, 12_000n, 12_000n, 22_500n, 22_500n, 24_000n, 26_000n, 26_000n, 28_000n, 32_500n, 32_500n, 34_000n, 38_000n, 38_000n, 41_500n] },
+    { item: exams, naira: [null, null, null, null, null, null, null, null, 10_000n, null, null, 15_000n, null, null, 45_000n] },
   ];
   const optionalPrices = new Map([
     [bus.id, naira(60_000n)],
@@ -334,28 +352,27 @@ export function buildSeedData(seed = 20262027): SeedData {
         discountable: item.discountable,
       });
     }
-    for (const classId of classIds[level] ?? []) {
-      compulsoryLines.set(classId, lines);
-      for (const line of lines) {
-        data.feeSchedules.push({
-          id: newId(),
-          termId: firstTermId,
-          classId,
-          feeItemId: line.feeItemId,
-          amountKobo: line.amountKobo,
-          ...setup,
-        });
-      }
-      for (const [feeItemId, amountKobo] of optionalPrices) {
-        data.feeSchedules.push({
-          id: newId(),
-          termId: firstTermId,
-          classId,
-          feeItemId,
-          amountKobo,
-          ...setup,
-        });
-      }
+    const classId = classIds[level] as string;
+    compulsoryLines.set(classId, lines);
+    for (const line of lines) {
+      data.feeSchedules.push({
+        id: newId(),
+        termId: firstTermId,
+        classId,
+        feeItemId: line.feeItemId,
+        amountKobo: line.amountKobo,
+        ...setup,
+      });
+    }
+    for (const [feeItemId, amountKobo] of optionalPrices) {
+      data.feeSchedules.push({
+        id: newId(),
+        termId: firstTermId,
+        classId,
+        feeItemId,
+        amountKobo,
+        ...setup,
+      });
     }
   });
 
@@ -382,11 +399,9 @@ export function buildSeedData(seed = 20262027): SeedData {
   const staffChild = discountType('Staff child', 'percent', 5_000n, 'item');
   const scholarship = discountType('Scholarship', 'fixed', naira(75_000n), 'bill');
 
-  // Families and students: about 300, 25 to a class, some families with two or three.
+  // Families and students: 300, 20 to a class, some families with two or three.
   const slots = random.shuffle(
-    LEVELS.flatMap((_, level) =>
-      ARMS.flatMap((_, arm) => Array.from({ length: STUDENTS_PER_CLASS }, () => ({ level, arm }))),
-    ),
+    LEVELS.flatMap((_, level) => Array.from({ length: STUDENTS_PER_CLASS }, () => ({ level }))),
   );
   const admissionSeq = new Map<number, number>();
   interface SeedStudent {
@@ -427,15 +442,16 @@ export function buildSeedData(seed = 20262027): SeedData {
     // Eldest first, so the younger children get the sibling discount.
     const family = slots.slice(slotIndex, slotIndex + children).sort((a, b) => b.level - a.level);
     slotIndex += children;
-    family.forEach(({ level, arm }, childIndex) => {
+    family.forEach(({ level }, childIndex) => {
       const girl = random.next() < 0.5;
       const studentId = newId();
-      const classId = classIds[level]?.[arm] as string;
+      const classId = classIds[level] as string;
       const admittedYear = 2026 - level;
       const seq = (admissionSeq.get(admittedYear) ?? 0) + 1;
       admissionSeq.set(admittedYear, seq);
       const admissionNo = `DHC/${admittedYear}/${String(seq).padStart(3, '0')}`;
-      const birthYear = 2026 - (11 + level);
+      // About two years old in Creche.
+      const birthYear = 2026 - (2 + level);
       data.students.push({
         id: studentId,
         admissionNo,

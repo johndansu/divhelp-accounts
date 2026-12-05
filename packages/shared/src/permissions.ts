@@ -110,8 +110,8 @@ export const POLICY = {
     'Record a transfer between accounts (cash deposited at bank)',
     YES_YES_NO,
   ),
-  'reconciliation.save': rule('Save a monthly bank reconciliation', YES_YES_NO),
-  'statement.import': rule('Import a bank statement, match or skip its lines', YES_YES_NO),
+  'reconciliation.save': rule('Save a monthly bank reconciliation', NO_YES_NO),
+  'statement.import': rule('Import a bank statement, match or skip its lines', NO_YES_NO),
   'money_account.manage': rule('Add or change money accounts', NO_YES_NO),
 
   // Salaries
