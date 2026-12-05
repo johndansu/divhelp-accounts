@@ -14,7 +14,7 @@ test('the components page uses the brand fonts and colours, all served from the 
   const heading = page.getByRole('heading', { level: 1, name: 'Components' });
   await expect(heading).toBeVisible();
   await expect(heading).toHaveCSS('color', 'rgb(28, 30, 33)'); // --primary-900
-  await expect(page.locator('html')).toHaveCSS('background-color', 'rgb(255, 255, 255)'); // --bg
+  await expect(page.locator('html')).toHaveCSS('background-color', 'rgb(243, 242, 239)'); // --surface
 
   // document.fonts.check() returns true for fonts that were never declared, so look at
   // the font faces themselves: each family must have at least one face actually loaded.

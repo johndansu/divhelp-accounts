@@ -11,9 +11,9 @@
   --content-max: calc(var(--space-16) * 18);
 }
 
-/* White like a page; paper (--surface) is kept for the side menu and quiet fills. */
+/* Warm paper behind every screen, like the pages of an account book. */
 html {
-  background: var(--bg);
+  background: var(--surface);
   color: var(--ink);
   font-family: var(--font-body);
   /* Windows text size and browser zoom scale everything, so older eyes can enlarge it. */
