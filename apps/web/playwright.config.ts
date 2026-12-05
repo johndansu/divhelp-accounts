@@ -13,6 +13,8 @@ export default defineConfig({
   timeout: 60_000,
   use: {
     baseURL: `http://localhost:${WEB_PORT}`,
+    // CI keeps these as an artifact, so a failure there can be replayed step by step.
+    trace: 'retain-on-failure',
   },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
   webServer: [

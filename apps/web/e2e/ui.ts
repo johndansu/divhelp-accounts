@@ -96,15 +96,22 @@ export async function targetsAreBigEnough(page: Page): Promise<void> {
  * docs/05 §5. Returns the names of the stops, for checking that everything is reachable.
  */
 export async function tabThrough(page: Page, max = 80): Promise<string[]> {
+  // Fonts change the layout; let them settle before the first Tab.
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
   await page.evaluate(() => {
     (document.activeElement as HTMLElement | null)?.blur();
     window.scrollTo(0, 0);
+    // A reload would send focus back to the top and end the walk early: this mark notices.
+    (window as unknown as { divhelpTabWalk?: boolean }).divhelpTabWalk = true;
   });
   const stops: string[] = [];
   let first: string | null = null;
   for (let i = 0; i < max; i += 1) {
     await page.keyboard.press('Tab');
     const stop = await page.evaluate(() => {
+      if (!(window as unknown as { divhelpTabWalk?: boolean }).divhelpTabWalk) {
+        throw new Error('The page reloaded during the Tab walk.');
+      }
       const element = document.activeElement as HTMLElement | null;
       if (element === null || element === document.body) return null;
       const style = getComputedStyle(element);

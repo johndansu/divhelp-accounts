@@ -68,12 +68,15 @@ test.describe('an accountant on an office PC', () => {
     browser,
   }) => {
     const page = await accountantAtPc(browser, f.pcs.P.token, f.ada);
+    // Until the PC has read its sync state the line says "Checking sync…", which is not a link.
+    const syncLink = page.getByRole('link', { name: /^(Synced|Not synced|Setting up|Syncing)/ });
+    await expect(syncLink).toBeVisible();
     const stops = await tabThrough(page);
     const joined = stops.join('\n');
     expect(joined).toContain('Skip to the page');
     for (const name of SECTIONS) expect(joined).toContain(`a:${name}`);
     expect(joined).toMatch(/input:Search students/);
-    expect(joined).toMatch(/a:(Synced|Setting up|Syncing)/);
+    expect(joined).toMatch(/a:(Synced|Not synced|Setting up|Syncing)/);
     expect(joined).toMatch(/Approvals/);
     expect(joined).toMatch(/button:Ada E2E/);
     // The name menu opens and closes with the keyboard.

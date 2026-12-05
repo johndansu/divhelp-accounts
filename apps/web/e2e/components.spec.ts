@@ -46,8 +46,18 @@ test('every control on /components shows the focus outline, by keyboard alone', 
   page,
 }) => {
   await page.goto('/components');
+  await expect(page.getByRole('heading', { name: 'Components', level: 1 })).toBeVisible();
   const stops = await tabThrough(page, 120);
-  expect(stops.length).toBeGreaterThan(15);
+  // The first control, a field, a table, a message and the very last control on the page.
+  for (const stop of [
+    'a:Back to the app',
+    'input:Amount',
+    'div:Dense table, for office PCs',
+    'button:Close',
+    'button:Try again',
+  ]) {
+    expect(stops, `Tab never reached ${stop}`).toContain(stop);
+  }
 });
 
 test('reduced motion turns transitions off', async ({ browser }) => {
