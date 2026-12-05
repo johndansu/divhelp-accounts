@@ -104,6 +104,31 @@ describe('saving a payment with no internet (docs/06 §3)', () => {
     });
   });
 
+  it('checks a transfer with no reference for a likely repeat; cash is not checked', async () => {
+    // Rules §6, no reference: same student, account, amount and day needs a reason.
+    await recordPayment(db, pay(), ada, clock);
+    await expect(recordPayment(db, pay(), ada, clock)).rejects.toMatchObject({
+      code: 'likely_repeat',
+    });
+    await recordPayment(db, pay({ postedOn: '2026-11-29' }), ada, clock);
+    await recordPayment(db, pay({ reference: 'FT 9' }), ada, clock);
+    const kept = await recordPayment(
+      db,
+      pay({ overrideReason: ' Two transfers, two alerts ' }),
+      ada,
+      clock,
+    );
+    const [row] = await db.all(
+      `SELECT duplicate_override_reason AS reason FROM payments WHERE id = ?`,
+      [kept.paymentId],
+    );
+    expect(row!.reason).toBe('Two transfers, two alerts');
+
+    const cash = pay({ method: 'cash', postedOn: '2026-11-28' });
+    await recordPayment(db, cash, ada, clock);
+    await recordPayment(db, cash, ada, clock);
+  });
+
   it('keeps money exact as bigint, even past what a float can hold', async () => {
     await recordPayment(
       db,
@@ -126,7 +151,7 @@ describe('uploading', () => {
   it('sends waiting entries oldest first, and marks them accepted', async () => {
     server.offline = true;
     const one = await recordPayment(db, pay(), ada, clock);
-    const two = await recordPayment(db, pay(), ada, clock);
+    const two = await recordPayment(db, pay({ reference: 'FT 2' }), ada, clock);
     server.offline = false;
     expect(await engine.syncNow()).toMatchObject({ state: 'synced', waiting: 0, flagged: 0 });
     expect(server.received.map((entry) => entry.id)).toEqual([one.queueId, two.queueId]);
@@ -192,7 +217,7 @@ describe('uploading', () => {
       code: 'already_resolved',
     });
 
-    const second = await recordPayment(db, pay(), ada, clock);
+    const second = await recordPayment(db, pay({ reference: 'FT 2' }), ada, clock);
     server.answer = (entry) => ({ id: entry.id, status: 'refused', reason: 'No.' });
     await engine.syncNow();
     server.answer = (entry) => ({ id: entry.id, status: 'accepted' });

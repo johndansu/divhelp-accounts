@@ -1,5 +1,6 @@
 import {
   checkDuplicateReference,
+  checkLikelyRepeat,
   formatReceiptNo,
   nextReceiptSequence,
   normalizeReference,
@@ -27,7 +28,7 @@ export interface PaymentInput {
   readonly moneyAccountId: string;
   readonly reference: string;
   readonly payerName?: string | null;
-  /** Given when the accountant saves despite the duplicate warning (rules §6). */
+  /** Given when the accountant saves despite the duplicate or likely-repeat warning (rules §6). */
   readonly overrideReason?: string | null;
 }
 
@@ -193,6 +194,32 @@ export async function recordPayment(
   });
   if (!duplicate.ok) throw new SaveRefused(duplicate.refusal.code, duplicate.refusal.message);
 
+  // Rules §6, no reference: a transfer or POS payment with no reference is checked for a
+  // likely repeat instead (a bank alert SMS often has no reference).
+  let overrideReason = duplicate.value.overrideReason;
+  if (reference === '' && input.method !== 'cash') {
+    const sameDay = await db.all(
+      `SELECT student_id, money_account_id, amount_kobo, posted_on FROM payments
+        WHERE student_id = ? AND money_account_id = ? AND posted_on = ?`,
+      [input.studentId, input.moneyAccountId, input.postedOn],
+    );
+    const repeat = checkLikelyRepeat({
+      studentId: input.studentId,
+      moneyAccountId: input.moneyAccountId,
+      amountKobo: input.amountKobo,
+      postedOn: input.postedOn,
+      existing: sameDay.map((row) => ({
+        studentId: row.student_id as string,
+        moneyAccountId: row.money_account_id as string,
+        amountKobo: wholeNumber(row.amount_kobo ?? 0),
+        postedOn: row.posted_on as string,
+      })),
+      overrideReason: input.overrideReason ?? null,
+    });
+    if (!repeat.ok) throw new SaveRefused(repeat.refusal.code, repeat.refusal.message);
+    overrideReason = repeat.value.overrideReason;
+  }
+
   const { receiptNo, sequence } = await nextReceipt(db);
   const payload = recordPaymentPayload.parse({
     paymentId: newId(),
@@ -207,7 +234,7 @@ export async function recordPayment(
     reference,
     payerName: input.payerName ?? null,
     receiptNo,
-    overrideReason: duplicate.value.overrideReason,
+    overrideReason,
     overrodePaymentIds: duplicate.value.duplicate
       ? sameReference.map((row) => row.id as string)
       : [],

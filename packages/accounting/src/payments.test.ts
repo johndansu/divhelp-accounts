@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   checkDuplicateReference,
+  checkLikelyRepeat,
   formatReceiptNo,
   normalizeReference,
   paymentEntry,
@@ -66,6 +67,55 @@ describe('checkDuplicateReference', () => {
         existing: [{ moneyAccountId: 'cash', referenceNormalized: '' }],
       }),
     ).toMatchObject({ ok: true, value: { duplicate: false } });
+  });
+});
+
+describe('checkLikelyRepeat', () => {
+  // Rules §6, no reference: a bank SMS often has none, so the same student, account, amount
+  // and day is the next best sign that a payment was entered twice.
+  const earlier = {
+    studentId: 'amina',
+    moneyAccountId: 'gtb-fees',
+    amountKobo: 5_000_000n,
+    postedOn: '2026-11-26',
+  };
+  const same = { ...earlier, existing: [earlier] };
+
+  it('warns about the same student, account, amount and day', () => {
+    expect(checkLikelyRepeat(same)).toMatchObject({
+      ok: false,
+      refusal: { code: 'likely_repeat' },
+    });
+  });
+
+  it('saves with a reason, which is kept trimmed; a blank reason is not enough', () => {
+    expect(checkLikelyRepeat({ ...same, overrideReason: ' Paid twice: two receipts ' })).toEqual({
+      ok: true,
+      value: { repeat: true, overrideReason: 'Paid twice: two receipts' },
+    });
+    expect(checkLikelyRepeat({ ...same, overrideReason: '  ' })).toMatchObject({
+      ok: false,
+      refusal: { code: 'likely_repeat' },
+    });
+  });
+
+  it.each([
+    ['another student', { studentId: 'bola' }],
+    ['another account', { moneyAccountId: 'access' }],
+    ['another amount, even by one kobo', { amountKobo: 5_000_001n }],
+    ['another day', { postedOn: '2026-11-27' }],
+  ])('is not a repeat with %s', (_label, change) => {
+    expect(checkLikelyRepeat({ ...same, ...change })).toEqual({
+      ok: true,
+      value: { repeat: false, overrideReason: null },
+    });
+  });
+
+  it('is not a repeat when nothing has been recorded yet', () => {
+    expect(checkLikelyRepeat({ ...earlier, existing: [] })).toEqual({
+      ok: true,
+      value: { repeat: false, overrideReason: null },
+    });
   });
 });
 

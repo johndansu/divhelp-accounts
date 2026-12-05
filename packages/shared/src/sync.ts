@@ -22,7 +22,7 @@ export const recordPaymentPayload = z.object({
   reference: z.string().trim().max(100).default(''),
   payerName: z.string().trim().max(120).nullable().default(null),
   receiptNo: z.string().max(20),
-  // Set when the accountant saved despite a duplicate already on the PC (rules §6).
+  // Set when the accountant saved despite a duplicate or a likely repeat on the PC (rules §6).
   overrideReason: z.string().trim().max(500).nullable().default(null),
   overrodePaymentIds: z.array(id).max(20).default([]),
 });
