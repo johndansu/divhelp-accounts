@@ -11,8 +11,9 @@
   --content-max: calc(var(--space-16) * 18);
 }
 
+/* White like a page; paper (--surface) is kept for the side menu and quiet fills. */
 html {
-  background: var(--surface);
+  background: var(--bg);
   color: var(--ink);
   font-family: var(--font-body);
   /* Windows text size and browser zoom scale everything, so older eyes can enlarge it. */
@@ -36,7 +37,7 @@ h2,
 h3 {
   margin: 0;
   font-family: var(--font-heading);
-  color: var(--navy-900);
+  color: var(--primary-900);
 }
 
 h1 {
@@ -63,7 +64,7 @@ p {
 }
 
 a {
-  color: var(--navy-700);
+  color: var(--primary-700);
 }
 
 button,

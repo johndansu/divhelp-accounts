@@ -196,7 +196,7 @@ function AccountView({ local, paying }: { local: LocalData; paying: boolean }) {
         <MoreMenu studentId={account.id} canEdit={canEdit} />
       </div>
 
-      <section className={`panel balance balance--${balanceTone}`} aria-label="Balance">
+      <section className={`balance balance--${balanceTone}`} aria-label="Balance">
         <span className="balance__words">{formatBalance(kobo(account.balanceKobo))}</span>
         <span className="balance__term">{account.term?.label ?? 'No term open'}</span>
       </section>

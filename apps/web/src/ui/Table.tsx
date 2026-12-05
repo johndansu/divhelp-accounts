@@ -25,6 +25,9 @@ export interface TableProps<Row> {
   readonly stackOnPhone?: boolean;
   /** Shown instead of the table body when there are no rows. */
   readonly empty?: ReactNode;
+  /** When the section heading right above already says what the table is, the caption
+   * stays for screen readers only, so the page does not say it twice. */
+  readonly hideCaption?: boolean;
 }
 
 export function Table<Row>({
@@ -38,6 +41,7 @@ export function Table<Row>({
   isReversed,
   stackOnPhone = false,
   empty,
+  hideCaption = false,
 }: TableProps<Row>) {
   const align = (column: Column<Row>) => (column.money ? 'money' : undefined);
   return (
@@ -48,7 +52,7 @@ export function Table<Row>({
           .filter(Boolean)
           .join(' ')}
       >
-        <caption>{caption}</caption>
+        <caption className={hideCaption ? 'visually-hidden' : undefined}>{caption}</caption>
         <thead>
           <tr>
             {columns.map((column) => (

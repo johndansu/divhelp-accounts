@@ -28,8 +28,11 @@
   flex-direction: column;
   gap: var(--space-6);
   padding: var(--space-6) var(--space-4);
-  background: var(--navy-900);
-  color: var(--bg);
+  /* The edge line is painted, not a border, so the current section's tab can cover it
+     and join the page. */
+  background: linear-gradient(to left, var(--line) var(--rule), transparent var(--rule))
+    var(--surface);
+  color: var(--ink);
 }
 
 .sidebar__school {
@@ -43,7 +46,7 @@
   line-height: 1.3;
 }
 
-/* The logo mark until the school's logo arrives (docs/05: gold is a fill only). */
+/* The logo mark until the school's logo arrives. */
 .sidebar__mark {
   display: inline-grid;
   place-items: center;
@@ -51,8 +54,8 @@
   height: var(--control-height);
   flex: none;
   border-radius: var(--radius-md);
-  background: var(--gold-500);
-  color: var(--navy-900);
+  background: var(--primary-700);
+  color: var(--bg);
 }
 
 .nav {
@@ -69,24 +72,32 @@
   gap: var(--space-3);
   min-height: var(--control-height);
   padding: 0 var(--space-3);
+  /* Transparent until it is the current tab, so the label does not shift by a pixel. */
+  border: var(--rule) solid transparent;
   border-radius: var(--radius-md);
-  color: var(--bg);
+  color: var(--ink);
   text-decoration: none;
   font-weight: 500;
 }
 
 .nav a:hover {
-  background: var(--navy-700);
+  background: var(--bg);
 }
 
+/* The current section is a tab of the open page: white, outlined on three sides, and
+   running into the page on the right, like the tab of a ledger opened at that section. */
 .nav a[aria-current='page'] {
+  margin-right: calc(var(--space-4) * -1);
+  border: var(--rule) solid var(--line);
+  border-right: 0;
+  border-radius: var(--radius-md) 0 0 var(--radius-md);
   background: var(--bg);
-  color: var(--navy-900);
+  color: var(--primary-900);
   font-weight: 600;
 }
 
-.sidebar :focus-visible {
-  outline-color: var(--gold-500);
+.nav a[aria-current='page'] .icon {
+  color: var(--primary-700);
 }
 
 .sidebar__foot {
@@ -94,7 +105,7 @@
   display: grid;
   gap: var(--space-4);
   padding-top: var(--space-4);
-  border-top: var(--rule) solid var(--navy-600);
+  border-top: var(--rule) solid var(--line);
 }
 
 /* The name and role button opens the person's menu. */
@@ -107,16 +118,16 @@
   width: 100%;
   min-height: var(--control-height);
   padding: var(--space-2) var(--space-3);
-  border: var(--rule) solid var(--navy-600);
+  border: var(--rule) solid var(--line-strong);
   border-radius: var(--radius-md);
   background: transparent;
-  color: var(--bg);
+  color: var(--ink);
   text-align: left;
   cursor: pointer;
 }
 
 .person__button:hover {
-  background: var(--navy-700);
+  background: var(--bg);
 }
 
 .person__name {
@@ -125,7 +136,7 @@
 
 .person__role {
   font-size: var(--text-md);
-  opacity: 0.85;
+  color: var(--ink-2);
 }
 
 .menu {
@@ -153,7 +164,7 @@
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--navy-700);
+  color: var(--primary-700);
   font-weight: 600;
   text-decoration: none;
   text-align: left;
@@ -166,7 +177,7 @@
 }
 
 .menu :focus-visible {
-  outline-color: var(--navy-600);
+  outline-color: var(--primary-600);
 }
 
 /* Top bar: search first, then sync status and Approvals. */
@@ -267,7 +278,7 @@
   min-height: var(--control-height);
   padding: 0 var(--space-3);
   border-radius: var(--radius-md);
-  color: var(--navy-700);
+  color: var(--primary-700);
   font-weight: 600;
   text-decoration: none;
 }
@@ -332,12 +343,12 @@
   max-height: none;
   padding: 0;
   border: 0;
-  background: var(--navy-900);
+  background: var(--surface);
   animation: slide var(--duration) var(--ease);
 }
 
 .drawer::backdrop {
-  background: var(--navy-900);
+  background: var(--primary-900);
   opacity: 0.4;
 }
 
@@ -349,7 +360,14 @@
 
 .drawer__close {
   align-self: flex-end;
-  color: var(--bg);
+  color: var(--ink);
+}
+
+/* In the drawer there is no page beside the menu to join, so the tab is outlined all round. */
+.drawer .nav a[aria-current='page'] {
+  margin-right: 0;
+  border-right: var(--rule) solid var(--line);
+  border-radius: var(--radius-md);
 }
 
 @keyframes slide {
@@ -378,7 +396,7 @@
 .phone__school {
   font-family: var(--font-heading);
   font-weight: 700;
-  color: var(--navy-900);
+  color: var(--primary-900);
 }
 
 .tabbar {
@@ -409,8 +427,8 @@
 }
 
 .tabbar a[aria-current='page'] {
-  color: var(--navy-700);
-  background: var(--gold-100);
+  color: var(--primary-700);
+  background: var(--accent-100);
 }
 
 .tabbar .badge--count {
@@ -420,50 +438,61 @@
   font-size: var(--text-xs);
 }
 
-/* Screens with no shell: sign in, PIN, unlock, other tab. */
+/* Screens with no shell: sign in, PIN, unlock, other tab. A white page with the form set to
+   the left like a page of a ledger, not a card floating in the middle; on wide screens a paper
+   column beside it answers what people ask at this point. */
 .gate {
   min-height: 100vh;
   display: grid;
-  place-items: start center;
-  padding: var(--space-16) var(--space-4);
+  grid-template-columns: minmax(0, 1fr);
+  background: var(--bg);
 }
 
-.gate__panel {
-  width: min(calc(var(--space-16) * 7), 100%);
+.gate__sheet {
   display: grid;
-  gap: var(--space-6);
-  padding: var(--space-8);
-  background: var(--bg);
-  border: var(--rule) solid var(--line);
-  border-radius: var(--radius-md);
+  grid-template-rows: auto 1fr;
+  align-content: start;
+  gap: var(--space-16);
+  padding: var(--space-8) var(--space-16) var(--space-16);
 }
 
 .gate__brand {
   display: flex;
   align-items: center;
   gap: var(--space-3);
+  padding-bottom: var(--space-6);
+  border-bottom: var(--rule) solid var(--line);
   font-family: var(--font-heading);
   font-weight: 700;
   font-size: var(--text-lg);
-  color: var(--navy-900);
+  color: var(--primary-900);
 }
 
-.gate__brand .sidebar__mark {
-  color: var(--navy-900);
+.gate__panel {
+  align-self: center;
+  width: min(calc(var(--space-16) * 7), 100%);
+  display: grid;
+  gap: var(--space-8);
 }
 
 .gate__intro {
   display: grid;
-  gap: var(--space-2);
+  gap: var(--space-3);
+}
+
+.gate__intro h1 {
+  font-size: var(--text-3xl);
+  line-height: 1.15;
 }
 
 .gate__intro p {
   color: var(--ink-2);
+  font-size: var(--text-lg);
 }
 
 .gate form {
   display: grid;
-  gap: var(--space-4);
+  gap: var(--space-6);
 }
 
 .gate .field {
@@ -473,10 +502,53 @@
 .gate__actions {
   display: grid;
   gap: var(--space-3);
+  padding-top: var(--space-2);
 }
 
 .gate__actions .btn--primary {
   width: 100%;
+}
+
+.gate__aside {
+  display: grid;
+  align-content: start;
+  gap: var(--space-6);
+  padding: var(--space-16) var(--space-12);
+  background: var(--surface);
+  border-left: var(--rule) solid var(--line);
+}
+
+.gate__aside h2 {
+  font-size: var(--text-xl);
+}
+
+.gate__help {
+  display: grid;
+  gap: var(--space-1);
+  max-width: 44ch;
+  margin: 0;
+}
+
+.gate__help dt {
+  padding-top: var(--space-4);
+  border-top: var(--rule) solid var(--line);
+  font-weight: 600;
+}
+
+.gate__help dt:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.gate__help dd {
+  margin: 0 0 var(--space-4);
+  color: var(--ink-2);
+}
+
+@media (min-width: 60em) {
+  .gate--with-aside {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  }
 }
 
 /* The lock covers the page completely; the page stays underneath, unchanged. */
@@ -489,12 +561,19 @@
 }
 
 @media (max-width: 40em) {
-  .gate {
-    padding: var(--space-6) var(--space-3);
+  .gate__sheet {
+    gap: var(--space-8);
+    padding: var(--space-6) var(--space-4) var(--space-12);
   }
 
-  .gate__panel {
-    padding: var(--space-6) var(--space-4);
+  .gate__intro h1 {
+    font-size: var(--text-2xl);
+  }
+
+  .gate__aside {
+    padding: var(--space-8) var(--space-4);
+    border-left: 0;
+    border-top: var(--rule) solid var(--line);
   }
 }
 

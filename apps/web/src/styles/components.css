@@ -24,17 +24,17 @@
 }
 
 .btn--primary {
-  background: var(--navy-700);
+  background: var(--primary-700);
   color: var(--bg);
 }
 
 .btn--primary:hover:not(:disabled) {
-  background: var(--navy-600);
+  background: var(--primary-600);
 }
 
 .btn--secondary {
   background: var(--bg);
-  color: var(--navy-700);
+  color: var(--primary-700);
   border-color: var(--line-strong);
 }
 
@@ -44,7 +44,7 @@
 
 .btn--quiet {
   background: transparent;
-  color: var(--navy-700);
+  color: var(--primary-700);
   padding: 0 var(--space-3);
 }
 
@@ -141,23 +141,22 @@ select.field__control {
 }
 
 .choice:has(input:checked) {
-  border-color: var(--navy-700);
-  background: var(--gold-100);
+  border-color: var(--primary-700);
+  background: var(--accent-100);
 }
 
 .choice input {
   width: var(--icon-size);
   height: var(--icon-size);
   margin: 0;
-  accent-color: var(--navy-700);
+  accent-color: var(--primary-700);
 }
 
-/* Tables: money right-aligned in tabular figures; totals under a double rule. */
+/* Tables are ruled straight onto the page, like a ledger, not boxed: a rule under the
+   column names, a light rule between rows, a double rule over the totals. Money is
+   right-aligned in tabular figures. */
 .table-wrap {
   overflow-x: auto;
-  background: var(--bg);
-  border: var(--rule) solid var(--line);
-  border-radius: var(--radius-md);
 }
 
 .table {
@@ -168,11 +167,11 @@ select.field__control {
 
 .table caption {
   text-align: left;
-  padding: var(--space-4);
+  padding: 0 0 var(--space-3);
   font-family: var(--font-heading);
   font-weight: 600;
   font-size: var(--text-lg);
-  color: var(--navy-900);
+  color: var(--primary-900);
 }
 
 .table th,
@@ -183,6 +182,17 @@ select.field__control {
   border-bottom: var(--rule) solid var(--line);
 }
 
+/* The first and last columns line up with the text above the table. */
+.table th:first-child,
+.table td:first-child {
+  padding-left: 0;
+}
+
+.table th:last-child,
+.table td:last-child {
+  padding-right: 0;
+}
+
 /* A link that opens the row's record: tall enough to tap (44 px, docs/05). */
 .table td > a {
   display: inline-flex;
@@ -191,9 +201,9 @@ select.field__control {
 }
 
 .table thead th {
-  background: var(--surface);
   color: var(--ink-2);
   font-weight: 600;
+  border-bottom-color: var(--line-strong);
 }
 
 .table .money {
@@ -250,6 +260,8 @@ select.field__control {
 
   .table--stack td,
   .table--stack th {
+    padding-left: 0;
+    padding-right: 0;
     display: flex;
     justify-content: space-between;
     gap: var(--space-4);
@@ -314,8 +326,8 @@ select.field__control {
 }
 
 .badge--credit {
-  color: var(--navy-700);
-  background: var(--gold-100);
+  color: var(--primary-700);
+  background: var(--accent-100);
 }
 
 .badge--reversed {
@@ -325,8 +337,8 @@ select.field__control {
 }
 
 .badge--count {
-  color: var(--navy-900);
-  background: var(--gold-500);
+  color: var(--bg);
+  background: var(--accent-500);
   min-width: var(--icon-size);
   justify-content: center;
 }
@@ -348,7 +360,7 @@ select.field__control {
 }
 
 .dialog::backdrop {
-  background: var(--navy-900);
+  background: var(--primary-900);
   opacity: 0.4;
 }
 
@@ -484,8 +496,8 @@ select.field__control {
 }
 
 .tabs a[aria-current='page'] {
-  color: var(--navy-700);
-  border-bottom-color: var(--navy-700);
+  color: var(--primary-700);
+  border-bottom-color: var(--primary-700);
 }
 
 /* A list of links, one per row (Setup, Reports). */
@@ -509,7 +521,7 @@ select.field__control {
   gap: var(--space-4);
   min-height: var(--control-height);
   padding: var(--space-2) var(--space-4);
-  color: var(--navy-700);
+  color: var(--primary-700);
   font-weight: 600;
   text-decoration: none;
 }

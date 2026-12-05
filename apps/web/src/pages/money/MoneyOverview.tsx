@@ -502,7 +502,7 @@ function LinesPart({
             <>
               <Table
                 caption="Bank lines waiting, oldest first"
-               
+                hideCaption
                 columns={columns}
                 rows={all ? lines : lines.slice(0, SHOWN)}
                 rowKey={(line) => line.id}
@@ -590,7 +590,7 @@ function ReconciliationPart({
           ) : (
             <Table
               caption={`Bank accounts, ${monthName(month)}`}
-             
+              hideCaption
               columns={columns}
               rows={rows}
               rowKey={(row) => row.account.id}

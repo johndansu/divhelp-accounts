@@ -2,19 +2,19 @@
 
 :root {
   /* Colour */
-  --navy-900: #13213D;
-  --navy-700: #1F3561;
-  --navy-600: #2A4478;
-  --gold-500: #C9952B;
-  --gold-700: #8A6416;
-  --gold-100: #F6ECD6;
-  --ink: #161A22;
-  --ink-2: #4A5262;
-  --ink-3: #5F6777;
-  --line: #DDE1E8;
-  --line-strong: #7A8291;
+  --primary-900: #1C1E21;
+  --primary-700: #1F4D3A;
+  --primary-600: #2B6650;
+  --accent-500: #8A5A1C;
+  --accent-700: #6E4714;
+  --accent-100: #F3E9D8;
+  --ink: #1C1E21;
+  --ink-2: #4B4F57;
+  --ink-3: #626670;
+  --line: #DAD7D0;
+  --line-strong: #7D8087;
   --bg: #FFFFFF;
-  --surface: #F5F6F8;
+  --surface: #F3F2EF;
   --green: #1E7A46;
   --green-bg: #E6F3EB;
   --amber: #9A5B00;
@@ -23,9 +23,9 @@
   --red-bg: #FDECEA;
 
   /* Type */
-  --font-heading: "Bricolage Grotesque", system-ui, sans-serif;
-  --font-body: "IBM Plex Sans", system-ui, sans-serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+  --font-heading: "Source Serif 4", Georgia, serif;
+  --font-body: "Source Sans 3", system-ui, sans-serif;
+  --font-mono: "Source Code Pro", ui-monospace, monospace;
   --text-xs: 0.8125rem;   /* 13px */
   --text-sm: 0.875rem;    /* 14px */
   --text-md: 1rem;        /* 16px */
@@ -45,9 +45,9 @@
   --space-16: 64px;
 
   /* Shape */
-  --radius-sm: 4px;
-  --radius-md: 8px;
-  --shadow-float: 0 8px 24px rgba(19, 33, 61, 0.16);
+  --radius-sm: 2px;
+  --radius-md: 4px;
+  --shadow-float: 0 8px 24px rgba(28, 30, 33, 0.16);
 
   /* Motion */
   --duration: 150ms;
@@ -56,7 +56,7 @@
 
 .money { font-variant-numeric: tabular-nums; text-align: right; }
 
-:focus-visible { outline: 2px solid var(--navy-600); outline-offset: 2px; }
+:focus-visible { outline: 2px solid var(--primary-600); outline-offset: 2px; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: 0ms !important; animation-duration: 0ms !important; }
