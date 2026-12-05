@@ -9,6 +9,7 @@ import {
 } from 'react-router';
 import { ChangePasswordPage } from './pages/ChangePasswordPage.js';
 import { ClassViewPage } from './pages/ClassViewPage.js';
+import { DebtorsPage } from './pages/DebtorsPage.js';
 import { AccountPage, BankBalances } from './pages/money/BankBalances.js';
 import { MoneyList } from './pages/money/MoneyLists.js';
 import { MoneyOverview } from './pages/money/MoneyOverview.js';
@@ -117,6 +118,7 @@ function Built({ screen }: { screen: Screen }) {
   if (screen.path === '/students/:id/pay') return <StudentAccountPage paying />;
   if (screen.path === '/students/:id/edit') return <StudentFormPage mode="edit" />;
   if (screen.path === '/classes/:id') return <ClassViewPage />;
+  if (screen.path === '/debtors') return <DebtorsPage />;
   if (screen.path === '/money') return <MoneyOverview />;
   if (screen.path === '/money/expenses') return <MoneyList kind="expense" />;
   if (screen.path === '/money/income') return <MoneyList kind="income" />;

@@ -672,7 +672,7 @@ export async function withdrawStudent(
 
 export interface WaitingRequest {
   readonly id: string;
-  readonly kind: 'discount' | 'student_withdrawal';
+  readonly kind: 'discount' | 'student_withdrawal' | 'write_off';
   /** "Example waiver discount, ₦5,000" or "Withdraw: Moved to Abuja". */
   readonly what: string;
   readonly amountKobo: bigint | null;
@@ -682,11 +682,23 @@ export interface WaitingRequest {
 export async function waitingRequests(db: LocalDb, studentId: string): Promise<WaitingRequest[]> {
   const rows = await db.all(
     `SELECT id, kind, entity_type, entity_id, payload FROM approvals
-      WHERE status = 'pending' AND kind IN ('discount', 'student_withdrawal')
+      WHERE status = 'pending' AND kind IN ('discount', 'student_withdrawal', 'write_off')
       ORDER BY requested_at`,
   );
   return rows.flatMap((row): WaitingRequest[] => {
     const payload = JSON.parse(text(row.payload) || '{}') as Record<string, string | undefined>;
+    if (text(row.kind) === 'write_off') {
+      return text(row.entity_id) === studentId
+        ? [
+            {
+              id: String(row.id),
+              kind: 'write_off',
+              what: `Write off the debt: ${payload.reason ?? ''}`.trim(),
+              amountKobo: payload.amountKobo === undefined ? null : BigInt(payload.amountKobo),
+            },
+          ]
+        : [];
+    }
     if (text(row.kind) === 'student_withdrawal') {
       return text(row.entity_id) === studentId
         ? [

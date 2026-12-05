@@ -3,6 +3,7 @@ import { APP_GUARD } from '@nestjs/core';
 import { APPLIERS, ApprovalsService } from '../approvals/approvals.service.js';
 import { ApprovalsController } from '../approvals/approvals.controller.js';
 import { DiscountApplier, WithdrawalApplier } from '../billing/appliers.js';
+import { WriteOffApplier } from '../debts/write-offs.js';
 import { SecretBox } from '../crypto/secret-box.js';
 import { LedgerController } from '../ledger/ledger.controller.js';
 import { LedgerReversals } from '../ledger/ledger-reversals.js';
@@ -35,10 +36,11 @@ import { UsersController } from './users.controller.js';
     LedgerReversals,
     DiscountApplier,
     WithdrawalApplier,
+    WriteOffApplier,
     {
       provide: APPLIERS,
       useFactory: (...appliers: readonly unknown[]) => appliers,
-      inject: [LedgerReversals, DiscountApplier, WithdrawalApplier],
+      inject: [LedgerReversals, DiscountApplier, WithdrawalApplier, WriteOffApplier],
     },
     ApprovalsService,
   ],

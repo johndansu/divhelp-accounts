@@ -103,6 +103,19 @@
   font-weight: 600;
 }
 
+/* A long list (Debtors) fits six columns across A4 portrait. */
+.sheet__table--small {
+  font-size: 9pt;
+}
+
+.sheet__table--small thead {
+  display: table-header-group;
+}
+
+.sheet__table--small tr {
+  break-inside: avoid;
+}
+
 /* Rules §8: a reprint of a reversed payment's receipt is stamped VOID. */
 .sheet__void {
   position: absolute;

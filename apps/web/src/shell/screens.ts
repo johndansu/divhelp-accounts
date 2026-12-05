@@ -78,7 +78,14 @@ export const SCREENS: readonly Screen[] = [
     roles: OFFICE,
     built: true,
   },
-  { path: '/debtors', title: 'Debtors', ref: 'A5', builtBy: by('10'), roles: OFFICE },
+  {
+    path: '/debtors',
+    title: 'Debtors',
+    ref: 'A5',
+    builtBy: by('10'),
+    roles: OFFICE,
+    built: true,
+  },
   {
     path: '/money',
     title: 'Money',

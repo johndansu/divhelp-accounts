@@ -210,6 +210,33 @@ select.field__control {
   text-align: right;
 }
 
+/* A sortable column's name: still reads as the column name, but is a button. */
+.th-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--control-height);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.th-sort:hover {
+  color: var(--ink);
+  text-decoration: underline;
+}
+
+.money .th-sort {
+  flex-direction: row-reverse;
+}
+
+.th-sort__idle {
+  visibility: hidden;
+}
+
 .table tfoot td,
 .table tfoot th {
   font-weight: 600;
@@ -334,6 +361,12 @@ select.field__control {
   color: var(--ink-3);
   background: var(--surface);
   text-decoration: line-through;
+}
+
+.badge--left {
+  color: var(--ink-2);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 var(--rule) var(--line-strong);
 }
 
 .badge--count {

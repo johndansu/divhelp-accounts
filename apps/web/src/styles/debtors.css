@@ -1,0 +1,38 @@
+/* Debtors (docs/04 A5). Tokens from tokens.css only. */
+
+/* The filters sit in one row across the top, and wrap on a narrow screen. */
+.debtor-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-4) var(--space-6);
+}
+
+.debtor-filters .field {
+  min-width: calc(var(--space-16) * 3);
+}
+
+.debtor-filters__checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-6);
+  min-height: var(--control-height);
+  align-items: center;
+}
+
+.class-totals .class-totals__small {
+  font-size: var(--text-md);
+  color: var(--ink-2);
+}
+
+.debtor-name {
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* The name opens the account: tall enough to tap (44 px, docs/05), like other row links. */
+.debtor-name > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-height);
+}

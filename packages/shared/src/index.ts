@@ -3,6 +3,7 @@ export {
   kobo,
   formatBalance,
   formatNaira,
+  nairaForSpreadsheet,
   parseNaira,
   NairaParseError,
 } from './money.js';

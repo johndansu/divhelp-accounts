@@ -4,6 +4,7 @@ import {
   withdrawStudent,
   type DiscountInputForm,
 } from './bills.js';
+import { requestWriteOff } from './debtors.js';
 import type { MatchSource } from '@divhelp/accounting';
 import type { ReadLine, Role, StudentDetailsInput, StudentField } from '@divhelp/shared';
 import type { LocalDb, Row, SqlValue, Statement } from './db.js';
@@ -142,6 +143,12 @@ export interface LocalData {
     input: { studentId: string; leftOn: string; reason: string },
     role: Role,
   ): Promise<{ waiting: boolean }>;
+  /** docs/04 A5: a write-off request for a debtor who left school (rules §9). */
+  requestWriteOff(input: {
+    studentId: string;
+    amountKobo: bigint;
+    reason: string;
+  }): Promise<{ approvalId: string }>;
   /** Who saves work from now on: set when someone unlocks this PC with their PIN. */
   workAs(userId: string): Promise<void>;
   close(): void;
@@ -269,6 +276,8 @@ async function open(): Promise<LocalData> {
       afterSave(await addOptionalItem(db, input, await saver(), new Date())),
     withdrawStudent: async (input, role) =>
       afterSave(await withdrawStudent(db, input, { ...(await saver()), role }, new Date())),
+    requestWriteOff: async (input) =>
+      afterSave(await requestWriteOff(db, input, await saver(), new Date())),
     workAs: (userId) => db.batch([writeMeta('user_id', userId)]),
     close() {
       opened = null;

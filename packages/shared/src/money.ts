@@ -34,6 +34,17 @@ export function formatBalance(balance: Kobo): string {
   return 'Paid';
 }
 
+/**
+ * Naira as a spreadsheet number, for the Excel export only (docs/04 A5: numbers as numbers).
+ * A spreadsheet stores every number as a double, so this is the one place money leaves
+ * bigint. It is exact to the kobo up to about ₦90 trillion; the file shows it with two
+ * decimals.
+ */
+export function nairaForSpreadsheet(amount: Kobo): number {
+  // eslint-disable-next-line no-restricted-syntax -- the export's edge, explained above
+  return Number(amount) / 100;
+}
+
 function groupThousands(digits: string): string {
   return digits.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 }

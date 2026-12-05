@@ -145,6 +145,17 @@ export const withdrawStudentPayload = z.object({
   approvalId: id.nullable(),
 });
 
+/**
+ * docs/04 A5: a write-off asked for a debtor who left school (rules §9). Always a request:
+ * only the Proprietor approves (docs/03). Any amount up to the debt (John, 5 Dec 2026).
+ */
+export const requestWriteOffPayload = z.object({
+  approvalId: id,
+  studentId: id,
+  amountKobo: koboText,
+  reason: name('the reason', 500),
+});
+
 export type FeeItemRequest = z.infer<typeof feeItemRequest>;
 export type FeeAmountsRequest = z.infer<typeof feeAmountsRequest>;
 export type DiscountTypeRequest = z.infer<typeof discountTypeRequest>;
@@ -155,6 +166,7 @@ export type BillLinePayload = z.infer<typeof billLine>;
 export type ApplyDiscountPayload = z.infer<typeof applyDiscountPayload>;
 export type AddOptionalItemPayload = z.infer<typeof addOptionalItemPayload>;
 export type WithdrawStudentPayload = z.infer<typeof withdrawStudentPayload>;
+export type RequestWriteOffPayload = z.infer<typeof requestWriteOffPayload>;
 
 /** docs/06 §4: what a PC sees when its bill change no longer fits the server's bill. */
 export const BILL_CHANGED_MESSAGE =

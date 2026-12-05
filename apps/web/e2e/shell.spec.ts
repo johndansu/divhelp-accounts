@@ -40,8 +40,8 @@ test.describe('an accountant on an office PC', () => {
     await expect(page.getByRole('link', { name: /^(Synced|Setting up|Syncing)/ })).toBeVisible();
     await expect(page.getByRole('link', { name: /^Approvals/ })).toBeVisible();
     // Each placeholder says which step builds it.
-    await sections.getByRole('link', { name: 'Debtors' }).click();
-    await expect(page.getByText('This screen is built in step 10, Debtors.')).toBeVisible();
+    await sections.getByRole('link', { name: 'Salaries' }).click();
+    await expect(page.getByText(/This screen is built in step 11, /)).toBeVisible();
     await page.goto('/setup');
     await expect(page.getByText('Only Admins can open Setup.')).toBeVisible();
     await fitsWidth(page);

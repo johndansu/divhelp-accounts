@@ -15,3 +15,6 @@ export const BILL_ACTIONS: ReadonlySet<string> = new Set([
   'optional_item.add',
   'student.withdraw',
 ]);
+
+/** A write-off request (step 10): a refused one is taken back on this PC (docs/06 §4). */
+export const DEBT_ACTIONS: ReadonlySet<string> = new Set(['write_off.request']);

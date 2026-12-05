@@ -165,6 +165,7 @@ export const SYNC_ACTIONS = [
   'discount.apply',
   'optional_item.add',
   'student.withdraw',
+  'write_off.request',
 ] as const;
 export type SyncAction = (typeof SYNC_ACTIONS)[number];
 
@@ -188,6 +189,8 @@ export const SYNC_ACTION_PERMISSION: Readonly<Record<SyncAction, Action>> = {
   'discount.apply': 'discount.apply_small',
   'optional_item.add': 'student.optional_items',
   'student.withdraw': 'student.withdraw',
+  // Every role that may ask for a write-off may save the request; only the Proprietor decides.
+  'write_off.request': 'debt.write_off',
 };
 
 export const uploadEntry = z.object({

@@ -244,7 +244,7 @@ export function SearchResults() {
           <span className="results__meta">
             <span className="code">{hit.admissionNo}</span>
             {hit.className && <span>{hit.className}</span>}
-            {hit.status !== 'active' && <StatusBadge status="reversed">Left school</StatusBadge>}
+            {hit.status !== 'active' && <StatusBadge status="left">Left school</StatusBadge>}
           </span>
           <span className="results__balance">{balanceBadge(hit)}</span>
         </li>

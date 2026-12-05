@@ -1,3 +1,4 @@
+import { ArrowDown, ArrowUp } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 export interface Column<Row> {
@@ -6,6 +7,13 @@ export interface Column<Row> {
   readonly cell: (row: Row) => ReactNode;
   /** Money: right-aligned, tabular figures (docs/05 §2). Format with formatNaira. */
   readonly money?: boolean;
+  /** The column's name is a button that sorts by it (needs the table's onSort). */
+  readonly sortable?: boolean;
+}
+
+export interface TableSort {
+  readonly key: string;
+  readonly direction: 'asc' | 'desc';
 }
 
 export interface TableProps<Row> {
@@ -28,6 +36,10 @@ export interface TableProps<Row> {
   /** When the section heading right above already says what the table is, the caption
    * stays for screen readers only, so the page does not say it twice. */
   readonly hideCaption?: boolean;
+  /** Which column the rows are sorted by. The caller sorts; the table shows it. */
+  readonly sort?: TableSort;
+  /** A sortable column's name was pressed. */
+  readonly onSort?: (key: string) => void;
 }
 
 export function Table<Row>({
@@ -42,6 +54,8 @@ export function Table<Row>({
   stackOnPhone = false,
   empty,
   hideCaption = false,
+  sort,
+  onSort,
 }: TableProps<Row>) {
   const align = (column: Column<Row>) => (column.money ? 'money' : undefined);
   return (
@@ -55,11 +69,34 @@ export function Table<Row>({
         <caption className={hideCaption ? 'visually-hidden' : undefined}>{caption}</caption>
         <thead>
           <tr>
-            {columns.map((column) => (
-              <th key={column.key} scope="col" className={align(column)}>
-                {column.header}
-              </th>
-            ))}
+            {columns.map((column) => {
+              const sorted = sort?.key === column.key ? sort.direction : null;
+              const Arrow = sorted === 'asc' ? ArrowUp : ArrowDown;
+              return (
+                <th
+                  key={column.key}
+                  scope="col"
+                  className={align(column)}
+                  aria-sort={
+                    sorted === 'asc' ? 'ascending' : sorted === 'desc' ? 'descending' : undefined
+                  }
+                >
+                  {column.sortable && onSort ? (
+                    <button type="button" className="th-sort" onClick={() => onSort(column.key)}>
+                      {column.header}
+                      {/* The arrow shows only on the sorted column; aria-sort says it in words. */}
+                      <Arrow
+                        className={sorted === null ? 'icon th-sort__idle' : 'icon'}
+                        strokeWidth={1.5}
+                        aria-hidden
+                      />
+                    </button>
+                  ) : (
+                    column.header
+                  )}
+                </th>
+              );
+            })}
           </tr>
         </thead>
         <tbody>

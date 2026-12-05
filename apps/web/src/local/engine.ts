@@ -5,8 +5,9 @@ import {
   type DownloadPage,
   type UploadResult,
 } from '@divhelp/shared';
-import { BILL_ACTIONS } from './actions.js';
+import { BILL_ACTIONS, DEBT_ACTIONS } from './actions.js';
 import { rebuildBillNets, undoRefusedBill } from './bills.js';
+import { undoRefusedWriteOff } from './debtors.js';
 import type { LocalDb, Statement } from './db.js';
 import { MONEY_ACTIONS, reapplyWaitingLine, undoRefusedMoney } from './money.js';
 import { removePayment } from './payments.js';
@@ -190,6 +191,9 @@ export class SyncEngine {
     if (result.status === 'refused' && BILL_ACTIONS.has(String(entry?.action))) {
       statements.push(...undoRefusedBill(String(entry?.action), entry?.payload as string));
     }
+    if (result.status === 'refused' && DEBT_ACTIONS.has(String(entry?.action))) {
+      statements.push(...undoRefusedWriteOff(entry?.payload as string));
+    }
     return statements;
   }
 
@@ -227,6 +231,7 @@ export class SyncEngine {
         ...(BILL_ACTIONS.has(String(row.action))
           ? undoRefusedBill(String(row.action), row.payload as string)
           : []),
+        ...(DEBT_ACTIONS.has(String(row.action)) ? undoRefusedWriteOff(row.payload as string) : []),
       ]),
     );
   }
