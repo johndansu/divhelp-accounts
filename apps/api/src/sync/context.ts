@@ -1,3 +1,4 @@
+import type { z } from 'zod';
 import type { Actor } from '../auth/actor.js';
 
 /** Why the server will not take an entry, in words for the PC's Sync status. */
@@ -18,3 +19,14 @@ export interface UploadContext {
 
 /** What a handler returns when it saved the entry: nothing to say, or a flag for an Admin. */
 export type Saved = { readonly flag: string | null };
+
+/** The payload as the PC's schema reads it, or a refusal that says what is missing. */
+export function parsePayload<T extends z.ZodType>(schema: T, payload: unknown): z.infer<T> {
+  const result = schema.safeParse(payload);
+  if (!result.success) {
+    throw new Refusal(
+      `This record is incomplete: ${result.error.issues[0]?.message ?? 'check it'}`,
+    );
+  }
+  return result.data;
+}

@@ -1,10 +1,25 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { canStart, type SyncAction, type UploadEntry, type UploadResult } from '@divhelp/shared';
+import {
+  canStart,
+  SYNC_ACTION_PERMISSION,
+  type SyncAction,
+  type UploadEntry,
+  type UploadResult,
+} from '@divhelp/shared';
 import { and, eq } from 'drizzle-orm';
 import type { Actor } from '../auth/actor.js';
 import { Database, type Tx } from '../db/database.js';
 import { devices, sessions, syncUploads, users } from '../db/schema/index.js';
 import { Refusal, type Saved, type UploadContext } from './context.js';
+import {
+  importStatement,
+  matchStatementLine,
+  recordExpense,
+  recordIncome,
+  recordTransfer,
+  saveReconciliation,
+  skipStatementLine,
+} from './money-uploads.js';
 import { cancelRefusedPayment, recordPayment, seeReceiptNumber } from './payment-uploads.js';
 import { addStudent, editStudent } from './student-uploads.js';
 
@@ -15,6 +30,13 @@ const HANDLERS: Record<SyncAction, Handler> = {
   'receipt.cancel_refused': cancelRefusedPayment,
   'student.add': addStudent,
   'student.edit': editStudent,
+  'expense.record': recordExpense,
+  'income.record': recordIncome,
+  'transfer.record': recordTransfer,
+  'statement.import': importStatement,
+  'statement.match': matchStatementLine,
+  'statement.skip': skipStatementLine,
+  'reconciliation.save': saveReconciliation,
 };
 
 /** PostgreSQL's integrity errors (class 23) are the same every time: refuse, do not retry. */
@@ -110,7 +132,7 @@ export class SyncUploads {
     if (person === undefined || !person.isActive) {
       throw new Refusal('The person who made this is no longer an active user. Ask an Admin.');
     }
-    if (!canStart(person.role, entry.action)) {
+    if (!canStart(person.role, SYNC_ACTION_PERMISSION[entry.action])) {
       throw new Refusal('The person who made this is not allowed to do it.');
     }
     const [signedIn] = await this.database.db

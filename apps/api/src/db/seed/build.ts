@@ -18,6 +18,7 @@ import {
 } from '@divhelp/accounting';
 import { newId } from '@divhelp/shared';
 import type * as schema from '../schema/index.js';
+import { buildMoneyRecords } from './money.js';
 import { BOYS, GIRLS, MIDDLE_NAMES, SURNAMES } from './names.js';
 
 type Row<T extends { $inferInsert: unknown }> = T['$inferInsert'];
@@ -54,6 +55,14 @@ export interface SeedData {
   paymentAllocations: Row<typeof schema.paymentAllocations>[];
   auditLog: Row<typeof schema.auditLog>[];
   staff: Row<typeof schema.staff>[];
+  expenseCategories: Row<typeof schema.expenseCategories>[];
+  incomeCategories: Row<typeof schema.incomeCategories>[];
+  expenses: Row<typeof schema.expenses>[];
+  otherIncome: Row<typeof schema.otherIncome>[];
+  bankStatementImports: Row<typeof schema.bankStatementImports>[];
+  bankStatementLines: Row<typeof schema.bankStatementLines>[];
+  bankStatementMatches: Row<typeof schema.bankStatementMatches>[];
+  reconciliations: Row<typeof schema.reconciliations>[];
 }
 
 // First Term 2026/2027 is open; today in the seed is the last day of November.
@@ -168,6 +177,14 @@ export function buildSeedData(seed = 20262027): SeedData {
     paymentAllocations: [],
     auditLog: [],
     staff: [],
+    expenseCategories: [],
+    incomeCategories: [],
+    expenses: [],
+    otherIncome: [],
+    bankStatementImports: [],
+    bankStatementLines: [],
+    bankStatementMatches: [],
+    reconciliations: [],
   };
 
   // People and devices. The first users are made at setup, so nobody "created" them.
@@ -879,6 +896,13 @@ export function buildSeedData(seed = 20262027): SeedData {
       data.paymentAllocations.push({ id: newId(), paymentId, chargeEntryId, amountKobo, ...setup });
     }
   }
+
+  buildMoneyRecords(data, {
+    accounts: { gtbank, access, zenith, cashBox },
+    adminId,
+    accountantIds,
+    deviceIds,
+  });
 
   // Devices, now that each knows its next receipt number.
   data.devices.push(

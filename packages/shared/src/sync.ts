@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { Action } from './permissions.js';
 
 // What an office PC sends when it syncs (docs/06-offline-sync.md §4), shared so the PC builds
 // exactly what the API checks. Kobo travel as text, never as a JSON number.
@@ -38,14 +39,148 @@ export const resolveFlagRequest = z.object({
   resolution: z.string().trim().min(1, 'Say what you found.').max(500),
 });
 
-// Each is also the permission it needs (permissions.ts), checked again for the entry's author.
+const signedKoboText = z.string().regex(/^-?(0|[1-9]\d*)$/, 'Enter the amount in whole kobo.');
+const optionalText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max, `At most ${max} characters.`)
+    .nullable()
+    .default(null)
+    .transform((value) => (value === '' ? null : value));
+
+/** An expense saved on the PC (rules §10): the record and its money out. */
+export const recordExpensePayload = z.object({
+  expenseId: id,
+  cashMovementId: id,
+  categoryId: id,
+  moneyAccountId: id,
+  amountKobo: koboText,
+  postedOn: isoDate,
+  payee: optionalText(120),
+  description: optionalText(500),
+});
+
+/** Other income saved on the PC: the record and its money in. */
+export const recordIncomePayload = z.object({
+  incomeId: id,
+  cashMovementId: id,
+  categoryId: id,
+  moneyAccountId: id,
+  amountKobo: koboText,
+  postedOn: isoDate,
+  payer: optionalText(120),
+  description: optionalText(500),
+});
+
+/** Money moved between two of the school's accounts: one movement out, one in (rules §10). */
+export const recordTransferPayload = z
+  .object({
+    transferId: id,
+    outMovementId: id,
+    inMovementId: id,
+    fromAccountId: id,
+    toAccountId: id,
+    amountKobo: koboText,
+    postedOn: isoDate,
+  })
+  .refine((transfer) => transfer.fromAccountId !== transfer.toAccountId, {
+    message: 'Choose two different accounts.',
+    path: ['toAccountId'],
+  });
+
+export const STATEMENT_LINES_MAX = 5000;
+
+/** A bank statement read on the PC. Its lines are a checklist: they change no balance. */
+export const importStatementPayload = z.object({
+  importId: id,
+  moneyAccountId: id,
+  fileName: z.string().trim().min(1).max(200),
+  lines: z
+    .array(
+      z.object({
+        lineId: id,
+        postedOn: isoDate,
+        narration: z.string().max(500),
+        reference: z.string().max(100),
+        direction: z.enum(['in', 'out']),
+        amountKobo: koboText,
+      }),
+    )
+    .min(1, 'The statement has no lines to import.')
+    .max(STATEMENT_LINES_MAX, `A statement can have at most ${STATEMENT_LINES_MAX} lines.`),
+});
+
+export const MATCH_SOURCES = [
+  'payment',
+  'other_income',
+  'expense',
+  'transfer',
+  'payroll',
+  'refund',
+] as const;
+
+/**
+ * A statement line matched to records that add up to its amount. For a transfer, sourceId is
+ * the cash movement of the side on this account: a transfer between two banks is on both
+ * statements.
+ */
+export const matchStatementLinePayload = z.object({
+  lineId: id,
+  matches: z
+    .array(z.object({ matchId: id, sourceType: z.enum(MATCH_SOURCES), sourceId: id }))
+    .min(1, 'Choose at least one record to match.')
+    .max(50),
+});
+
+export const skipStatementLinePayload = z.object({
+  lineId: id,
+  reason: z.string().trim().min(1, 'Say why this line is skipped.').max(500),
+});
+
+/** A month's reconciliation of one bank account: saved once, then locked (rules §10). */
+export const saveReconciliationPayload = z.object({
+  reconciliationId: id,
+  moneyAccountId: id,
+  // The first day of the month reconciled.
+  month: isoDate.refine((month) => month.endsWith('-01'), 'A month starts on the 1st.'),
+  statementBalanceKobo: signedKoboText,
+  // The app's balance at the end of the month as this PC saw it; the server checks it.
+  appBalanceKobo: signedKoboText,
+  note: optionalText(500),
+});
+
 export const SYNC_ACTIONS = [
   'payment.record',
   'receipt.cancel_refused',
   'student.add',
   'student.edit',
+  'expense.record',
+  'income.record',
+  'transfer.record',
+  'statement.import',
+  'statement.match',
+  'statement.skip',
+  'reconciliation.save',
 ] as const;
 export type SyncAction = (typeof SYNC_ACTIONS)[number];
+
+/** The permission each queue action needs (permissions.ts), checked again for its author. */
+export const SYNC_ACTION_PERMISSION: Readonly<Record<SyncAction, Action>> = {
+  'payment.record': 'payment.record',
+  'receipt.cancel_refused': 'receipt.cancel_refused',
+  'student.add': 'student.add',
+  'student.edit': 'student.edit',
+  'expense.record': 'expense.record',
+  // One permission covers both: "Record an expense or other income".
+  'income.record': 'expense.record',
+  'transfer.record': 'transfer.record',
+  // "Import a bank statement, match or skip its lines".
+  'statement.import': 'statement.import',
+  'statement.match': 'statement.import',
+  'statement.skip': 'statement.import',
+  'reconciliation.save': 'reconciliation.save',
+};
 
 export const uploadEntry = z.object({
   // The queue entry's own UUIDv7: sending it twice has no extra effect.
@@ -64,6 +199,13 @@ export const uploadRequest = z.object({
 
 export type RecordPaymentPayload = z.infer<typeof recordPaymentPayload>;
 export type CancelRefusedPaymentPayload = z.infer<typeof cancelRefusedPaymentPayload>;
+export type RecordExpensePayload = z.infer<typeof recordExpensePayload>;
+export type RecordIncomePayload = z.infer<typeof recordIncomePayload>;
+export type RecordTransferPayload = z.infer<typeof recordTransferPayload>;
+export type ImportStatementPayload = z.infer<typeof importStatementPayload>;
+export type MatchStatementLinePayload = z.infer<typeof matchStatementLinePayload>;
+export type SkipStatementLinePayload = z.infer<typeof skipStatementLinePayload>;
+export type SaveReconciliationPayload = z.infer<typeof saveReconciliationPayload>;
 export type UploadEntry = z.infer<typeof uploadEntry>;
 
 export type UploadResult =

@@ -21,6 +21,10 @@ export interface TableProps<Row> {
   readonly dense?: boolean;
   /** Reversed entries are struck through (docs/04 A2). */
   readonly isReversed?: (row: Row) => boolean;
+  /** On phones, each row becomes a stack: the label on the left, the value on the right. */
+  readonly stackOnPhone?: boolean;
+  /** Shown instead of the table body when there are no rows. */
+  readonly empty?: ReactNode;
 }
 
 export function Table<Row>({
@@ -32,12 +36,18 @@ export function Table<Row>({
   totalsLabel = 'Total',
   dense = false,
   isReversed,
+  stackOnPhone = false,
+  empty,
 }: TableProps<Row>) {
   const align = (column: Column<Row>) => (column.money ? 'money' : undefined);
   return (
     // A table wider than a phone scrolls sideways, so it must take keyboard focus to scroll.
     <div className="table-wrap" role="region" aria-label={caption} tabIndex={0}>
-      <table className={dense ? 'table table--dense' : 'table'}>
+      <table
+        className={['table', dense && 'table--dense', stackOnPhone && 'table--stack']
+          .filter(Boolean)
+          .join(' ')}
+      >
         <caption>{caption}</caption>
         <thead>
           <tr>
@@ -49,10 +59,17 @@ export function Table<Row>({
           </tr>
         </thead>
         <tbody>
+          {rows.length === 0 && empty !== undefined && (
+            <tr>
+              <td colSpan={columns.length} className="table__empty">
+                {empty}
+              </td>
+            </tr>
+          )}
           {rows.map((row) => (
             <tr key={rowKey(row)} className={isReversed?.(row) ? 'is-reversed' : undefined}>
               {columns.map((column) => (
-                <td key={column.key} className={align(column)}>
+                <td key={column.key} className={align(column)} data-label={column.header}>
                   {column.cell(row)}
                 </td>
               ))}
@@ -68,7 +85,7 @@ export function Table<Row>({
                     {totalsLabel}
                   </th>
                 ) : (
-                  <td key={column.key} className={align(column)}>
+                  <td key={column.key} className={align(column)} data-label={column.header}>
                     {totals[column.key]}
                   </td>
                 ),

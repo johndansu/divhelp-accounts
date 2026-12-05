@@ -6,6 +6,7 @@ import {
   type UploadResult,
 } from '@divhelp/shared';
 import type { LocalDb, Statement } from './db.js';
+import { MONEY_ACTIONS, reapplyWaitingLine, undoRefusedMoney } from './money.js';
 import { removePayment } from './payments.js';
 import { readMeta, rebuildBalances, toLocal, UPSERT, writeMeta } from './schema.js';
 import { HELD_BACK, reapplyWaitingEdit, undoRefusedEdit } from './students.js';
@@ -166,6 +167,9 @@ export class SyncEngine {
     if (result.status === 'refused' && entry?.action === 'student.edit') {
       statements.push(...undoRefusedEdit(entry.payload as string, this.who(entry), this.now()));
     }
+    if (result.status === 'refused' && MONEY_ACTIONS.has(String(entry?.action))) {
+      statements.push(...undoRefusedMoney(String(entry?.action), entry?.payload as string));
+    }
     return statements;
   }
 
@@ -174,7 +178,9 @@ export class SyncEngine {
    * being sent. A refused record that was sent again and accepted no longer blocks anything.
    */
   private async refuseDependents(): Promise<void> {
-    const rows = await this.db.all(`SELECT id, status, creates, uses FROM _queue ORDER BY seq`);
+    const rows = await this.db.all(
+      `SELECT id, action, payload, status, creates, uses FROM _queue ORDER BY seq`,
+    );
     const refused = new Set<string>();
     const accepted = new Set<string>();
     for (const row of rows) {
@@ -189,10 +195,16 @@ export class SyncEngine {
     );
     if (blocked.length === 0) return;
     await this.db.batch(
-      blocked.map((row) => ({
-        sql: `UPDATE _queue SET status = 'refused', reason = ?, answered_at = ? WHERE id = ?`,
-        params: [HELD_BACK, this.now().toISOString(), row.id as string],
-      })),
+      blocked.flatMap((row) => [
+        {
+          sql: `UPDATE _queue SET status = 'refused', reason = ?, answered_at = ? WHERE id = ?`,
+          params: [HELD_BACK, this.now().toISOString(), row.id as string],
+        },
+        // A match for a refused payment or expense is taken back too (docs/06 §4).
+        ...(MONEY_ACTIONS.has(String(row.action))
+          ? undoRefusedMoney(String(row.action), row.payload as string)
+          : []),
+      ]),
     );
   }
 
@@ -234,6 +246,20 @@ export class SyncEngine {
             edit.payload as string,
             this.who(edit),
             new Date(edit.made_at as string),
+          ),
+        );
+      }
+      const lines = await this.db.all(
+        `SELECT action, author_id, made_at, payload FROM _queue
+          WHERE status = 'waiting' AND action IN ('statement.match', 'statement.skip') ORDER BY seq`,
+      );
+      for (const line of lines) {
+        statements.push(
+          ...reapplyWaitingLine(
+            String(line.action),
+            line.payload as string,
+            String(line.author_id),
+            new Date(line.made_at as string),
           ),
         );
       }

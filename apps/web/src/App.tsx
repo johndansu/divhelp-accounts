@@ -8,6 +8,9 @@ import {
   type RouteObject,
 } from 'react-router';
 import { ChangePasswordPage } from './pages/ChangePasswordPage.js';
+import { AccountPage, BankBalances } from './pages/money/BankBalances.js';
+import { MoneyList } from './pages/money/MoneyLists.js';
+import { MoneyOverview } from './pages/money/MoneyOverview.js';
 import { NotAllowed, NotFound, Placeholder } from './pages/Placeholder.js';
 import { SetupPage } from './pages/SetupPage.js';
 import { StudentAccountPage } from './pages/StudentAccountPage.js';
@@ -108,6 +111,12 @@ function Built({ screen }: { screen: Screen }) {
   if (screen.path === '/students/:id') return <StudentAccountPage paying={false} />;
   if (screen.path === '/students/:id/pay') return <StudentAccountPage paying />;
   if (screen.path === '/students/:id/edit') return <StudentFormPage mode="edit" />;
+  if (screen.path === '/money') return <MoneyOverview />;
+  if (screen.path === '/money/expenses') return <MoneyList kind="expense" />;
+  if (screen.path === '/money/income') return <MoneyList kind="income" />;
+  if (screen.path === '/money/transfers') return <MoneyList kind="transfer" />;
+  if (screen.path === '/money/accounts') return <BankBalances />;
+  if (screen.path === '/money/accounts/:id') return <AccountPage />;
   return <Placeholder screen={screen} />;
 }
 

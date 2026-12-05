@@ -61,6 +61,11 @@ const INDEXES = [
   'CREATE INDEX IF NOT EXISTS ledger_entries_student ON ledger_entries (student_id)',
   'CREATE INDEX IF NOT EXISTS payments_reference ON payments (money_account_id, reference_normalized)',
   'CREATE INDEX IF NOT EXISTS students_admission ON students (admission_no)',
+  'CREATE INDEX IF NOT EXISTS cash_movements_account ON cash_movements (money_account_id, posted_on)',
+  'CREATE INDEX IF NOT EXISTS cash_movements_source ON cash_movements (source_type, source_id)',
+  'CREATE INDEX IF NOT EXISTS cash_movements_reverses ON cash_movements (reverses_movement_id)',
+  'CREATE INDEX IF NOT EXISTS bank_statement_lines_status ON bank_statement_lines (status, money_account_id)',
+  'CREATE INDEX IF NOT EXISTS bank_statement_matches_source ON bank_statement_matches (source_type, source_id)',
 ];
 
 export async function readMeta(db: LocalDb, key: string): Promise<string | null> {

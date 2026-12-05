@@ -72,7 +72,15 @@ export const SCREENS: readonly Screen[] = [
   },
   { path: '/classes/:id', title: 'Class view', ref: 'A4', builtBy: by('09'), roles: OFFICE },
   { path: '/debtors', title: 'Debtors', ref: 'A5', builtBy: by('10'), roles: OFFICE },
-  { path: '/money', title: 'Money', ref: 'A6', builtBy: by('08'), tab: 'Overview', roles: OFFICE },
+  {
+    path: '/money',
+    title: 'Money',
+    ref: 'A6',
+    builtBy: by('08'),
+    tab: 'Overview',
+    roles: OFFICE,
+    built: true,
+  },
   {
     path: '/money/expenses',
     title: 'Money',
@@ -80,6 +88,7 @@ export const SCREENS: readonly Screen[] = [
     builtBy: by('08'),
     tab: 'Expenses',
     roles: OFFICE,
+    built: true,
   },
   {
     path: '/money/income',
@@ -88,6 +97,7 @@ export const SCREENS: readonly Screen[] = [
     builtBy: by('08'),
     tab: 'Other income',
     roles: OFFICE,
+    built: true,
   },
   {
     path: '/money/transfers',
@@ -96,6 +106,7 @@ export const SCREENS: readonly Screen[] = [
     builtBy: by('08'),
     tab: 'Transfers',
     roles: OFFICE,
+    built: true,
   },
   {
     path: '/money/accounts',
@@ -104,6 +115,15 @@ export const SCREENS: readonly Screen[] = [
     builtBy: by('08'),
     tab: 'Bank balances',
     roles: OFFICE,
+    built: true,
+  },
+  {
+    path: '/money/accounts/:id',
+    title: 'Money account',
+    ref: 'A6',
+    builtBy: by('08'),
+    roles: OFFICE,
+    built: true,
   },
   {
     path: '/salaries',

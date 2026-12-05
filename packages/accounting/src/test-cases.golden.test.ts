@@ -686,6 +686,25 @@ describe('10. Money accounts and statements (§10)', () => {
     checkStatementMatch({ line: statementLine, records: [pay('a', 100_000n)], alreadyMatched: [] });
     expect(accountBalance({ ...opening, movements })).toBe(before);
   });
+
+  it('K11: a cash deposit, money in on the bank statement, matches the transfer in', () => {
+    const deposit = { ...statementLine, amountKobo: 20_000_000n };
+    const transferIn = {
+      sourceType: 'transfer' as const,
+      sourceId: 't-in',
+      amountKobo: 20_000_000n,
+    };
+    expect(
+      checkStatementMatch({ line: deposit, records: [transferIn], alreadyMatched: [] }).ok,
+    ).toBe(true);
+    expect(
+      checkStatementMatch({
+        line: { ...deposit, direction: 'out' },
+        records: [{ ...transferIn, sourceType: 'payment' }],
+        alreadyMatched: [],
+      }),
+    ).toMatchObject({ ok: false, refusal: { code: 'wrong_direction' } });
+  });
 });
 
 describe('11. Salaries (§11)', () => {

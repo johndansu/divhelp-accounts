@@ -17,5 +17,6 @@ export * from './payroll.js';
 export * from './reports.js';
 export * from './result.js';
 export * from './reversals.js';
+export * from './statements.js';
 export * from './sync.js';
 export * from './terms.js';

@@ -1,0 +1,273 @@
+import { monthBounds, previousMonth } from '@divhelp/accounting';
+import { canStart } from '@divhelp/shared';
+import { useCallback, useState } from 'react';
+import { Link, useParams } from 'react-router';
+import type { LocalData } from '../../local/browser.js';
+import {
+  accountMonth,
+  cashBook,
+  cashPosition,
+  reconciledMonths,
+  reconciliations,
+  type CashPositionRow,
+  type ReconciliationRow,
+} from '../../local/money.js';
+import { useSession } from '../../session/session.js';
+import { todayIso } from '../../ui/dates.js';
+import {
+  Button,
+  EmptyState,
+  ErrorState,
+  Select,
+  Skeleton,
+  Table,
+  useMessages,
+  type Column,
+} from '../../ui/index.js';
+import {
+  MoneyPage,
+  monthName,
+  monthRange,
+  naira,
+  OnOfficePc,
+  recentMonths,
+  useLocalRead,
+} from './common.js';
+import { ReconcileDialog } from './dialogs.js';
+import { cashBookColumns, ReconcileStatus } from './MoneyOverview.js';
+
+// docs/04 A6 Bank balances: each money account with its balance now. Opening one shows its
+// movements for a month and the Reconcile month action.
+
+export function BankBalances() {
+  return <OnOfficePc>{(local) => <Balances local={local} />}</OnOfficePc>;
+}
+
+function Balances({ local }: { local: LocalData }) {
+  const today = todayIso();
+  const read = useCallback(async () => {
+    const position = await cashPosition(local.db, today);
+    const last = new Map<string, string | null>();
+    for (const row of position.rows) {
+      last.set(row.account.id, (await reconciledMonths(local.db, row.account.id))[0] ?? null);
+    }
+    return { position, last };
+  }, [local, today]);
+  const { loaded } = useLocalRead(local, read);
+
+  const columns = (last: Map<string, string | null>): Column<CashPositionRow>[] => [
+    {
+      key: 'account',
+      header: 'Account',
+      cell: (row) => <Link to={`/money/accounts/${row.account.id}`}>{row.account.name}</Link>,
+    },
+    {
+      key: 'kind',
+      header: 'Kind',
+      cell: (row) =>
+        row.account.kind === 'cash'
+          ? 'Cash'
+          : [row.account.bankName, row.account.last4 && `ending ${row.account.last4}`]
+              .filter(Boolean)
+              .join(', ') || 'Bank',
+    },
+    {
+      key: 'reconciled',
+      header: 'Last reconciled',
+      cell: (row) => {
+        if (row.account.kind === 'cash') return <span className="muted">Not reconciled</span>;
+        const month = last.get(row.account.id);
+        return month ? monthName(month) : <span className="muted">Never</span>;
+      },
+    },
+    { key: 'now', header: 'Balance now', money: true, cell: (row) => naira(row.nowKobo) },
+  ];
+
+  return (
+    <MoneyPage>
+      <section className="money__part" aria-labelledby="balances-heading">
+        <div className="money__part-head">
+          <h2 id="balances-heading">Bank balances</h2>
+          <p className="muted">Open an account to see its movements and reconcile a month.</p>
+        </div>
+        {loaded.state === 'loading' && <Skeleton label="Loading the accounts" lines={4} />}
+        {loaded.state === 'failed' && (
+          <ErrorState title="The accounts could not be shown">
+            This PC&rsquo;s records could not be read. Reload the page; if it happens again, ask an
+            Admin.
+          </ErrorState>
+        )}
+        {loaded.state === 'ready' &&
+          (loaded.data.position.rows.length === 0 ? (
+            <EmptyState title="No money accounts yet">
+              An Admin adds the school&rsquo;s bank accounts and cash box in Setup, Money accounts.
+            </EmptyState>
+          ) : (
+            <Table
+              caption="Every money account"
+              columns={columns(loaded.data.last)}
+              rows={loaded.data.position.rows}
+              rowKey={(row) => row.account.id}
+              stackOnPhone
+              totals={{ now: naira(loaded.data.position.totals.nowKobo) }}
+            />
+          ))}
+      </section>
+    </MoneyPage>
+  );
+}
+
+export function AccountPage() {
+  return <OnOfficePc>{(local) => <Account local={local} />}</OnOfficePc>;
+}
+
+function Account({ local }: { local: LocalData }) {
+  const { id = '' } = useParams();
+  const { person } = useSession();
+  const { notify } = useMessages();
+  const today = todayIso();
+  // Last month first: the one most likely to need reconciling.
+  const [month, setMonth] = useState(previousMonth(today.slice(0, 7)));
+  const [reconciling, setReconciling] = useState<ReconciliationRow | null>(null);
+
+  const read = useCallback(async () => {
+    const summary = await accountMonth(local.db, id, month);
+    if (summary === null) return null;
+    const { from, to } = monthRange(month);
+    const [rows, status] = await Promise.all([
+      cashBook(local.db, { accountId: id, from, to, limit: 2000 }),
+      reconciliations(local.db, `${month}-01`),
+    ]);
+    return {
+      summary,
+      rows,
+      reconciliation: status.find((row) => row.account.id === id) ?? null,
+    };
+  }, [local, id, month]);
+  const { loaded } = useLocalRead(local, read);
+
+  if (loaded.state === 'loading') {
+    return (
+      <MoneyPage heading="Account">
+        <Skeleton label="Loading the account" lines={6} />
+      </MoneyPage>
+    );
+  }
+  if (loaded.state === 'failed') {
+    return (
+      <MoneyPage heading="Account">
+        <ErrorState title="The account could not be shown">
+          This PC&rsquo;s records could not be read. Reload the page; if it happens again, ask an
+          Admin.
+        </ErrorState>
+      </MoneyPage>
+    );
+  }
+  if (loaded.data === null) {
+    return (
+      <MoneyPage heading="Account">
+        <EmptyState
+          title="Account not found"
+          action={
+            <Link to="/money/accounts" className="btn btn--secondary">
+              See all accounts
+            </Link>
+          }
+        >
+          This account is not on this PC, or it is no longer in use.
+        </EmptyState>
+      </MoneyPage>
+    );
+  }
+
+  const { summary, rows, reconciliation } = loaded.data;
+  const ended = monthBounds(month).last < today;
+  const canReconcile =
+    canStart(person?.role ?? 'accountant', 'reconciliation.save') &&
+    summary.account.kind === 'bank' &&
+    ended &&
+    reconciliation !== null &&
+    reconciliation.saved === null;
+
+  return (
+    <MoneyPage
+      heading={summary.account.name}
+      intro={
+        summary.account.kind === 'cash'
+          ? 'Cash held at the school.'
+          : [
+              summary.account.bankName,
+              summary.account.last4 && `account ending ${summary.account.last4}`,
+            ]
+              .filter(Boolean)
+              .join(', ')
+      }
+      actions={
+        canReconcile && (
+          <Button variant="primary" onClick={() => setReconciling(reconciliation)}>
+            Reconcile {monthName(month)}
+          </Button>
+        )
+      }
+    >
+      <div className="row money__filters">
+        <Select
+          label="Month"
+          className="money__filter"
+          value={month}
+          options={recentMonths(today).map((value) => ({ value, label: monthName(value) }))}
+          onChange={(event) => setMonth(event.target.value)}
+        />
+        <Link to="/money/accounts">All accounts</Link>
+      </div>
+
+      <section className="money__part" aria-labelledby="month-heading">
+        <h2 id="month-heading">{monthName(month)}</h2>
+        <dl className="facts money__summary">
+          <dt>Balance at the start</dt>
+          <dd className="money">{naira(summary.startKobo)}</dd>
+          <dt>Money in</dt>
+          <dd className="money">{naira(summary.inKobo)}</dd>
+          <dt>Money out</dt>
+          <dd className="money">{naira(summary.outKobo)}</dd>
+          <dt className="money__summary-total">{ended ? 'Balance at the end' : 'Balance today'}</dt>
+          <dd className="money money__summary-total">{naira(summary.endKobo)}</dd>
+        </dl>
+        {summary.account.kind === 'bank' && reconciliation !== null && (
+          <p className="row">
+            Reconciliation: <ReconcileStatus row={reconciliation} />
+            {reconciliation.saved?.note && (
+              <span className="muted">Note: {reconciliation.saved.note}</span>
+            )}
+            {!ended && <span className="muted">The month can be reconciled once it ends.</span>}
+          </p>
+        )}
+      </section>
+
+      <Table
+        caption={`Movements in ${monthName(month)}, newest first`}
+        columns={cashBookColumns({ account: false })}
+        rows={rows}
+        rowKey={(row) => row.id}
+        dense
+        stackOnPhone
+        isReversed={(row) => row.reversed}
+        empty={`No money went in or out of ${summary.account.name} in ${monthName(month)}.`}
+      />
+
+      {reconciling !== null && (
+        <ReconcileDialog
+          local={local}
+          account={reconciling.account}
+          month={reconciling.month}
+          appKobo={reconciling.appKobo}
+          onClose={() => setReconciling(null)}
+          onSaved={(message) => {
+            setReconciling(null);
+            notify(message);
+          }}
+        />
+      )}
+    </MoneyPage>
+  );
+}

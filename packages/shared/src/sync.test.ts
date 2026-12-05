@@ -1,0 +1,66 @@
+import { describe, expect, it } from 'vitest';
+import { newId } from './ids.js';
+import { isAction } from './permissions.js';
+import {
+  recordExpensePayload,
+  recordTransferPayload,
+  saveReconciliationPayload,
+  SYNC_ACTION_PERMISSION,
+  SYNC_ACTIONS,
+} from './sync.js';
+
+describe('queue actions', () => {
+  it('each needs a permission that exists', () => {
+    for (const action of SYNC_ACTIONS) expect(isAction(SYNC_ACTION_PERMISSION[action])).toBe(true);
+    expect(SYNC_ACTION_PERMISSION['income.record']).toBe('expense.record');
+    expect(SYNC_ACTION_PERMISSION['statement.match']).toBe('statement.import');
+  });
+});
+
+describe('money payloads', () => {
+  it('keeps empty optional text as null', () => {
+    const parsed = recordExpensePayload.parse({
+      expenseId: newId(),
+      cashMovementId: newId(),
+      categoryId: newId(),
+      moneyAccountId: newId(),
+      amountKobo: '5250',
+      postedOn: '2026-11-04',
+      payee: '  ',
+    });
+    expect(parsed.payee).toBeNull();
+    expect(parsed.description).toBeNull();
+  });
+
+  it('refuses a transfer into the same account', () => {
+    const account = newId();
+    const result = recordTransferPayload.safeParse({
+      transferId: newId(),
+      outMovementId: newId(),
+      inMovementId: newId(),
+      fromAccountId: account,
+      toAccountId: account,
+      amountKobo: '100',
+      postedOn: '2026-11-04',
+    });
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0]?.message).toBe('Choose two different accounts.');
+  });
+
+  it('takes a reconciliation for the 1st of a month, with balances that may be below zero', () => {
+    const base = {
+      reconciliationId: newId(),
+      moneyAccountId: newId(),
+      month: '2026-11-01',
+      statementBalanceKobo: '-150000',
+      appBalanceKobo: '0',
+    };
+    expect(saveReconciliationPayload.parse(base).note).toBeNull();
+    expect(saveReconciliationPayload.safeParse({ ...base, month: '2026-11-15' }).success).toBe(
+      false,
+    );
+    expect(
+      saveReconciliationPayload.safeParse({ ...base, statementBalanceKobo: '-0012' }).success,
+    ).toBe(false);
+  });
+});

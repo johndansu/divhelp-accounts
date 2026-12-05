@@ -6,6 +6,7 @@ import './styles/base.css';
 import './styles/components.css';
 import './styles/shell.css';
 import './styles/students.css';
+import './styles/money.css';
 import { App } from './App';
 
 // For the sync browser tests (e2e/sync.spec.ts): the PC's copy, the same one the app opens.

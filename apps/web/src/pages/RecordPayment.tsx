@@ -40,6 +40,16 @@ interface Problems {
   form?: string;
 }
 
+/** A payment taken from a bank statement line (docs/04 A6): its details are filled in. */
+export interface PaymentPrefill {
+  readonly amountKobo: bigint;
+  readonly postedOn: string;
+  readonly moneyAccountId: string;
+  readonly reference: string;
+  /** Runs once the payment is saved, before the receipt shows: matches the line. */
+  readonly afterSave: (paymentId: string) => Promise<void>;
+}
+
 export interface SavedPayment {
   readonly paymentId: string;
   readonly receiptNo: string;
@@ -54,6 +64,7 @@ export function RecordPayment({
   onClose,
   onSaved,
   onDone,
+  prefill,
 }: {
   local: LocalData;
   studentId: string;
@@ -62,6 +73,7 @@ export function RecordPayment({
   onClose: () => void;
   onSaved: () => void;
   onDone: (saved: SavedPayment) => void;
+  prefill?: PaymentPrefill;
 }) {
   const [saved, setSaved] = useState<SavedPayment | null>(null);
   return (
@@ -75,6 +87,7 @@ export function RecordPayment({
           local={local}
           studentId={studentId}
           balanceKobo={balanceKobo}
+          prefill={prefill}
           onCancel={onClose}
           onSaved={(result) => {
             setSaved(result);
@@ -104,26 +117,34 @@ function PaymentForm({
   local,
   studentId,
   balanceKobo,
+  prefill,
   onCancel,
   onSaved,
 }: {
   local: LocalData;
   studentId: string;
   balanceKobo: bigint;
+  prefill?: PaymentPrefill;
   onCancel: () => void;
   onSaved: (saved: SavedPayment) => void;
 }) {
   const today = todayIso();
-  const [amount, setAmount] = useState(balanceKobo > 0n ? plainNaira(balanceKobo) : '');
+  const [amount, setAmount] = useState(
+    prefill !== undefined
+      ? plainNaira(prefill.amountKobo)
+      : balanceKobo > 0n
+        ? plainNaira(balanceKobo)
+        : '',
+  );
   const [method, setMethod] = useState<Method>('bank_transfer');
   const [accounts, setAccounts] = useState<readonly MoneyAccount[] | null>(null);
   const [remembered, setRemembered] = useState<Record<MoneyAccount['kind'], string | null>>({
     bank: null,
     cash: null,
   });
-  const [accountId, setAccountId] = useState('');
-  const [postedOn, setPostedOn] = useState(today);
-  const [reference, setReference] = useState('');
+  const [accountId, setAccountId] = useState(prefill?.moneyAccountId ?? '');
+  const [postedOn, setPostedOn] = useState(prefill?.postedOn ?? today);
+  const [reference, setReference] = useState(prefill?.reference ?? '');
   const [earlier, setEarlier] = useState<readonly EarlierPayment[]>([]);
   const [different, setDifferent] = useState(false);
   const [reason, setReason] = useState('');
@@ -244,6 +265,7 @@ function PaymentForm({
         overrideReason: earlier.length > 0 ? reason.trim() : null,
       });
       await rememberAccount(local.db, kind, accountId);
+      await prefill?.afterSave(result.paymentId);
       onSaved({ paymentId: result.paymentId, receiptNo: result.receiptNo, amountKobo: value });
     } catch (error) {
       setProblems({

@@ -1,0 +1,239 @@
+/* Money (docs/04 A6): a ledger, not a grid of cards. Ruled tables, tabular figures, a double
+   rule under totals. Only tokens from tokens.css. */
+
+.money__title p {
+  color: var(--ink-2);
+}
+
+.money__part {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.money__part-head {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.money__part-head h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* The one headline figure: total cash, with when it is as of. */
+.money__headline {
+  display: grid;
+  gap: var(--space-1);
+  padding-bottom: var(--space-4);
+  border-bottom: var(--rule) solid var(--line);
+}
+
+.money__total {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.money__total .money {
+  font-family: var(--font-heading);
+  font-weight: 700;
+  font-size: var(--text-3xl);
+  color: var(--navy-900);
+  text-align: left;
+}
+
+.money__total-label {
+  color: var(--ink-2);
+  font-size: var(--text-lg);
+}
+
+/* A cell with a main line and a quieter second line. */
+.money__narration {
+  display: grid;
+  gap: var(--space-1);
+  justify-items: start;
+}
+
+.money__actions {
+  flex-wrap: nowrap;
+  gap: var(--space-2);
+}
+
+.money__filters {
+  align-items: end;
+  gap: var(--space-4);
+}
+
+.money__filter {
+  min-width: calc(var(--space-16) * 3);
+}
+
+.choices--inline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* Label and value pairs: a summary, ruled like a ledger. */
+.facts {
+  display: grid;
+  grid-template-columns: 1fr max-content;
+  gap: var(--space-2) var(--space-6);
+  margin: 0;
+}
+
+.facts dt {
+  color: var(--ink-2);
+}
+
+.facts dd {
+  margin: 0;
+}
+
+.money__summary {
+  max-width: calc(var(--space-16) * 7);
+  padding: var(--space-4);
+  background: var(--bg);
+  border: var(--rule) solid var(--line);
+  border-radius: var(--radius-md);
+}
+
+.money__summary .money__summary-total {
+  padding-top: var(--space-2);
+  border-top: calc(var(--rule) * 3) double var(--ink);
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.reconcile__ok {
+  color: var(--green);
+  font-weight: 600;
+}
+
+.reconcile__off {
+  color: var(--amber);
+  font-weight: 600;
+}
+
+/* Import bank statement. */
+.dialog:has(.import) {
+  width: min(calc(var(--space-16) * 12), calc(100vw - var(--space-8)));
+}
+
+.field__file {
+  padding: var(--space-2);
+  height: auto;
+}
+
+.import__columns {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: var(--space-4);
+  border: var(--rule) solid var(--line);
+  border-radius: var(--radius-md);
+}
+
+.import__columns legend {
+  padding: 0 var(--space-1);
+  font-weight: 600;
+}
+
+.import__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(calc(var(--space-16) * 3), 1fr));
+  gap: var(--space-3) var(--space-4);
+}
+
+.import__problems {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border: var(--rule) solid var(--amber);
+  border-radius: var(--radius-md);
+  background: var(--amber-bg);
+}
+
+.import__problems ul {
+  margin: 0;
+  padding-left: var(--space-6);
+}
+
+/* Choose a match: wide enough for a record's name and date on one line. */
+.dialog:has(.match__list) {
+  width: min(calc(var(--space-16) * 10), calc(100vw - var(--space-8)));
+}
+
+.match__list {
+  display: grid;
+  gap: var(--space-2);
+  max-height: calc(var(--control-height) * 6);
+  overflow-y: auto;
+}
+
+.match__choice {
+  justify-content: space-between;
+}
+
+.match__label {
+  flex: 1;
+}
+
+.match__total {
+  text-align: left;
+  font-weight: 600;
+}
+
+.match__new {
+  padding-top: var(--space-4);
+  border-top: var(--rule) solid var(--line);
+}
+
+.link-list__button {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  min-height: var(--control-height);
+  padding: var(--space-2) var(--space-4);
+  border: 0;
+  background: none;
+  color: var(--navy-700);
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.link-list__button:hover {
+  background: var(--surface);
+}
+
+.link-list__button .muted {
+  font-weight: 400;
+}
+
+@media (max-width: 40em) {
+  .money__total .money {
+    font-size: var(--text-2xl);
+  }
+
+  .money__actions {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  .money__filter {
+    min-width: 0;
+    width: 100%;
+  }
+
+  /* Stacked rows put values on the right: the second line follows. */
+  .table--stack .money__narration {
+    justify-items: end;
+    text-align: right;
+  }
+}

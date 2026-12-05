@@ -213,7 +213,7 @@ describe('statement matching', () => {
     ).toMatchObject({ ok: false, refusal: { code: 'already_matched' } });
   });
 
-  it('matches money in to payments or other income, money out to expenses, transfers, payroll or refunds', () => {
+  it('matches money in to payments, other income or a transfer in; money out to expenses, a transfer out, payroll or refunds', () => {
     const expense = { sourceType: 'expense' as const, sourceId: 'x', amountKobo: line.amountKobo };
     expect(checkStatementMatch({ line, records: [expense], alreadyMatched: [] })).toMatchObject({
       ok: false,

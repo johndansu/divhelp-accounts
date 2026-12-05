@@ -183,6 +183,13 @@ select.field__control {
   border-bottom: var(--rule) solid var(--line);
 }
 
+/* A link that opens the row's record: tall enough to tap (44 px, docs/05). */
+.table td > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-height);
+}
+
 .table thead th {
   background: var(--surface);
   color: var(--ink-2);
@@ -215,6 +222,66 @@ select.field__control {
 .table tr.is-reversed td {
   color: var(--ink-3);
   text-decoration: line-through;
+}
+
+.table__empty {
+  color: var(--ink-2);
+}
+
+/* Phones: a stacked row per entry, the column name on the left and its value on the right. */
+@media (max-width: 40em) {
+  .table--stack thead {
+    position: absolute;
+    width: var(--rule);
+    height: var(--rule);
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .table--stack tr {
+    display: block;
+    padding: var(--space-2) 0;
+    border-bottom: var(--rule) solid var(--line);
+  }
+
+  .table--stack tbody tr:last-child {
+    border-bottom: 0;
+  }
+
+  .table--stack td,
+  .table--stack th {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-4);
+    height: auto;
+    min-height: var(--control-height);
+    align-items: center;
+    border-bottom: 0;
+    text-align: right;
+  }
+
+  .table--stack td::before {
+    content: attr(data-label);
+    color: var(--ink-2);
+    text-align: left;
+  }
+
+  .table--stack td.table__empty::before {
+    content: none;
+  }
+
+  .table--stack td:empty {
+    display: none;
+  }
+
+  .table--stack tfoot tr {
+    border-top: calc(var(--rule) * 3) double var(--ink);
+  }
+
+  .table--stack tfoot td,
+  .table--stack tfoot th {
+    border-top: 0;
+  }
 }
 
 /* Status: always a word plus a colour (docs/05 §1). */

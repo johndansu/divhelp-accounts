@@ -121,7 +121,8 @@ export type MatchSource =
   'payment' | 'other_income' | 'expense' | 'transfer' | 'payroll' | 'refund';
 
 const SOURCES_FOR: Record<MovementDirection, ReadonlySet<MatchSource>> = {
-  in: new Set(['payment', 'other_income']),
+  // A cash deposit is a transfer into the bank: money in on the statement (John, 5 Dec 2026).
+  in: new Set(['payment', 'other_income', 'transfer']),
   out: new Set(['expense', 'transfer', 'payroll', 'refund']),
 };
 
@@ -179,8 +180,8 @@ export function checkStatementMatch(input: {
     return refuse(
       'wrong_direction',
       input.line.direction === 'in'
-        ? 'Money in can only be matched to payments or other income.'
-        : 'Money out can only be matched to expenses, transfers, salaries or refunds.',
+        ? 'Money in can only be matched to payments, other income or a transfer in.'
+        : 'Money out can only be matched to expenses, a transfer out, salaries or refunds.',
     );
   }
   const seen = new Set(input.alreadyMatched.map((m) => `${m.sourceType}:${m.sourceId}`));

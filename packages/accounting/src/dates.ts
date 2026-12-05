@@ -71,3 +71,29 @@ export function daysEmployedInMonth(
   if (start > end) return 0;
   return parseIsoDate(end).day - parseIsoDate(start).day + 1;
 }
+
+/** Whole days from one date to another: positive when `to` is later. */
+export function daysBetween(from: IsoDate, to: IsoDate): number {
+  const a = parseIsoDate(from);
+  const b = parseIsoDate(to);
+  return Math.round(
+    (Date.UTC(b.year, b.month - 1, b.day) - Date.UTC(a.year, a.month - 1, a.day)) / 86_400_000,
+  );
+}
+
+/** The first and last day of a month: "2026-11" → "2026-11-01" and "2026-11-30". */
+export function monthBounds(month: YearMonth): { first: IsoDate; last: IsoDate } {
+  const { year, month: monthNumber } = parseYearMonth(month);
+  return {
+    first: `${month}-01`,
+    last: `${month}-${String(daysInMonth(year, monthNumber)).padStart(2, '0')}`,
+  };
+}
+
+/** The month before: "2026-01" → "2025-12". */
+export function previousMonth(month: YearMonth): YearMonth {
+  const { year, month: monthNumber } = parseYearMonth(month);
+  return monthNumber === 1
+    ? `${year - 1}-12`
+    : `${year}-${String(monthNumber - 1).padStart(2, '0')}`;
+}

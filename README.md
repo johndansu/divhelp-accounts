@@ -22,7 +22,8 @@ Updates arrive on their own the next time the app opens.
 | 05 Offline sync | Payments saved on a PC with no internet, then checked by the server. Receipt numbers never clash; a bank reference used twice is flagged for an Admin | Done |
 | 06 App shell | Menus, search, sync status in words, sign-in, PIN and lock screens | Done |
 | 07 Students and payments | Find a student as you type, see their bill and history, record a payment in under 30 seconds, then print the receipt, save it as a PDF or share it. Add and edit students, all offline | Done |
-| 08 to 16 | Money dashboard, bills and new term, debtors, salaries, stock and assets, the Proprietor's dashboard, reports, print templates, moving the old records across | Next |
+| 08 Money | Cash in every account at a glance; bank statements imported from CSV or Excel and matched line by line; monthly bank reconciliation; expenses, other income and transfers, all offline | Done |
+| 09 to 16 | Bills and new term, debtors, salaries, stock and assets, the Proprietor's dashboard, reports, print templates, moving the old records across | Next |
 
 ## Running it
 

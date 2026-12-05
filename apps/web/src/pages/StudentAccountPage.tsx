@@ -33,7 +33,7 @@ interface Loaded {
   readonly lastPayment: string | null;
 }
 
-export function OfficeOnly({ title }: { title: string }) {
+export function OfficeOnly({ title, what }: { title: string; what?: string }) {
   return (
     <div className="page">
       <div className="page-head">
@@ -47,8 +47,8 @@ export function OfficeOnly({ title }: { title: string }) {
           </Link>
         }
       >
-        Student accounts and payments are kept on the registered office PCs, so they work without
-        the internet. Viewing them from other devices comes later.
+        {what ??
+          'Student accounts and payments are kept on the registered office PCs, so they work without the internet. Viewing them from other devices comes later.'}
       </EmptyState>
     </div>
   );

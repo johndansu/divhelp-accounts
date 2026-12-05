@@ -5,6 +5,7 @@ import type { LocalDb } from '../local/db.js';
 import { FormProblems, suggestAdmissionNo } from '../local/students.js';
 import { useSyncStatus } from '../shell/hooks.js';
 import { api, NoConnection } from '../session/api.js';
+import { MONEY_ACTIONS } from '../local/money.js';
 import { useSession } from '../session/session.js';
 import { syncWords } from '../session/sync-words.js';
 import {
@@ -52,6 +53,13 @@ const WHAT: Record<string, string> = {
   'receipt.cancel_refused': 'Cancel receipt',
   'student.add': 'New student',
   'student.edit': 'Student details',
+  'expense.record': 'Expense',
+  'income.record': 'Other income',
+  'transfer.record': 'Transfer',
+  'statement.import': 'Bank statement',
+  'statement.match': 'Bank line matched',
+  'statement.skip': 'Bank line skipped',
+  'reconciliation.save': 'Reconciliation',
 };
 
 const timeFormat = new Intl.DateTimeFormat('en-GB', {
@@ -129,7 +137,11 @@ export function SyncStatusPage() {
             student,
             amountKobo,
             reason:
-              action === 'student.edit' ? `${reason} The edit was undone on this PC.` : reason,
+              action === 'student.edit'
+                ? `${reason} The edit was undone on this PC.`
+                : MONEY_ACTIONS.has(action)
+                  ? `${reason} It was taken off this PC.`
+                  : reason,
           });
         }
       }
@@ -294,7 +306,9 @@ export function SyncStatusPage() {
                         onSeen={() =>
                           void run(
                             local.acknowledgeRefusedEdit(row.id),
-                            'Marked as seen. Make the change again in Edit details if it is still needed.',
+                            row.action === 'student.edit'
+                              ? 'Marked as seen. Make the change again in Edit details if it is still needed.'
+                              : 'Marked as seen. Record it again in Money if it is still needed.',
                           )
                         }
                         onCheck={() => setChecking(row)}
@@ -421,7 +435,7 @@ function AttentionActions({
       </div>
     );
   }
-  if (row.action === 'student.edit') {
+  if (row.action === 'student.edit' || MONEY_ACTIONS.has(row.action)) {
     return (
       <Button variant="secondary" onClick={onSeen}>
         Mark as seen

@@ -10,6 +10,7 @@ import {
   type StudentDetailsInput,
   type StudentField,
 } from '@divhelp/shared';
+import { MONEY_ACTIONS } from './actions.js';
 import { wholeNumber, type LocalDb, type Row, type SqlValue, type Statement } from './db.js';
 import { queueEntry, SaveRefused, type Saver } from './payments.js';
 import { insertRow, readMeta, utcText } from './schema.js';
@@ -801,7 +802,9 @@ export async function sendStudentAgain(
  */
 export async function acknowledgeRefusedEdit(db: LocalDb, queueId: string): Promise<void> {
   const [row] = await db.all(`SELECT action, status, resolved FROM _queue WHERE id = ?`, [queueId]);
-  if (row?.action !== 'student.edit' || row.status !== 'refused' || row.resolved !== 0) {
+  // A refused edit, or a refused money record: both were already undone on this PC.
+  const undone = row?.action === 'student.edit' || MONEY_ACTIONS.has(String(row?.action));
+  if (!undone || row?.status !== 'refused' || row.resolved !== 0) {
     throw new SaveRefused('not_refused', 'Only an edit the server refused can be marked as seen.');
   }
   await db.batch([{ sql: `UPDATE _queue SET resolved = 1 WHERE id = ?`, params: [queueId] }]);

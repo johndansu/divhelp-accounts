@@ -85,8 +85,27 @@ describe('seed data', () => {
 
   it('has a money-in movement for every payment, so the cash book agrees', () => {
     const paid = sumKobo(data.payments.map((p) => p.amountKobo));
-    const movedIn = sumKobo(data.cashMovements.map((m) => m.amountKobo));
+    const movedIn = sumKobo(
+      data.cashMovements.filter((m) => m.sourceType === 'payment').map((m) => m.amountKobo),
+    );
     expect(movedIn).toBe(paid);
+  });
+
+  it('has a GTBank statement part matched, each match adding up to its line', () => {
+    const lines = data.bankStatementLines;
+    expect(lines.length).toBe(data.bankStatementImports[0]?.lineCount);
+    for (const line of lines.filter((l) => l.status === 'matched')) {
+      const matched = sumKobo(
+        data.bankStatementMatches
+          .filter((m) => m.statementLineId === line.id)
+          .map((m) => m.amountKobo),
+      );
+      expect(matched).toBe(line.amountKobo);
+    }
+    const waiting = lines.filter((l) => l.status === 'unmatched');
+    expect(waiting.length).toBeGreaterThanOrEqual(4);
+    expect(waiting.some((l) => l.narration?.startsWith('CASH DEPOSIT'))).toBe(true);
+    expect(data.reconciliations.map((r) => r.differenceKobo)).toEqual([0n, -107_500n]);
   });
 
   it('never allocates more of a payment than it was for', () => {

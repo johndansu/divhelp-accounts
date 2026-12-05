@@ -13,6 +13,7 @@ import { writeAudit } from '../audit/audit.js';
 import { requestApproval, type Applier, type ApprovalRow } from '../approvals/approvals.service.js';
 import { Database, type Tx } from '../db/database.js';
 import { cashMovements, ledgerEntries, payments } from '../db/schema/index.js';
+import { unmatchReversed } from '../money/statement-lines.js';
 import {
   lagosToday,
   loadTerms,
@@ -142,6 +143,7 @@ export class LedgerReversals implements Applier {
         reversesMovementId: movement.id,
         ...who,
       });
+      await unmatchReversed(tx, actor, { sourceType: 'payment', sourceId: payment.id });
     }
 
     await rebuildAllocations(tx, row.studentId, actor);

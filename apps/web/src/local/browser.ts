@@ -1,6 +1,19 @@
-import type { StudentDetailsInput, StudentField } from '@divhelp/shared';
+import type { MatchSource } from '@divhelp/accounting';
+import type { ReadLine, StudentDetailsInput, StudentField } from '@divhelp/shared';
 import type { LocalDb, Row, SqlValue, Statement } from './db.js';
 import { Offline, SyncEngine, type Transport } from './engine.js';
+import {
+  importStatement,
+  matchLine,
+  recordExpense,
+  recordIncome,
+  recordTransfer,
+  saveReconciliation,
+  skipLine,
+  type ExpenseInput,
+  type IncomeInput,
+  type TransferInput,
+} from './money.js';
 import {
   cancelRefused,
   localBalance,
@@ -92,6 +105,28 @@ export interface LocalData {
   sendStudentAgain(queueId: string, admissionNo: string | null): Promise<string>;
   /** An edit the server refused, already undone here: marked as seen by an Admin. */
   acknowledgeRefusedEdit(queueId: string): Promise<void>;
+  recordExpense(input: ExpenseInput): Promise<{ expenseId: string }>;
+  recordIncome(input: IncomeInput): Promise<{ incomeId: string }>;
+  recordTransfer(
+    input: TransferInput,
+  ): Promise<{ transferId: string; inMovementId: string; outMovementId: string }>;
+  importStatement(input: {
+    moneyAccountId: string;
+    fileName: string;
+    lines: readonly ReadLine[];
+  }): Promise<{ imported: number; alreadyHeld: number }>;
+  matchLine(
+    lineId: string,
+    records: readonly { sourceType: MatchSource; sourceId: string }[],
+  ): Promise<void>;
+  skipLine(lineId: string, reason: string): Promise<void>;
+  saveReconciliation(input: {
+    moneyAccountId: string;
+    month: string;
+    statementKobo: bigint;
+    note: string;
+    today: string;
+  }): Promise<{ differenceKobo: bigint }>;
   /** Who saves work from now on: set when someone unlocks this PC with their PIN. */
   workAs(userId: string): Promise<void>;
   close(): void;
@@ -197,6 +232,22 @@ async function open(): Promise<LocalData> {
     sendStudentAgain: async (queueId, admissionNo) =>
       afterSave(await sendStudentAgain(db, queueId, admissionNo, await saver(), new Date())),
     acknowledgeRefusedEdit: (queueId) => acknowledgeRefusedEdit(db, queueId),
+    recordExpense: async (input) =>
+      afterSave(await recordExpense(db, input, await saver(), new Date())),
+    recordIncome: async (input) =>
+      afterSave(await recordIncome(db, input, await saver(), new Date())),
+    recordTransfer: async (input) =>
+      afterSave(await recordTransfer(db, input, await saver(), new Date())),
+    importStatement: async (input) =>
+      afterSave(await importStatement(db, input, await saver(), new Date())),
+    matchLine: async (lineId, records) => {
+      afterSave(await matchLine(db, lineId, records, await saver(), new Date()));
+    },
+    skipLine: async (lineId, reason) => {
+      afterSave(await skipLine(db, lineId, reason, await saver(), new Date()));
+    },
+    saveReconciliation: async ({ today, ...input }) =>
+      afterSave(await saveReconciliation(db, input, await saver(), new Date(), today)),
     workAs: (userId) => db.batch([writeMeta('user_id', userId)]),
     close() {
       opened = null;
