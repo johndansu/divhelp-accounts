@@ -18,9 +18,11 @@ export function SetupPage() {
             <Link to={page.path}>
               <span>{page.title}</span>
               <span className="row">
-                <span className="muted">
-                  {page.builtBy ? `Step ${page.builtBy.step}` : 'Not planned yet'}
-                </span>
+                {page.built !== true && (
+                  <span className="muted">
+                    {page.builtBy ? `Coming in step ${page.builtBy.step}` : 'Not planned yet'}
+                  </span>
+                )}
                 <ChevronRight className="icon" strokeWidth={1.5} aria-hidden />
               </span>
             </Link>

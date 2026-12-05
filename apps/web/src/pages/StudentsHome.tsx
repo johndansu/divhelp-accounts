@@ -3,6 +3,7 @@ import { UserPlus } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import type { LocalData } from '../local/browser.js';
+import { classList, type ClassSummary } from '../local/classes.js';
 import { readMeta } from '../local/schema.js';
 import { todaySummary } from '../local/students.js';
 import { useSession } from '../session/session.js';
@@ -21,6 +22,7 @@ interface Today {
 interface Copy {
   readonly ready: boolean;
   readonly students: number;
+  readonly classes: readonly ClassSummary[];
 }
 
 export function StudentsHome() {
@@ -40,13 +42,14 @@ function Home({ local }: { local: LocalData }) {
 
   const read = useCallback(async () => {
     try {
-      const [summary, ready, [count]] = await Promise.all([
+      const [summary, ready, [count], classes] = await Promise.all([
         todaySummary(local.db, userId, new Date()),
         readMeta(local.db, 'ready'),
         local.db.all(`SELECT count(*) AS n FROM students`),
+        classList(local.db),
       ]);
       setToday(summary);
-      setCopy({ ready: ready === '1', students: Number(count?.n ?? 0) });
+      setCopy({ ready: ready === '1', students: Number(count?.n ?? 0), classes });
       setFailed(false);
     } catch {
       setFailed(true);
@@ -109,10 +112,26 @@ function Home({ local }: { local: LocalData }) {
           <SearchResults />
         </section>
       ) : (
-        <p className="home-hint">
-          Type a name or admission number in the search box above. Press <kbd>/</kbd> from any
-          screen to jump there, the arrow keys to choose, and Enter to open.
-        </p>
+        <>
+          <p className="home-hint">
+            Type a name or admission number in the search box above. Press <kbd>/</kbd> from any
+            screen to jump there, the arrow keys to choose, and Enter to open.
+          </p>
+          {copy.classes.length > 0 && (
+            <nav className="stack" aria-labelledby="classes-heading">
+              <h2 id="classes-heading">Classes</h2>
+              <ul className="class-list">
+                {copy.classes.map((klass) => (
+                  <li key={klass.id}>
+                    <Link to={`/classes/${klass.id}`} className="btn btn--secondary">
+                      {klass.name} · {klass.students}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          )}
+        </>
       )}
 
       {today !== null && (

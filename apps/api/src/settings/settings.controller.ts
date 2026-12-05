@@ -18,7 +18,7 @@ import { eq } from 'drizzle-orm';
 import { Can, CurrentActor, SignedIn, type Actor } from '../auth/actor.js';
 import { writeAudit } from '../audit/audit.js';
 import { SecretBox } from '../crypto/secret-box.js';
-import { Database } from '../db/database.js';
+import { Database, type Db } from '../db/database.js';
 import { schoolSettings, staff } from '../db/schema/index.js';
 import { validate } from '../http/validate.js';
 
@@ -28,8 +28,8 @@ export interface ApprovalThresholds {
 }
 
 /** The thresholds the Proprietor set, or the defaults in docs/03 until he does. */
-export async function approvalThresholds(database: Database): Promise<ApprovalThresholds> {
-  const [row] = await database.db
+export async function approvalThresholds(db: Pick<Db, 'select'>): Promise<ApprovalThresholds> {
+  const [row] = await db
     .select({ thresholds: schoolSettings.approvalThresholds })
     .from(schoolSettings)
     .limit(1);
@@ -53,7 +53,7 @@ export class SettingsController {
   @Get('approval-thresholds')
   @SignedIn()
   async thresholds() {
-    const current = await approvalThresholds(this.database);
+    const current = await approvalThresholds(this.database.db);
     return {
       discountKobo: current.discountKobo.toString(),
       stockAdjustmentKobo: current.stockAdjustmentKobo.toString(),

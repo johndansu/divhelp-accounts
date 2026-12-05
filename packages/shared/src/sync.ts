@@ -162,6 +162,9 @@ export const SYNC_ACTIONS = [
   'statement.match',
   'statement.skip',
   'reconciliation.save',
+  'discount.apply',
+  'optional_item.add',
+  'student.withdraw',
 ] as const;
 export type SyncAction = (typeof SYNC_ACTIONS)[number];
 
@@ -180,6 +183,11 @@ export const SYNC_ACTION_PERMISSION: Readonly<Record<SyncAction, Action>> = {
   'statement.match': 'statement.import',
   'statement.skip': 'statement.import',
   'reconciliation.save': 'reconciliation.save',
+  // Below the threshold it is done at once; above it, or a waiver, it becomes a request for
+  // discount.apply_large, which every role that can apply a small one may ask for.
+  'discount.apply': 'discount.apply_small',
+  'optional_item.add': 'student.optional_items',
+  'student.withdraw': 'student.withdraw',
 };
 
 export const uploadEntry = z.object({

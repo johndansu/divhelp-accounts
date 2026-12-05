@@ -18,12 +18,21 @@ export class ApiError extends Error {
 }
 
 /** Calls the API on the same origin (/api, as Nginx serves it), with the session cookie. */
-export async function api<T>(path: string, body?: unknown): Promise<T> {
+export function api<T>(path: string, body?: unknown): Promise<T> {
+  return send<T>(body === undefined ? 'GET' : 'POST', path, body);
+}
+
+/** A change to a record that already exists (setup pages). */
+export function apiPut<T>(path: string, body: unknown): Promise<T> {
+  return send<T>('PUT', path, body);
+}
+
+async function send<T>(method: string, path: string, body?: unknown): Promise<T> {
   if (!navigator.onLine) throw new NoConnection();
   let response: Response;
   try {
     response = await fetch(`/api${path}`, {
-      method: body === undefined ? 'GET' : 'POST',
+      method,
       credentials: 'same-origin',
       headers: body === undefined ? undefined : { 'content-type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),

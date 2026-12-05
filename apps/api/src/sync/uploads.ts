@@ -20,6 +20,7 @@ import {
   saveReconciliation,
   skipStatementLine,
 } from './money-uploads.js';
+import { addOptionalItem, applyDiscount, withdraw } from './bill-uploads.js';
 import { cancelRefusedPayment, recordPayment, seeReceiptNumber } from './payment-uploads.js';
 import { addStudent, editStudent } from './student-uploads.js';
 
@@ -37,6 +38,9 @@ const HANDLERS: Record<SyncAction, Handler> = {
   'statement.match': matchStatementLine,
   'statement.skip': skipStatementLine,
   'reconciliation.save': saveReconciliation,
+  'discount.apply': applyDiscount,
+  'optional_item.add': addOptionalItem,
+  'student.withdraw': withdraw,
 };
 
 /** PostgreSQL's integrity errors (class 23) are the same every time: refuse, do not retry. */

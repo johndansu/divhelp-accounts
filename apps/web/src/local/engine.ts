@@ -5,6 +5,8 @@ import {
   type DownloadPage,
   type UploadResult,
 } from '@divhelp/shared';
+import { BILL_ACTIONS } from './actions.js';
+import { rebuildBillNets, undoRefusedBill } from './bills.js';
 import type { LocalDb, Statement } from './db.js';
 import { MONEY_ACTIONS, reapplyWaitingLine, undoRefusedMoney } from './money.js';
 import { removePayment } from './payments.js';
@@ -170,6 +172,9 @@ export class SyncEngine {
     if (result.status === 'refused' && MONEY_ACTIONS.has(String(entry?.action))) {
       statements.push(...undoRefusedMoney(String(entry?.action), entry?.payload as string));
     }
+    if (result.status === 'refused' && BILL_ACTIONS.has(String(entry?.action))) {
+      statements.push(...undoRefusedBill(String(entry?.action), entry?.payload as string));
+    }
     return statements;
   }
 
@@ -203,6 +208,9 @@ export class SyncEngine {
         // A match for a refused payment or expense is taken back too (docs/06 §4).
         ...(MONEY_ACTIONS.has(String(row.action))
           ? undoRefusedMoney(String(row.action), row.payload as string)
+          : []),
+        ...(BILL_ACTIONS.has(String(row.action))
+          ? undoRefusedBill(String(row.action), row.payload as string)
           : []),
       ]),
     );
@@ -263,8 +271,9 @@ export class SyncEngine {
           ),
         );
       }
-      // The server's balances leave out this PC's unsent payments; the ledger has them.
-      statements.push(rebuildBalances(), writeMeta('cursor', page.cursor));
+      // The server's balances and bill totals leave out this PC's unsent work; the ledger
+      // and the bill lines have it.
+      statements.push(rebuildBalances(), rebuildBillNets(), writeMeta('cursor', page.cursor));
       if (!page.more) statements.push(writeMeta('ready', '1'));
       // The page and its bookmark are saved together, so a closed browser loses nothing.
       await this.db.batch(statements);

@@ -1,0 +1,168 @@
+/* Bills, discounts and starting a new term (docs/04 A2, A4, A11). Tokens from tokens.css only. */
+
+.notice {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border: var(--rule) solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.notice p {
+  margin: 0;
+}
+
+.waiting {
+  gap: var(--space-2);
+}
+
+.waiting__row {
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin: 0;
+}
+
+/* A4: the class totals sit above the list. */
+.class-totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  margin: 0;
+  padding: var(--space-4) 0;
+  border-top: var(--rule) solid var(--line-strong);
+  border-bottom: var(--rule) solid var(--line);
+}
+
+.class-totals div {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.class-totals dt {
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.class-totals dd {
+  margin: 0;
+  font-size: var(--text-xl);
+  font-variant-numeric: tabular-nums;
+}
+
+.class-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Setup: the amounts grid, classes down the side and fee items across. */
+.fee-grid {
+  overflow-x: auto;
+}
+
+.fee-grid table {
+  border-collapse: collapse;
+  min-width: 100%;
+}
+
+.fee-grid th,
+.fee-grid td {
+  padding: var(--space-2) var(--space-3);
+  border-bottom: var(--rule) solid var(--line);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.fee-grid thead th {
+  border-bottom-color: var(--line-strong);
+  font-weight: 600;
+}
+
+.fee-grid input {
+  width: calc(var(--space-16) * 2);
+  min-height: var(--space-8);
+  padding: var(--space-1) var(--space-2);
+  border: var(--rule) solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.fee-grid input[aria-invalid='true'] {
+  border-color: var(--red);
+}
+
+.fee-grid .money {
+  text-align: right;
+}
+
+/* Start new term: one step at a time, the steps listed in order. */
+.steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-6);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--ink-2);
+}
+
+.steps [aria-current='step'] {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* Setup dialogs: first and last day side by side when there is room. */
+.date-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(calc(var(--space-16) * 3), 1fr));
+  gap: var(--space-4);
+}
+
+.wizard {
+  display: grid;
+  gap: var(--space-6);
+  max-width: calc(var(--space-16) * 12);
+}
+
+@media print {
+  /* Print all bills: one bill on each page. */
+  .print-area .sheet + .sheet {
+    break-before: page;
+  }
+}
+
+/* A checkbox with its words beside it; the box is large enough to hit. */
+.check {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-height: var(--space-6);
+  cursor: pointer;
+}
+
+.check input {
+  width: var(--space-4);
+  height: var(--space-4);
+  margin: var(--space-1) 0 0;
+  accent-color: var(--primary-700);
+}
+
+.setup-section {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.setup-section__head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: var(--space-4);
+}
