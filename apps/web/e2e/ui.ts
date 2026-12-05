@@ -54,7 +54,7 @@ export async function accountantAtPc(
   await signInWithScreen(page, person);
   await setPinWithScreen(page);
   // The top bar's search box shows only in the shell, at every size.
-  await expect(page.getByRole('searchbox')).toBeVisible();
+  await expect(page.getByRole('combobox', { name: /Search students/ })).toBeVisible();
   return page;
 }
 
@@ -141,4 +141,34 @@ export async function shot(page: Page, name: string): Promise<void> {
   if (!folder) return;
   mkdirSync(folder, { recursive: true });
   await page.screenshot({ path: join(folder, `${name}.png`), fullPage: true });
+}
+
+/** Rows from the PC's own copy, through the dev hook main.tsx exposes. Whole numbers as text. */
+export function localRows<T = Record<string, string | number | null>>(
+  page: Page,
+  sql: string,
+  params: unknown[] = [],
+): Promise<T[]> {
+  return page.evaluate(
+    async ({ sql, params }) => {
+      const hook = (
+        window as unknown as {
+          __divhelp: {
+            openLocalData(): Promise<{ db: { all(s: string, p: unknown[]): Promise<unknown[]> } }>;
+          };
+        }
+      ).__divhelp;
+      const local = await hook.openLocalData();
+      const rows = (await local.db.all(sql, params)) as Record<string, unknown>[];
+      return rows.map((row) =>
+        Object.fromEntries(
+          Object.entries(row).map(([key, value]) => [
+            key,
+            typeof value === 'bigint' ? value.toString() : value,
+          ]),
+        ),
+      );
+    },
+    { sql, params },
+  ) as Promise<T[]>;
 }

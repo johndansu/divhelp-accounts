@@ -1,6 +1,8 @@
 import { formatNaira, kobo } from '@divhelp/shared';
 import { RefreshCw } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
+import type { LocalDb } from '../local/db.js';
+import { FormProblems, suggestAdmissionNo } from '../local/students.js';
 import { useSyncStatus } from '../shell/hooks.js';
 import { api, NoConnection } from '../session/api.js';
 import { useSession } from '../session/session.js';
@@ -32,7 +34,10 @@ interface Waiting {
 interface Attention {
   readonly id: string;
   readonly kind: 'refused' | 'flag';
+  /** The queue action for a refused item; '' for a flag. */
+  readonly action: string;
   readonly receiptNo: string;
+  readonly student: string;
   readonly amountKobo: bigint | null;
   readonly reason: string;
 }
@@ -41,6 +46,13 @@ interface Lists {
   readonly waiting: readonly Waiting[];
   readonly attention: readonly Attention[];
 }
+
+const WHAT: Record<string, string> = {
+  'payment.record': 'Payment',
+  'receipt.cancel_refused': 'Cancel receipt',
+  'student.add': 'New student',
+  'student.edit': 'Student details',
+};
 
 const timeFormat = new Intl.DateTimeFormat('en-GB', {
   day: 'numeric',
@@ -63,6 +75,7 @@ export function SyncStatusPage() {
   const [syncing, setSyncing] = useState(false);
   const [cancelling, setCancelling] = useState<Attention | null>(null);
   const [checking, setChecking] = useState<Attention | null>(null);
+  const [renumbering, setRenumbering] = useState<Attention | null>(null);
   const admin = person?.role === 'admin';
 
   const read = useCallback(async () => {
@@ -89,25 +102,34 @@ export function SyncStatusPage() {
         const payload = JSON.parse(String(row.payload)) as {
           receiptNo?: string;
           amountKobo?: string;
+          details?: { firstName?: string; lastName?: string; admissionNo?: string };
         };
+        const student =
+          [row.first_name, row.last_name].filter(Boolean).join(' ') ||
+          [payload.details?.firstName, payload.details?.lastName].filter(Boolean).join(' ');
+        const action = String(row.action);
         const amountKobo = payload.amountKobo === undefined ? null : BigInt(payload.amountKobo);
         const receiptNo = payload.receiptNo ?? '';
         if (row.status === 'waiting') {
           waiting.push({
             id: String(row.id),
-            what: row.action === 'payment.record' ? 'Payment' : 'Cancel receipt',
+            what: WHAT[action] ?? action,
             receiptNo,
-            student: [row.first_name, row.last_name].filter(Boolean).join(' '),
+            student,
             amountKobo,
             madeAt: String(row.made_at),
           });
         } else {
+          const reason = String(row.reason ?? 'The server refused it.');
           attention.push({
             id: String(row.id),
             kind: 'refused',
+            action,
             receiptNo,
+            student,
             amountKobo,
-            reason: String(row.reason ?? 'The server refused it.'),
+            reason:
+              action === 'student.edit' ? `${reason} The edit was undone on this PC.` : reason,
           });
         }
       }
@@ -115,6 +137,8 @@ export function SyncStatusPage() {
         attention.push({
           id: String(row.id),
           kind: 'flag',
+          action: '',
+          student: '',
           receiptNo: String(row.receipt_no ?? ''),
           amountKobo: row.amount_kobo === null ? null : BigInt(String(row.amount_kobo)),
           reason: String(row.reason),
@@ -143,6 +167,14 @@ export function SyncStatusPage() {
           straight on the server, so there is nothing waiting here.
         </EmptyState>
       </div>
+    );
+  }
+
+  function run(work: Promise<unknown>, done: string) {
+    return work.then(
+      () => notify(done),
+      (error: unknown) =>
+        notify(error instanceof Error ? error.message : 'That did not work.', { tone: 'error' }),
     );
   }
 
@@ -212,15 +244,23 @@ export function SyncStatusPage() {
                   key: 'what',
                   header: 'What',
                   cell: (row) => (
-                    <StatusBadge status={row.kind === 'refused' ? 'error' : 'warning'}>
-                      {row.kind === 'refused' ? 'Refused' : 'Flagged'}
-                    </StatusBadge>
+                    <span className="row">
+                      <StatusBadge status={row.kind === 'refused' ? 'error' : 'warning'}>
+                        {row.kind === 'refused' ? 'Refused' : 'Flagged'}
+                      </StatusBadge>
+                      {row.kind === 'refused' && (WHAT[row.action] ?? row.action)}
+                    </span>
                   ),
                 },
                 {
-                  key: 'receipt',
-                  header: 'Receipt',
-                  cell: (row) => <span className="code">{row.receiptNo}</span>,
+                  key: 'item',
+                  header: 'Receipt or student',
+                  cell: (row) =>
+                    row.receiptNo !== '' ? (
+                      <span className="code">{row.receiptNo}</span>
+                    ) : (
+                      row.student
+                    ),
                 },
                 {
                   key: 'amount',
@@ -235,35 +275,30 @@ export function SyncStatusPage() {
                   cell: (row) =>
                     !admin ? (
                       <span className="muted">An Admin will check this.</span>
-                    ) : row.kind === 'refused' ? (
-                      <div className="row">
-                        <Button
-                          variant="secondary"
-                          onClick={() =>
-                            void local.sendRefusedAgain(row.id).then(
-                              () => notify(`Receipt ${row.receiptNo} will be sent again.`),
-                              (error: unknown) =>
-                                notify(
-                                  error instanceof Error ? error.message : 'That did not work.',
-                                  { tone: 'error' },
-                                ),
-                            )
-                          }
-                        >
-                          Send again
-                        </Button>
-                        <Button variant="quiet" onClick={() => setCancelling(row)}>
-                          Cancel payment
-                        </Button>
-                      </div>
                     ) : (
-                      <Button
-                        variant="secondary"
-                        disabled={me === null}
-                        onClick={() => setChecking(row)}
-                      >
-                        {me === null ? 'Mark as checked (needs a connection)' : 'Mark as checked'}
-                      </Button>
+                      <AttentionActions
+                        row={row}
+                        online={me !== null}
+                        onSendAgain={() =>
+                          void run(
+                            row.action === 'student.add'
+                              ? local.sendStudentAgain(row.id, null)
+                              : local.sendRefusedAgain(row.id),
+                            row.action === 'student.add'
+                              ? `${row.student} will be sent again.`
+                              : `Receipt ${row.receiptNo} will be sent again.`,
+                          )
+                        }
+                        onCancel={() => setCancelling(row)}
+                        onRenumber={() => setRenumbering(row)}
+                        onSeen={() =>
+                          void run(
+                            local.acknowledgeRefusedEdit(row.id),
+                            'Marked as seen. Make the change again in Edit details if it is still needed.',
+                          )
+                        }
+                        onCheck={() => setChecking(row)}
+                      />
                     ),
                 },
               ]}
@@ -324,6 +359,18 @@ export function SyncStatusPage() {
         </p>
       </ConfirmDialog>
 
+      <AdmissionNoDialog
+        item={renumbering}
+        onClose={() => setRenumbering(null)}
+        onSave={async (admissionNo) => {
+          if (renumbering === null) return;
+          await local.sendStudentAgain(renumbering.id, admissionNo);
+          notify(`${renumbering.student} will be sent again as ${admissionNo.toUpperCase()}.`);
+          setRenumbering(null);
+        }}
+        db={local.db}
+      />
+
       <CheckFlagDialog
         flag={checking}
         onClose={() => setChecking(null)}
@@ -334,6 +381,134 @@ export function SyncStatusPage() {
         }}
       />
     </div>
+  );
+}
+
+/** What an Admin can do with one item, by what it is (docs/04 A12, docs/06 §4). */
+function AttentionActions({
+  row,
+  online,
+  onSendAgain,
+  onCancel,
+  onRenumber,
+  onSeen,
+  onCheck,
+}: {
+  row: Attention;
+  online: boolean;
+  onSendAgain: () => void;
+  onCancel: () => void;
+  onRenumber: () => void;
+  onSeen: () => void;
+  onCheck: () => void;
+}) {
+  if (row.kind === 'flag') {
+    return (
+      <Button variant="secondary" disabled={!online} onClick={onCheck}>
+        {online ? 'Mark as checked' : 'Mark as checked (needs a connection)'}
+      </Button>
+    );
+  }
+  if (row.action === 'student.add') {
+    return (
+      <div className="row">
+        <Button variant="secondary" onClick={onRenumber}>
+          Change admission number
+        </Button>
+        <Button variant="quiet" onClick={onSendAgain}>
+          Send again
+        </Button>
+      </div>
+    );
+  }
+  if (row.action === 'student.edit') {
+    return (
+      <Button variant="secondary" onClick={onSeen}>
+        Mark as seen
+      </Button>
+    );
+  }
+  return (
+    <div className="row">
+      <Button variant="secondary" onClick={onSendAgain}>
+        Send again
+      </Button>
+      <Button variant="quiet" onClick={onCancel}>
+        Cancel payment
+      </Button>
+    </div>
+  );
+}
+
+/** docs/06 §4: two PCs gave one admission number offline; the second student gets another. */
+function AdmissionNoDialog({
+  item,
+  onClose,
+  onSave,
+  db,
+}: {
+  item: Attention | null;
+  onClose: () => void;
+  onSave: (admissionNo: string) => Promise<void>;
+  db: LocalDb;
+}) {
+  const [value, setValue] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    setError(null);
+    setValue('');
+    if (item !== null) void suggestAdmissionNo(db, new Date()).then(setValue);
+  }, [item, db]);
+
+  return (
+    <Dialog open={item !== null} title="Change admission number" onClose={onClose}>
+      <form
+        className="stack"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (value.trim() === '') {
+            setError('Enter the new admission number, like DHC/2026/016.');
+            return;
+          }
+          setBusy(true);
+          onSave(value.trim())
+            .catch((failure: unknown) =>
+              setError(
+                failure instanceof FormProblems
+                  ? (Object.values(failure.fields)[0] ?? failure.message)
+                  : failure instanceof Error
+                    ? failure.message
+                    : 'That did not work.',
+              ),
+            )
+            .finally(() => setBusy(false));
+        }}
+      >
+        <p>{item?.reason}</p>
+        <Input
+          label={`New admission number for ${item?.student ?? 'this student'}`}
+          help="The next free number is filled in. Change it if you need to."
+          value={value}
+          error={error}
+          onChange={(event) => {
+            setValue(event.target.value);
+            setError(null);
+          }}
+          autoFocus
+          autoComplete="off"
+          spellCheck={false}
+        />
+        <div className="dialog__actions">
+          <Button variant="secondary" onClick={onClose}>
+            Go back
+          </Button>
+          <Button type="submit" variant="primary" busy={busy} busyLabel="Sending…">
+            Save and send again
+          </Button>
+        </div>
+      </form>
+    </Dialog>
   );
 }
 

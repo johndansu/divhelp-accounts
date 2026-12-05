@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   checkPaymentTerm,
   duplicatesFoundOnSync,
+  latestEditWins,
   nextReceiptSequence,
   parseReceiptNo,
 } from './sync.js';
@@ -102,5 +103,38 @@ describe('duplicatesFoundOnSync (rules §6)', () => {
         saved,
       }),
     ).toEqual([]);
+  });
+});
+
+describe('latestEditWins (docs/06 §8: the latest edit wins, field by field)', () => {
+  const at = (time: string) => new Date(`2026-09-14T${time}:00Z`);
+
+  it('applies every field nobody has edited since it was created', () => {
+    expect(
+      latestEditWins({
+        fields: ['phone', 'classId'],
+        editedAt: at('10:00'),
+        lastEdited: new Map(),
+      }),
+    ).toEqual({ apply: ['phone', 'classId'], keep: [] });
+  });
+
+  it("Ada's phone and Bola's class both survive; an older edit to a newer field is kept out", () => {
+    // Bola changed the class at 10:05 and that reached the server first. Ada's edit was
+    // made at 10:00 on a PC that was offline: her phone number is new, her class is older.
+    const lastEdited = new Map([['classId', at('10:05')]]);
+    expect(
+      latestEditWins({ fields: ['phone', 'classId'], editedAt: at('10:00'), lastEdited }),
+    ).toEqual({ apply: ['phone'], keep: ['classId'] });
+  });
+
+  it('a later edit replaces an earlier one, and the same moment counts as later', () => {
+    const lastEdited = new Map([['phone', at('10:00')]]);
+    expect(latestEditWins({ fields: ['phone'], editedAt: at('10:01'), lastEdited }).apply).toEqual([
+      'phone',
+    ]);
+    expect(latestEditWins({ fields: ['phone'], editedAt: at('10:00'), lastEdited }).apply).toEqual([
+      'phone',
+    ]);
   });
 });

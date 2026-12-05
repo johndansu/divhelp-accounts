@@ -264,6 +264,9 @@ export async function sendRefusedAgain(
     uses: [payload.studentId],
   });
   await db.batch([
+    // A payment held back for a refused student is still on this PC; one the server refused
+    // was taken off. Either way it is put back once.
+    ...removePayment(payload),
     ...applyPayment(payload, saver, now),
     { sql: `UPDATE _queue SET resolved = 1 WHERE id = ?`, params: [queueId] },
     queued.statement,

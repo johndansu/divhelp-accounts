@@ -14,6 +14,9 @@ export const auditAction = pgEnum('audit_action', [
   'export',
   // Opening a staff member's bank details, pension PIN or tax ID (John, 4 Dec 2026).
   'view_private',
+  // An offline edit to a record such as a student's details, with the fields before and
+  // after (John, 5 Dec 2026; docs/06 §8).
+  'edit',
 ]);
 
 export const sessionStage = pgEnum('session_stage', ['awaiting_code', 'active']);

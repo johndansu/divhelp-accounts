@@ -1,0 +1,276 @@
+import { readFileSync } from 'node:fs';
+import { expect, test, type Page } from '@playwright/test';
+import { fixtures } from './office-pc.js';
+import { accountantAtPc, fitsWidth, localRows, shot, targetsAreBigEnough } from './ui.js';
+
+// Build step 07: Students (A1), the student's account (A2), Record payment (A3), and the Add
+// student and Edit details forms, on a real office PC copy against the test API.
+
+const f = fixtures();
+let counter = 0;
+const ref = () => `E2E-S-${Date.now()}-${(counter += 1)}`;
+
+interface Student {
+  id: string;
+  admission_no: string;
+  first_name: string;
+  last_name: string;
+  balance: string;
+}
+
+/** The printer is stubbed: the test records what would have gone to paper. */
+async function stubPrinter(page: Page) {
+  await page.evaluate(() => {
+    const record = window as unknown as { printed: string[] };
+    record.printed = [];
+    window.print = () => {
+      record.printed.push(document.querySelector('.print-area')?.textContent ?? '');
+      window.dispatchEvent(new Event('afterprint'));
+    };
+  });
+}
+
+async function readyPc(page: Page) {
+  await expect(page.getByRole('link', { name: /^Synced/ })).toBeVisible({ timeout: 30_000 });
+}
+
+async function student(page: Page, id: string): Promise<Student> {
+  const [row] = await localRows<Student>(
+    page,
+    `SELECT id, admission_no, first_name, last_name, CAST(balance_kobo AS TEXT) AS balance
+       FROM students WHERE id = ?`,
+    [id],
+  );
+  return row!;
+}
+
+async function openPayPanel(page: Page, id: string) {
+  await page.goto(`/students/${id}/pay`);
+  await expect(page.getByRole('dialog', { name: /^Record payment for/ })).toBeVisible();
+}
+
+test('the whole payment, keyboard only, from search to receipt, in under 30 seconds', async ({
+  browser,
+}) => {
+  const page = await accountantAtPc(browser, f.pcs.P.token, f.ada);
+  await stubPrinter(page);
+  await readyPc(page);
+  const who = await student(page, f.students[4]!);
+  const reference = ref();
+  await expect(page.getByRole('heading', { name: 'Students', level: 1 })).toBeVisible();
+
+  const started = Date.now();
+  await page.keyboard.press('/');
+  await page.keyboard.type(who.admission_no, { delay: 20 });
+  // On Home the results fill the page; the first one is chosen.
+  await expect(page.getByRole('option', { selected: true })).toContainText(who.admission_no);
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { level: 1 })).toContainText(who.last_name);
+  await expect(page.getByRole('button', { name: 'Record payment' })).toBeFocused();
+  await page.keyboard.press('Enter');
+
+  const panel = page.getByRole('dialog', { name: /^Record payment for/ });
+  const amount = panel.getByLabel('Amount');
+  await expect(amount).toBeFocused();
+  // Pre-filled with what the student owes.
+  expect(BigInt((await amount.inputValue()).replace(/,/g, '').split('.')[0]!) * 100n).toBe(
+    BigInt(who.balance) - (BigInt(who.balance) % 100n),
+  );
+  await page.keyboard.type('5000', { delay: 20 });
+  // Tab on to Reference: past Method, Paid into and Date paid (a date box has stops inside).
+  const referenceBox = panel.getByLabel('Reference');
+  const focused = () => referenceBox.evaluate((box) => box === document.activeElement);
+  for (let i = 0; i < 8 && !(await focused()); i += 1) await page.keyboard.press('Tab');
+  await expect(referenceBox).toBeFocused();
+  await page.keyboard.type(reference, { delay: 10 });
+  await page.keyboard.press('Enter');
+
+  const saved = page.getByRole('dialog', { name: 'Payment saved' });
+  await expect(saved).toContainText(/Receipt P-\d{6}/);
+  const receiptNo = (await saved.getByRole('status').textContent())!.match(/P-\d{6}/)![0];
+  // Print receipt has the cursor: Enter prints.
+  await expect(saved.getByRole('button', { name: 'Print receipt' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { printed: string[] }).printed))
+    .toEqual([expect.stringContaining(receiptNo)]);
+  // Escape is Done: back to search, the box empty and ready.
+  await page.keyboard.press('Escape');
+  const search = page.getByRole('combobox', { name: /Search students/ });
+  await expect(search).toBeFocused();
+  await expect(search).toHaveValue('');
+  const seconds = (Date.now() - started) / 1000;
+  expect(seconds, 'the keyboard flow took too long').toBeLessThan(30);
+  await expect(page.getByText(`Payment saved. Receipt ${receiptNo}.`)).toBeVisible();
+
+  const [row] = await localRows<{ amount: string; receipt_no: string; method: string }>(
+    page,
+    `SELECT CAST(amount_kobo AS TEXT) AS amount, receipt_no, method FROM payments WHERE reference = ?`,
+    [reference],
+  );
+  expect(row).toEqual({ amount: '500000', receipt_no: receiptNo, method: 'bank_transfer' });
+  // Home's Today line counts it.
+  await expect(page.getByText(/^Today: \d+ payments? · ₦/)).toBeVisible();
+  // Screens for the design review (REVIEW_SHOTS), outside the timed part.
+  await page.keyboard.type(who.last_name.slice(0, 3));
+  await expect(page.getByRole('option').first()).toBeVisible();
+  await shot(page, 'students-home-results');
+  await page.goto(`/students/${who.id}`);
+  await expect(page.getByRole('region', { name: 'History' })).toBeVisible();
+  await targetsAreBigEnough(page);
+  await fitsWidth(page);
+  await shot(page, 'student-account');
+  await page.context().close();
+});
+
+test('a reference used before is warned about, and needs a reason to save', async ({ browser }) => {
+  const page = await accountantAtPc(browser, f.pcs.P.token, f.ada);
+  await readyPc(page);
+  const reference = ref();
+  await openPayPanel(page, f.students[5]!);
+  let panel = page.getByRole('dialog', { name: /^Record payment for/ });
+  await panel.getByLabel('Amount').fill('1,000');
+  await panel.getByLabel('Reference').fill(reference);
+  await panel.getByRole('button', { name: 'Save payment' }).click();
+  const first = page.getByRole('dialog', { name: 'Payment saved' });
+  const firstReceipt = (await first.getByRole('status').textContent())!.match(/P-\d{6}/)![0];
+  // Save as PDF: one click, one file, named for the receipt. (Offline, the installed app's
+  // service worker serves the font file; Vite's dev server here cannot.)
+  const download = page.waitForEvent('download');
+  await first.getByRole('button', { name: 'Save as PDF' }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toBe(`Receipt ${firstReceipt}.pdf`);
+  expect(
+    readFileSync(await file.path())
+      .subarray(0, 5)
+      .toString(),
+  ).toBe('%PDF-');
+  await first.getByRole('button', { name: 'Done' }).click();
+
+  await openPayPanel(page, f.students[5]!);
+  panel = page.getByRole('dialog', { name: /^Record payment for/ });
+  await panel.getByLabel('Amount').fill('1,000');
+  // Spaces and capitals do not make it a different reference (rules §6).
+  await panel.getByLabel('Reference').fill(` ${reference.toLowerCase()} `);
+  const warning = panel.getByRole('alert', { name: 'Reference used before' });
+  await expect(warning).toContainText(firstReceipt);
+  await panel.getByRole('button', { name: 'Save payment' }).click();
+  await expect(panel.getByText(/This reference was used before/)).toBeVisible();
+  await shot(page, 'payment-duplicate-warning');
+  await warning.getByLabel('It’s a different payment').check();
+  await panel.getByRole('button', { name: 'Save payment' }).click();
+  await expect(panel.getByText('Say why this is a different payment.')).toBeVisible();
+  await panel.getByLabel('Why it is a different payment').fill('Two children, two transfers');
+  await panel.getByLabel('Why it is a different payment').press('Enter');
+  await expect(page.getByRole('dialog', { name: 'Payment saved' })).toBeVisible();
+
+  const rows = await localRows<{ reason: string | null }>(
+    page,
+    `SELECT duplicate_override_reason AS reason FROM payments
+      WHERE lower(trim(reference)) = lower(?) ORDER BY created_at`,
+    [reference],
+  );
+  expect(rows.map((r) => r.reason)).toEqual([null, 'Two children, two transfers']);
+  await page.context().close();
+});
+
+test('an amount above the balance says how much will be kept as credit', async ({ browser }) => {
+  const page = await accountantAtPc(browser, f.pcs.P.token, f.ada);
+  await readyPc(page);
+  const who = await student(page, f.students[6]!);
+  await openPayPanel(page, who.id);
+  const panel = page.getByRole('dialog', { name: /^Record payment for/ });
+  const owed = BigInt(who.balance);
+  expect(owed).toBeGreaterThan(0n);
+  const naira = (owed + 500_000n) / 100n; // ₦5,000 more than owed, kobo dropped
+  await panel.getByLabel('Amount').fill(String(naira));
+  const extra = naira * 100n - owed;
+  const words = `₦${(extra / 100n).toLocaleString('en-GB')}${extra % 100n === 0n ? '' : `.${String(extra % 100n).padStart(2, '0')}`} will be kept as credit.`;
+  await expect(panel.getByRole('status')).toHaveText(new RegExp(words.replace(/[.$]/g, '\\$&')));
+  await targetsAreBigEnough(page);
+  await shot(page, 'payment-credit-message');
+  await page.context().close();
+});
+
+test('offline, a payment saves on the PC with its receipt number, and syncs later', async ({
+  browser,
+}) => {
+  const page = await accountantAtPc(browser, f.pcs.Q.token, f.bola);
+  await readyPc(page);
+  const reference = ref();
+  await page.goto(`/students/${f.students[7]}`);
+  await expect(page.getByRole('button', { name: 'Record payment' })).toBeVisible();
+  // Offline from here: no page loads, only the app, as on an office PC with the cable out.
+  await page.context().setOffline(true);
+  await page.getByRole('button', { name: 'Record payment' }).click();
+  const panel = page.getByRole('dialog', { name: /^Record payment for/ });
+  await panel.getByLabel('Amount').fill('2,500');
+  await panel.getByLabel('Reference').fill(reference);
+  await panel.getByLabel('Reference').press('Enter');
+  const saved = page.getByRole('dialog', { name: 'Payment saved' });
+  await expect(saved).toContainText(/Receipt Q-\d{6}/);
+  await saved.getByRole('button', { name: 'Done' }).click();
+  await expect(page.getByRole('link', { name: /^Offline/ })).toContainText('1 waiting');
+
+  await page.context().setOffline(false);
+  await expect(page.getByRole('link', { name: /^Synced/ })).toBeVisible({ timeout: 30_000 });
+  const [row] = await localRows<{ n: number }>(
+    page,
+    `SELECT count(*) AS n FROM _queue WHERE status = 'waiting'`,
+  );
+  expect(row!.n).toBe(0);
+  await page.context().close();
+});
+
+test('adds a student with messages that say how to fix each field, then edits them', async ({
+  browser,
+}) => {
+  const page = await accountantAtPc(browser, f.pcs.P.token, f.ada);
+  await readyPc(page);
+  await page.getByRole('link', { name: 'Add student' }).click();
+  await expect(page.getByRole('heading', { name: 'Add student', level: 1 })).toBeVisible();
+  const admission = page.getByRole('textbox', { name: 'Admission number' });
+  await expect(admission).not.toHaveValue('');
+  await page.getByRole('button', { name: 'Add student' }).click();
+  await expect(page.getByText('Enter the first name.')).toBeVisible();
+  await expect(page.getByText('Enter the surname.')).toBeVisible();
+  await expect(page.getByText('Choose the class.')).toBeVisible();
+  await expect(page.getByText('Enter an 11-digit phone number, like 0803 000 0000.')).toBeVisible();
+  // The cursor goes to the first field to fix.
+  await expect(page.getByLabel('First name')).toBeFocused();
+  await fitsWidth(page);
+  await shot(page, 'add-student-errors');
+
+  const surname = `Testa${Date.now() % 100000}`;
+  await page.getByLabel('First name').fill('Ifeoma');
+  await page.getByLabel('Surname').fill(surname);
+  await page.getByLabel('Class', { exact: true }).selectOption({ index: 1 });
+  await page.getByLabel('Full name').fill('Chika Testa');
+  await page.getByLabel('Phone').fill('+2348031234567');
+  await page.getByLabel('Phone').press('Enter');
+  await expect(page.getByRole('heading', { name: `Ifeoma ${surname}`, level: 1 })).toBeVisible();
+  await expect(page.getByText('0803 123 4567')).toBeVisible();
+  await expect(page.getByText('Paid', { exact: true })).toBeVisible();
+
+  await page.getByRole('button', { name: 'More' }).click();
+  await expect(page.getByRole('button', { name: /Apply discount\s*Coming soon/ })).toBeDisabled();
+  await page.getByRole('link', { name: 'Edit details' }).click();
+  await page.getByLabel('Phone').fill('0805 555 1234');
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expect(page.getByText('Changes saved.')).toBeVisible();
+  await expect(page.getByText('0805 555 1234')).toBeVisible();
+
+  await expect(page.getByRole('link', { name: /^Synced/ })).toBeVisible({ timeout: 30_000 });
+  const queued = await localRows<{ action: string; status: string }>(
+    page,
+    `SELECT action, status FROM _queue WHERE action IN ('student.add', 'student.edit')
+      AND json_extract(payload, '$.studentId') IN (SELECT id FROM students WHERE last_name = ?)
+      ORDER BY seq`,
+    [surname],
+  );
+  expect(queued).toEqual([
+    { action: 'student.add', status: 'accepted' },
+    { action: 'student.edit', status: 'accepted' },
+  ]);
+  await page.context().close();
+});

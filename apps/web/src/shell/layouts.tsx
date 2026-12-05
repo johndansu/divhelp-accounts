@@ -15,13 +15,14 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react';
-import { useEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react';
-import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Link, useLocation } from 'react-router';
 import { useSession, type Person } from '../session/session.js';
 import { syncWords } from '../session/sync-words.js';
 import { Button, ConfirmDialog, MessageArea, StatusBadge } from '../ui/index.js';
 import { useApprovalsCount, useSyncStatus } from './hooks.js';
 import { SECTIONS } from './screens.js';
+import { SearchBox, SearchProvider } from './search.js';
 
 const ROLE_NAMES = { accountant: 'Accountant', admin: 'Admin', proprietor: 'Proprietor' } as const;
 
@@ -52,59 +53,6 @@ function useOnline(): boolean {
     };
   }, []);
   return online;
-}
-
-/** "/" jumps to the search box from anywhere, unless the person is typing (docs/04). */
-function useSlashToSearch(target: RefObject<HTMLInputElement | null>) {
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey) return;
-      const active = document.activeElement;
-      const typing =
-        active instanceof HTMLInputElement ||
-        active instanceof HTMLTextAreaElement ||
-        active instanceof HTMLSelectElement ||
-        (active instanceof HTMLElement && active.isContentEditable);
-      if (typing || document.querySelector('dialog[open]')) return;
-      event.preventDefault();
-      target.current?.focus();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [target]);
-}
-
-function SearchBox() {
-  const ref = useRef<HTMLInputElement>(null);
-  const navigate = useNavigate();
-  const [params] = useSearchParams();
-  const [text, setText] = useState(params.get('q') ?? '');
-  useSlashToSearch(ref);
-
-  function submit(event: FormEvent) {
-    event.preventDefault();
-    const q = text.trim();
-    void navigate(q === '' ? '/' : `/?q=${encodeURIComponent(q)}`);
-  }
-
-  return (
-    <form className="search" role="search" onSubmit={submit}>
-      <label className="visually-hidden" htmlFor="student-search">
-        Search students by name or admission number
-      </label>
-      <Search className="icon" strokeWidth={1.5} aria-hidden />
-      <input
-        ref={ref}
-        id="student-search"
-        type="search"
-        placeholder="Search students by name or admission number"
-        value={text}
-        onChange={(event) => setText(event.target.value)}
-        autoComplete="off"
-      />
-      <kbd aria-hidden>/</kbd>
-    </form>
-  );
 }
 
 /** Sync status in words (docs/06 §10); opens A12. Only office PCs keep a copy to sync. */
@@ -345,28 +293,30 @@ function Drawer({ person }: { person: Person }) {
 
 export function OfficeLayout({ person, children }: { person: Person; children: ReactNode }) {
   return (
-    <div className="office">
-      <a className="skip-link btn btn--primary" href="#content">
-        Skip to the page
-      </a>
-      <aside className="sidebar" aria-label="Main menu">
-        <SidebarContent person={person} />
-      </aside>
-      <div className="main">
-        <header className="topbar">
-          <Drawer person={person} />
-          <SearchBox />
-          <div className="topbar__right">
-            <SyncLine />
-            <ApprovalsLink />
-          </div>
-        </header>
-        <MessageArea />
-        <main id="content" className="content" tabIndex={-1}>
-          {children}
-        </main>
+    <SearchProvider>
+      <div className="office">
+        <a className="skip-link btn btn--primary" href="#content">
+          Skip to the page
+        </a>
+        <aside className="sidebar" aria-label="Main menu">
+          <SidebarContent person={person} />
+        </aside>
+        <div className="main">
+          <header className="topbar">
+            <Drawer person={person} />
+            <SearchBox />
+            <div className="topbar__right">
+              <SyncLine />
+              <ApprovalsLink />
+            </div>
+          </header>
+          <MessageArea />
+          <main id="content" className="content" tabIndex={-1}>
+            {children}
+          </main>
+        </div>
       </div>
-    </div>
+    </SearchProvider>
   );
 }
 

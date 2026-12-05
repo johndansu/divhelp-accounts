@@ -1,3 +1,4 @@
+import type { StudentDetailsInput, StudentField } from '@divhelp/shared';
 import type { LocalDb, Row, SqlValue, Statement } from './db.js';
 import { Offline, SyncEngine, type Transport } from './engine.js';
 import {
@@ -9,6 +10,7 @@ import {
   type Saver,
 } from './payments.js';
 import { prepareSchema, readMeta, writeMeta } from './schema.js';
+import { acknowledgeRefusedEdit, addStudent, editStudent, sendStudentAgain } from './students.js';
 import type { WorkerReply, WorkerRequest } from './worker.js';
 
 /** LocalDb for the browser: every call goes to the SQLite worker. */
@@ -84,6 +86,12 @@ export interface LocalData {
   sendRefusedAgain(queueId: string): Promise<string>;
   cancelRefused(queueId: string, reason: string): Promise<string>;
   balance(studentId: string): Promise<bigint>;
+  addStudent(form: StudentDetailsInput): Promise<{ studentId: string }>;
+  editStudent(studentId: string, form: StudentDetailsInput): Promise<{ changed: StudentField[] }>;
+  /** A new student the server refused: sent again, with another admission number if given. */
+  sendStudentAgain(queueId: string, admissionNo: string | null): Promise<string>;
+  /** An edit the server refused, already undone here: marked as seen by an Admin. */
+  acknowledgeRefusedEdit(queueId: string): Promise<void>;
   /** Who saves work from now on: set when someone unlocks this PC with their PIN. */
   workAs(userId: string): Promise<void>;
   close(): void;
@@ -183,6 +191,12 @@ async function open(): Promise<LocalData> {
     cancelRefused: async (queueId, reason) =>
       afterSave(await cancelRefused(db, queueId, reason, await saver(), new Date())),
     balance: (studentId) => localBalance(db, studentId),
+    addStudent: async (form) => afterSave(await addStudent(db, form, await saver(), new Date())),
+    editStudent: async (studentId, form) =>
+      afterSave(await editStudent(db, studentId, form, await saver(), new Date())),
+    sendStudentAgain: async (queueId, admissionNo) =>
+      afterSave(await sendStudentAgain(db, queueId, admissionNo, await saver(), new Date())),
+    acknowledgeRefusedEdit: (queueId) => acknowledgeRefusedEdit(db, queueId),
     workAs: (userId) => db.batch([writeMeta('user_id', userId)]),
     close() {
       opened = null;

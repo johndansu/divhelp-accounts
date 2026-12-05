@@ -4,6 +4,7 @@ import {
   formatReceiptNo,
   normalizeReference,
   paymentEntry,
+  paymentOutcome,
 } from './payments.js';
 
 describe('normalizeReference', () => {
@@ -112,5 +113,38 @@ describe('paymentEntry', () => {
       refusal: { code: 'amount_not_positive' },
     });
     expect(paymentEntry({ amountKobo: 1n, postedOn: '2026-09-08', termId: 't1' }).ok).toBe(true);
+  });
+});
+
+describe('paymentOutcome (rules §7: the excess stays as credit)', () => {
+  const naira = (amount: bigint) => amount * 100n;
+
+  it('worked example D: owes ₦45,000, pays ₦50,000, ₦5,000 is kept as credit', () => {
+    expect(paymentOutcome({ balanceKobo: naira(45_000n), amountKobo: naira(50_000n) })).toEqual({
+      balanceAfterKobo: -naira(5_000n),
+      creditKeptKobo: naira(5_000n),
+    });
+  });
+
+  it('a part payment or an exact payment keeps nothing as credit', () => {
+    expect(paymentOutcome({ balanceKobo: naira(98_000n), amountKobo: naira(40_000n) })).toEqual({
+      balanceAfterKobo: naira(58_000n),
+      creditKeptKobo: 0n,
+    });
+    expect(paymentOutcome({ balanceKobo: 9_800_050n, amountKobo: 9_800_050n })).toEqual({
+      balanceAfterKobo: 0n,
+      creditKeptKobo: 0n,
+    });
+  });
+
+  it('a student already in credit keeps the whole payment as credit', () => {
+    expect(paymentOutcome({ balanceKobo: -naira(5_000n), amountKobo: naira(10_000n) })).toEqual({
+      balanceAfterKobo: -naira(15_000n),
+      creditKeptKobo: naira(10_000n),
+    });
+    expect(paymentOutcome({ balanceKobo: 0n, amountKobo: 1n })).toEqual({
+      balanceAfterKobo: -1n,
+      creditKeptKobo: 1n,
+    });
   });
 });

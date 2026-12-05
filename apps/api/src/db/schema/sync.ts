@@ -5,6 +5,7 @@ import {
   jsonb,
   pgEnum,
   pgTable,
+  primaryKey,
   text,
   uniqueIndex,
   uuid,
@@ -109,4 +110,28 @@ export const cancelledReceipts = pgTable(
     reason: text('reason').notNull(),
   },
   (t) => [check('cancelled_receipts_reason', sql`btrim(${t.reason}) <> ''`)],
+);
+
+/**
+ * docs/06 §8 (John, 5 Dec 2026): when each field of a record that can be edited offline
+ * (student details, guardians) was last changed, so an older offline edit that arrives late
+ * cannot overwrite a newer one. One row per field, replaced by each later edit; the audit
+ * log keeps every earlier value. Server only: the PCs never copy it.
+ */
+export const fieldEdits = pgTable(
+  'field_edits',
+  {
+    tableName: text('table_name').notNull(),
+    rowId: uuid('row_id').notNull(),
+    field: text('field').notNull(),
+    // When the edit was made on the PC, never later than the server's clock.
+    editedAt: stamp('edited_at').notNull(),
+    editedBy: uuid('edited_by')
+      .notNull()
+      .references((): AnyPgColumn => users.id),
+    deviceId: uuid('device_id').references((): AnyPgColumn => devices.id),
+    // The queue entry that made the edit.
+    syncEntryId: uuid('sync_entry_id').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.tableName, t.rowId, t.field] })],
 );

@@ -60,3 +60,24 @@ export function duplicatesFoundOnSync(input: {
     )
     .map((payment) => payment.id);
 }
+
+/**
+ * docs/06 §8: records that can be edited offline (student details, guardians) take the
+ * latest edit field by field. An edit carries only the fields it changed; a field edited
+ * more recently than this edit keeps its value. editedAt is the time the edit was made on
+ * the PC, already capped at the server's clock.
+ */
+export function latestEditWins(input: {
+  fields: readonly string[];
+  editedAt: Date;
+  /** When each field was last changed by an edit the server accepted. */
+  lastEdited: ReadonlyMap<string, Date>;
+}): { apply: string[]; keep: string[] } {
+  const apply: string[] = [];
+  const keep: string[] = [];
+  for (const field of input.fields) {
+    const last = input.lastEdited.get(field);
+    (last !== undefined && last.getTime() > input.editedAt.getTime() ? keep : apply).push(field);
+  }
+  return { apply, keep };
+}

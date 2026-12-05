@@ -4,6 +4,7 @@ import { fixtures } from './office-pc.js';
 import {
   accountantAtPc,
   fitsWidth,
+  localRows,
   openDevice,
   PIN,
   shot,
@@ -35,7 +36,7 @@ test.describe('an accountant on an office PC', () => {
     await expect(page.getByRole('link', { name: 'Setup' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: /^Ada E2E/ })).toBeVisible();
     // Top bar: search, sync status in words, Approvals.
-    await expect(page.getByRole('searchbox', { name: /Search students/ })).toBeVisible();
+    await expect(page.getByRole('combobox', { name: /Search students/ })).toBeVisible();
     await expect(page.getByRole('link', { name: /^(Synced|Setting up|Syncing)/ })).toBeVisible();
     await expect(page.getByRole('link', { name: /^Approvals/ })).toBeVisible();
     // Each placeholder says which step builds it.
@@ -48,19 +49,26 @@ test.describe('an accountant on an office PC', () => {
     await page.context().close();
   });
 
-  test('presses / from anywhere to search; Enter searches', async ({ browser }) => {
+  test('presses / from anywhere to search; Enter opens the student', async ({ browser }) => {
     const page = await accountantAtPc(browser, f.pcs.P.token, f.ada);
+    await expect(page.getByRole('link', { name: /^Synced/ })).toBeVisible({ timeout: 30_000 });
+    const [student] = await localRows<{ admission_no: string }>(
+      page,
+      'SELECT admission_no FROM students WHERE id = ?',
+      [f.students[7]],
+    );
     await page
       .getByRole('navigation', { name: 'Sections' })
       .getByRole('link', { name: 'Money' })
       .click();
     await page.keyboard.press('/');
-    const search = page.getByRole('searchbox', { name: /Search students/ });
+    const search = page.getByRole('combobox', { name: /Search students/ });
     await expect(search).toBeFocused();
-    await search.fill('chi');
+    await search.fill(student!.admission_no);
+    // Away from Home the results drop down under the box.
+    await expect(page.getByRole('option').first()).toContainText(student!.admission_no);
     await search.press('Enter');
-    await expect(page).toHaveURL(/\/\?q=chi$/);
-    await expect(page.getByText('Searching for “chi” comes with it.')).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`/students/${f.students[7]}$`));
     await page.context().close();
   });
 

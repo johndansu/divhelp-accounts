@@ -1,0 +1,119 @@
+/* docs/05 §8: A4 portrait, black and one grey, IBM Plex Sans 11 pt, amounts right-aligned in
+   tabular figures. Only tokens from tokens.css; print sizes are in points, as printers use. */
+
+.print-area {
+  display: none;
+}
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 20mm;
+  }
+
+  /* While something is being printed, it is the only thing on the paper. */
+  body:has(> .print-area) > :not(.print-area) {
+    display: none !important;
+  }
+
+  .print-area {
+    display: block;
+    color: var(--ink);
+    font-family: var(--font-body);
+    font-size: 11pt;
+  }
+}
+
+.sheet {
+  position: relative;
+  display: grid;
+  gap: var(--space-6);
+}
+
+.sheet__head {
+  display: grid;
+  gap: var(--space-1);
+  padding-bottom: var(--space-4);
+  border-bottom: var(--rule) solid var(--ink-3);
+}
+
+.sheet__school {
+  font-size: 16pt;
+  font-weight: 600;
+}
+
+.sheet__grey {
+  color: var(--ink-3);
+}
+
+.sheet__title {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 14pt;
+  font-weight: 600;
+}
+
+.sheet__facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--space-2) var(--space-6);
+  margin: 0;
+}
+
+.sheet__facts dt {
+  color: var(--ink-3);
+}
+
+.sheet__facts dd {
+  margin: 0;
+}
+
+.sheet__amount {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-weight: 600;
+}
+
+.sheet__amount .money {
+  font-size: 20pt;
+}
+
+.sheet__table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.sheet__table th,
+.sheet__table td {
+  padding: var(--space-2) 0;
+  border-bottom: var(--rule) solid var(--ink-3);
+  text-align: left;
+}
+
+.sheet__table .money {
+  text-align: right;
+}
+
+.sheet__table tfoot td,
+.sheet__table tfoot th {
+  border-top: calc(var(--rule) * 3) double var(--ink);
+  border-bottom: 0;
+  font-weight: 600;
+}
+
+/* Rules §8: a reprint of a reversed payment's receipt is stamped VOID. */
+.sheet__void {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 120pt;
+  font-weight: 600;
+  color: var(--ink-3);
+  opacity: 0.5;
+  transform: rotate(-30deg);
+  pointer-events: none;
+}

@@ -132,8 +132,16 @@ export class FakeServer implements Transport {
     }
   }
 
+  /** Runs while a download is being answered: for work saved during a sync. */
+  duringDownload: (() => Promise<void>) | null = null;
+
   async get(path: string) {
     this.tick();
+    if (this.duringDownload !== null) {
+      const work = this.duringDownload;
+      this.duringDownload = null;
+      await work();
+    }
     if (this.signedOut) return { status: 401, body: {} };
     this.cursorsAsked.push(decodeURIComponent(path.split('cursor=')[1] ?? ''));
     const page = this.pages.shift() ?? { tables: [], removed: [], cursor: 'same', more: false };

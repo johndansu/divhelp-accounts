@@ -8,6 +8,7 @@ import {
 import type { LocalDb, Statement } from './db.js';
 import { removePayment } from './payments.js';
 import { readMeta, rebuildBalances, toLocal, UPSERT, writeMeta } from './schema.js';
+import { HELD_BACK, reapplyWaitingEdit, undoRefusedEdit } from './students.js';
 
 /** How the engine reaches the API. In the browser, fetch; in unit tests, a stand-in server. */
 export interface Transport {
@@ -102,6 +103,11 @@ export class SyncEngine {
     }
   }
 
+  /** Who made a queue entry, for the rows it sets on this PC. */
+  private who(entry: Record<string, unknown>): { userId: string; deviceId: string } {
+    return { userId: String(entry.author_id), deviceId: '' };
+  }
+
   private async setState(state: SyncState): Promise<SyncStatus> {
     this.state = state;
     const status = await this.status();
@@ -155,6 +161,11 @@ export class SyncEngine {
       const payment = recordPaymentPayload.safeParse(JSON.parse(entry.payload as string));
       if (payment.success) statements.push(...removePayment(payment.data));
     }
+    // An edit the server refused is taken back off this PC's copy. A refused new student
+    // stays, so the work recorded for them stays visible until an Admin sends it again.
+    if (result.status === 'refused' && entry?.action === 'student.edit') {
+      statements.push(...undoRefusedEdit(entry.payload as string, this.who(entry), this.now()));
+    }
     return statements;
   }
 
@@ -180,11 +191,7 @@ export class SyncEngine {
     await this.db.batch(
       blocked.map((row) => ({
         sql: `UPDATE _queue SET status = 'refused', reason = ?, answered_at = ? WHERE id = ?`,
-        params: [
-          'This depends on an item the server did not accept.',
-          this.now().toISOString(),
-          row.id as string,
-        ],
+        params: [HELD_BACK, this.now().toISOString(), row.id as string],
       })),
     );
   }
@@ -216,6 +223,19 @@ export class SyncEngine {
             params: [removed.id],
           });
         }
+      }
+      // Edits not sent yet go back on top of the rows that just came down (docs/06 §8).
+      const edits = await this.db.all(
+        `SELECT author_id, made_at, payload FROM _queue WHERE status = 'waiting' AND action = 'student.edit' ORDER BY seq`,
+      );
+      for (const edit of edits) {
+        statements.push(
+          ...reapplyWaitingEdit(
+            edit.payload as string,
+            this.who(edit),
+            new Date(edit.made_at as string),
+          ),
+        );
       }
       // The server's balances leave out this PC's unsent payments; the ledger has them.
       statements.push(rebuildBalances(), writeMeta('cursor', page.cursor));

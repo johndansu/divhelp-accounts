@@ -10,6 +10,9 @@ import {
 import { ChangePasswordPage } from './pages/ChangePasswordPage.js';
 import { NotAllowed, NotFound, Placeholder } from './pages/Placeholder.js';
 import { SetupPage } from './pages/SetupPage.js';
+import { StudentAccountPage } from './pages/StudentAccountPage.js';
+import { StudentFormPage } from './pages/StudentFormPage.js';
+import { StudentsHome } from './pages/StudentsHome.js';
 import { SyncStatusPage } from './pages/SyncStatusPage.js';
 import {
   BrokenScreen,
@@ -100,6 +103,11 @@ function ScreenFor({ path }: { path: string }) {
 function Built({ screen }: { screen: Screen }) {
   if (screen.path === '/setup') return <SetupPage />;
   if (screen.path === '/sync') return <SyncStatusPage />;
+  if (screen.path === '/') return <StudentsHome />;
+  if (screen.path === '/students/new') return <StudentFormPage mode="add" />;
+  if (screen.path === '/students/:id') return <StudentAccountPage paying={false} />;
+  if (screen.path === '/students/:id/pay') return <StudentAccountPage paying />;
+  if (screen.path === '/students/:id/edit') return <StudentFormPage mode="edit" />;
   return <Placeholder screen={screen} />;
 }
 

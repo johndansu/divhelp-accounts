@@ -1,0 +1,271 @@
+/* Students, the student's account, Record payment and the student forms (docs/04 A1 to A3).
+   Tokens only. */
+
+/* Search results: inline on Home, a dropdown under the top-bar box elsewhere. */
+.search__dropdown {
+  position: absolute;
+  top: calc(100% + var(--space-2));
+  left: 0;
+  right: 0;
+  z-index: 20;
+  max-height: calc(var(--control-height) * 9);
+  overflow-y: auto;
+  background: var(--bg);
+  border: var(--rule) solid var(--line);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-float);
+}
+
+.search__note {
+  padding: var(--space-4);
+  color: var(--ink-2);
+}
+
+.results {
+  list-style: none;
+  margin: 0;
+  padding: var(--space-1) 0;
+}
+
+.results__item {
+  display: grid;
+  /* Fixed shares, not auto: every row's columns line up with the rows above. */
+  grid-template-columns: minmax(0, 3fr) minmax(0, 3fr) minmax(0, 2fr);
+  align-items: center;
+  gap: var(--space-4);
+  min-height: var(--control-height);
+  padding: var(--space-2) var(--space-4);
+  cursor: pointer;
+}
+
+.results__item[aria-selected='true'] {
+  background: var(--gold-100);
+  box-shadow: inset calc(var(--rule) * 3) 0 0 var(--navy-700);
+}
+
+.results__name {
+  font-weight: 600;
+  color: var(--navy-900);
+}
+
+.results__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  color: var(--ink-2);
+}
+
+.results__balance {
+  justify-self: end;
+}
+
+.home-results {
+  background: var(--bg);
+  border: var(--rule) solid var(--line);
+  border-radius: var(--radius-md);
+}
+
+.home-hint {
+  color: var(--ink-2);
+}
+
+.home-hint kbd {
+  padding: 0 var(--space-2);
+  border: var(--rule) solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-mono);
+}
+
+.today {
+  padding-top: var(--space-4);
+  border-top: var(--rule) solid var(--line);
+  color: var(--ink-2);
+}
+
+/* The student's account (A2). */
+.account-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.account-head__who {
+  gap: var(--space-2);
+}
+
+.account-head__facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  max-width: none;
+  color: var(--ink-2);
+}
+
+.account-actions {
+  margin-top: calc(var(--space-4) * -1);
+}
+
+.balance {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.balance__words {
+  font-family: var(--font-heading);
+  font-size: var(--text-2xl);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--navy-900);
+}
+
+.balance--owing .balance__words {
+  color: var(--red);
+}
+
+.balance--credit .balance__words {
+  color: var(--green);
+}
+
+.balance__term {
+  color: var(--ink-2);
+}
+
+.link-button {
+  min-height: var(--control-height);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--navy-700);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.history-detail {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+}
+
+/* Not struck through with the reversed row: the link must stay readable. */
+.history-detail__link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-height);
+}
+
+.more {
+  position: relative;
+}
+
+.menu--below {
+  top: calc(100% + var(--space-2));
+  bottom: auto;
+  left: 0;
+  right: auto;
+  min-width: calc(var(--space-16) * 4);
+}
+
+.menu button:disabled {
+  justify-content: space-between;
+  color: var(--ink-3);
+  cursor: not-allowed;
+}
+
+.menu button:disabled:hover {
+  background: transparent;
+}
+
+.menu__soon {
+  font-size: var(--text-sm);
+  font-weight: 400;
+}
+
+/* Record payment (A3). */
+.dialog__actions--start {
+  justify-content: flex-start;
+}
+
+.payment__balance {
+  margin-top: calc(var(--space-2) * -1);
+}
+
+.payment__amount .field__control {
+  font-size: var(--text-xl);
+  font-variant-numeric: tabular-nums;
+}
+
+.payment__note {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.choices--row {
+  grid-template-columns: repeat(auto-fit, minmax(calc(var(--space-16) * 2), 1fr));
+}
+
+.choices--row legend {
+  grid-column: 1 / -1;
+}
+
+.payment__warning {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: var(--rule) solid var(--amber);
+  border-radius: var(--radius-md);
+  background: var(--amber-bg);
+}
+
+.payment__warning ul {
+  margin: 0;
+  padding-left: var(--space-6);
+}
+
+/* Add student and Edit details. */
+.student-form {
+  display: grid;
+  gap: var(--space-6);
+  max-width: calc(var(--space-16) * 10);
+}
+
+.student-form__group {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(calc(var(--space-16) * 4), 1fr));
+  align-items: start;
+  gap: var(--space-4);
+  margin: 0;
+  padding: var(--space-6);
+  border: var(--rule) solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+}
+
+.student-form__group legend {
+  padding: 0 var(--space-2);
+  font-family: var(--font-heading);
+  font-weight: 600;
+  font-size: var(--text-lg);
+  color: var(--navy-900);
+}
+
+@media (max-width: 40em) {
+  .results__item {
+    grid-template-columns: 1fr;
+    gap: var(--space-1);
+  }
+
+  .results__balance {
+    justify-self: start;
+  }
+
+  .student-form__group {
+    padding: var(--space-4);
+  }
+}

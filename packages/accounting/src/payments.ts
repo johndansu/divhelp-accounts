@@ -1,6 +1,7 @@
 import type { IsoDate } from './dates.js';
 import { RECEIPT_MIN_DIGITS } from './defaults.js';
 import type { LedgerEntryDraft } from './ledger.js';
+import { maxKobo, minKobo } from './money.js';
 import { isBlank, ok, refuse, type Result } from './result.js';
 
 /** Rules §6: references are compared without spaces, case ignored. */
@@ -65,4 +66,19 @@ export function paymentEntry(input: {
     amountKobo: -input.amountKobo,
     postedOn: input.postedOn,
   });
+}
+
+/**
+ * Rules §7: what a payment does to the balance, and how much of it stays on the account as
+ * credit. Shown before saving ("₦5,000 will be kept as credit").
+ */
+export function paymentOutcome(input: { balanceKobo: bigint; amountKobo: bigint }): {
+  balanceAfterKobo: bigint;
+  creditKeptKobo: bigint;
+} {
+  const owed = maxKobo(input.balanceKobo, 0n);
+  return {
+    balanceAfterKobo: input.balanceKobo - input.amountKobo,
+    creditKeptKobo: input.amountKobo - minKobo(input.amountKobo, owed),
+  };
 }

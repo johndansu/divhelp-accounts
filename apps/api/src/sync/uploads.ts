@@ -6,12 +6,15 @@ import { Database, type Tx } from '../db/database.js';
 import { devices, sessions, syncUploads, users } from '../db/schema/index.js';
 import { Refusal, type Saved, type UploadContext } from './context.js';
 import { cancelRefusedPayment, recordPayment, seeReceiptNumber } from './payment-uploads.js';
+import { addStudent, editStudent } from './student-uploads.js';
 
 type Handler = (tx: Tx, context: UploadContext, payload: unknown) => Promise<Saved>;
 
 const HANDLERS: Record<SyncAction, Handler> = {
   'payment.record': recordPayment,
   'receipt.cancel_refused': cancelRefusedPayment,
+  'student.add': addStudent,
+  'student.edit': editStudent,
 };
 
 /** PostgreSQL's integrity errors (class 23) are the same every time: refuse, do not retry. */

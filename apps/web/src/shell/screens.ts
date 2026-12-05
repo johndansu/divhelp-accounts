@@ -37,14 +37,38 @@ const STEP = {
 const by = (step: keyof typeof STEP) => ({ step, name: STEP[step] });
 
 export const SCREENS: readonly Screen[] = [
-  { path: '/', title: 'Students', ref: 'A1', builtBy: by('07'), roles: OFFICE },
-  { path: '/students/:id', title: 'Student account', ref: 'A2', builtBy: by('07'), roles: OFFICE },
+  { path: '/', title: 'Students', ref: 'A1', builtBy: by('07'), roles: OFFICE, built: true },
+  {
+    path: '/students/new',
+    title: 'Add student',
+    ref: 'A1',
+    builtBy: by('07'),
+    roles: OFFICE,
+    built: true,
+  },
+  {
+    path: '/students/:id',
+    title: 'Student account',
+    ref: 'A2',
+    builtBy: by('07'),
+    roles: OFFICE,
+    built: true,
+  },
+  {
+    path: '/students/:id/edit',
+    title: 'Edit details',
+    ref: 'A2',
+    builtBy: by('07'),
+    roles: OFFICE,
+    built: true,
+  },
   {
     path: '/students/:id/pay',
     title: 'Record payment',
     ref: 'A3',
     builtBy: by('07'),
     roles: OFFICE,
+    built: true,
   },
   { path: '/classes/:id', title: 'Class view', ref: 'A4', builtBy: by('09'), roles: OFFICE },
   { path: '/debtors', title: 'Debtors', ref: 'A5', builtBy: by('10'), roles: OFFICE },

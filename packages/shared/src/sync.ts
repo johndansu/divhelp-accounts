@@ -38,7 +38,13 @@ export const resolveFlagRequest = z.object({
   resolution: z.string().trim().min(1, 'Say what you found.').max(500),
 });
 
-export const SYNC_ACTIONS = ['payment.record', 'receipt.cancel_refused'] as const;
+// Each is also the permission it needs (permissions.ts), checked again for the entry's author.
+export const SYNC_ACTIONS = [
+  'payment.record',
+  'receipt.cancel_refused',
+  'student.add',
+  'student.edit',
+] as const;
 export type SyncAction = (typeof SYNC_ACTIONS)[number];
 
 export const uploadEntry = z.object({

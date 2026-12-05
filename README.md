@@ -25,7 +25,8 @@ There is nothing to download from an app store, and updates arrive by themselves
 | Sign-in, roles and approvals | Passwords, registered office PCs, permissions checked on every request. Authenticator codes are built but switched off for now | Done |
 | Offline sync | Payments saved on an office PC with no internet, then sent and checked by the server. Receipt numbers never clash; a bank reference used twice is flagged for an Admin | Done |
 | App shell | Menus, search box, sync status in words, approvals count, every screen's place with a note saying which step builds it | Done |
-| Screens, reports, printing, data import | | Next |
+| Students and payments | Search students as you type, each student's account and history, record a payment in under 30 seconds with the keyboard, then print the receipt, save it as a PDF or share it. Add student and Edit details, all working offline | Done |
+| Money, bills, debtors, salaries, stock, reports, printing, data import | | Next |
 
 ## Getting started
 
