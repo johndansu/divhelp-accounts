@@ -161,14 +161,26 @@ function Overview({ local }: { local: LocalData }) {
     }
   }
 
+  // Only Admins see the bank (John, 5 Dec 2026): accountants get the cash book and their
+  // own records, with Record expense as the main action.
   const canImport = canStart(role, 'statement.import');
+  const canReconcile = canStart(role, 'reconciliation.save');
   return (
     <MoneyPage
-      intro="Cash in every account, bank lines to match, last month's reconciliation and the cash book. Everything here works offline."
+      intro={
+        canImport
+          ? "Cash in every account, bank lines to match, last month's reconciliation and the cash book. Everything here works offline."
+          : 'Cash in every account, from what has been recorded, and the cash book. Everything here works offline.'
+      }
       actions={
         <>
           {canStart(role, 'expense.record') && (
-            <Button onClick={() => setOpen({ kind: 'expense' })}>Record expense</Button>
+            <Button
+              variant={canImport ? 'secondary' : 'primary'}
+              onClick={() => setOpen({ kind: 'expense' })}
+            >
+              Record expense
+            </Button>
           )}
           {canStart(role, 'transfer.record') && (
             <Button onClick={() => setOpen({ kind: 'transfer' })}>Record transfer</Button>
@@ -182,20 +194,22 @@ function Overview({ local }: { local: LocalData }) {
       }
     >
       <CashPositionPart local={local} today={today} />
-      <LinesPart
-        local={local}
-        canMatch={canImport}
-        onAccept={(line) => void accept(line)}
-        onChoose={(line) => setOpen({ kind: 'choose', lineId: line.id })}
-        onSkip={(line) => setOpen({ kind: 'skip', line })}
-        onImport={() => setOpen({ kind: 'import' })}
-      />
-      <ReconciliationPart
-        local={local}
-        month={lastMonth}
-        canReconcile={canStart(role, 'reconciliation.save')}
-        onReconcile={(row) => setOpen({ kind: 'reconcile', row })}
-      />
+      {canImport && (
+        <LinesPart
+          local={local}
+          onAccept={(line) => void accept(line)}
+          onChoose={(line) => setOpen({ kind: 'choose', lineId: line.id })}
+          onSkip={(line) => setOpen({ kind: 'skip', line })}
+          onImport={() => setOpen({ kind: 'import' })}
+        />
+      )}
+      {canReconcile && (
+        <ReconciliationPart
+          local={local}
+          month={lastMonth}
+          onReconcile={(row) => setOpen({ kind: 'reconcile', row })}
+        />
+      )}
       <RecentPart local={local} />
 
       {open?.kind === 'import' && (
@@ -382,14 +396,12 @@ const SHOWN = 10;
 
 function LinesPart({
   local,
-  canMatch,
   onAccept,
   onChoose,
   onSkip,
   onImport,
 }: {
   local: LocalData;
-  canMatch: boolean;
   onAccept: (line: LineToMatch) => void;
   onChoose: (line: LineToMatch) => void;
   onSkip: (line: LineToMatch) => void;
@@ -442,32 +454,25 @@ function LinesPart({
           </span>
         ),
     },
-    ...(canMatch
-      ? [
-          {
-            key: 'actions',
-            header: 'Actions',
-            cell: (line: LineToMatch) => (
-              <span className="row money__actions">
-                {line.suggested !== null && (
-                  <Button
-                    onClick={() => onAccept(line)}
-                    aria-label={`Accept: ${line.suggested.label}`}
-                  >
-                    Accept
-                  </Button>
-                )}
-                <Button variant="quiet" onClick={() => onChoose(line)}>
-                  {line.suggested === null ? 'Choose a match' : 'Choose another'}
-                </Button>
-                <Button variant="quiet" onClick={() => onSkip(line)}>
-                  Skip
-                </Button>
-              </span>
-            ),
-          },
-        ]
-      : []),
+    {
+      key: 'actions',
+      header: 'Actions',
+      cell: (line) => (
+        <span className="row money__actions">
+          {line.suggested !== null && (
+            <Button onClick={() => onAccept(line)} aria-label={`Accept: ${line.suggested.label}`}>
+              Accept
+            </Button>
+          )}
+          <Button variant="quiet" onClick={() => onChoose(line)}>
+            {line.suggested === null ? 'Choose a match' : 'Choose another'}
+          </Button>
+          <Button variant="quiet" onClick={() => onSkip(line)}>
+            Skip
+          </Button>
+        </span>
+      ),
+    },
   ];
 
   return (
@@ -489,9 +494,7 @@ function LinesPart({
           lines.length === 0 ? (
             <EmptyState
               title="Nothing to match"
-              action={
-                canMatch ? <Button onClick={onImport}>Import bank statement</Button> : undefined
-              }
+              action={<Button onClick={onImport}>Import bank statement</Button>}
             >
               All bank lines are matched. Import a new statement when the next one arrives.
             </EmptyState>
@@ -499,6 +502,7 @@ function LinesPart({
             <>
               <Table
                 caption="Bank lines waiting, oldest first"
+               
                 columns={columns}
                 rows={all ? lines : lines.slice(0, SHOWN)}
                 rowKey={(line) => line.id}
@@ -523,12 +527,10 @@ function LinesPart({
 function ReconciliationPart({
   local,
   month,
-  canReconcile,
   onReconcile,
 }: {
   local: LocalData;
   month: string;
-  canReconcile: boolean;
   onReconcile: (row: ReconciliationRow) => void;
 }) {
   const read = useCallback(() => reconciliations(local.db, month), [local, month]);
@@ -558,25 +560,18 @@ function ReconciliationPart({
       cell: (row) => nairaOrBlank(row.saved?.differenceKobo ?? null),
     },
     { key: 'status', header: 'Status', cell: (row) => <ReconcileStatus row={row} /> },
-    ...(canReconcile
-      ? [
-          {
-            key: 'action',
-            header: 'Action',
-            cell: (row: ReconciliationRow) =>
-              row.saved === null ? (
-                <Button
-                  onClick={() => onReconcile(row)}
-                  aria-label={`Reconcile ${row.account.name}`}
-                >
-                  Reconcile
-                </Button>
-              ) : (
-                <span className="muted">Locked</span>
-              ),
-          },
-        ]
-      : []),
+    {
+      key: 'action',
+      header: 'Action',
+      cell: (row) =>
+        row.saved === null ? (
+          <Button onClick={() => onReconcile(row)} aria-label={`Reconcile ${row.account.name}`}>
+            Reconcile
+          </Button>
+        ) : (
+          <span className="muted">Locked</span>
+        ),
+    },
   ];
   return (
     <section className="money__part" aria-labelledby="reconciliation-heading">
@@ -595,6 +590,7 @@ function ReconciliationPart({
           ) : (
             <Table
               caption={`Bank accounts, ${monthName(month)}`}
+             
               columns={columns}
               rows={rows}
               rowKey={(row) => row.account.id}

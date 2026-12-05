@@ -1,10 +1,12 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Browser, type Locator, type Page } from '@playwright/test';
 import { fixtures } from './office-pc.js';
 import {
   accountantAtPc,
   fitsWidth,
   localRows,
+  openDevice,
   shot,
+  signInWithScreen,
   tabThrough,
   targetsAreBigEnough,
 } from './ui.js';
@@ -13,8 +15,17 @@ import {
 // leaves GTBank's November statement worked through to the 20th, with six lines waiting: a
 // cash deposit (the cash box transfer), three parents' transfers, diesel bought by card and the
 // month's SMS charges. The tests below share that one database, in this order.
+// Only Admins see the bank (John, 5 Dec 2026): bank work is done by the Admin at a PC.
 
 const f = fixtures();
+
+/** The Admin signed in at an office PC. Admins have no PIN: they type the password. */
+async function adminAtPc(browser: Browser, token: string): Promise<Page> {
+  const page = await openDevice(browser, { token });
+  await signInWithScreen(page, f.admin);
+  await expect(page.getByRole('link', { name: 'Setup' })).toBeVisible();
+  return page;
+}
 
 async function readyPc(page: Page) {
   await expect(page.getByRole('link', { name: /^Synced/ })).toBeVisible({ timeout: 30_000 });
@@ -23,7 +34,16 @@ async function readyPc(page: Page) {
 async function openMoney(page: Page) {
   await page.goto('/money');
   await expect(page.getByRole('heading', { name: 'Cash position', level: 2 })).toBeVisible();
-  await expect(page.getByRole('heading', { name: /^Bank lines to match/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Recent transactions' })).toBeVisible();
+}
+
+/** Entries on this PC still waiting to be sent. */
+async function waiting(page: Page): Promise<number> {
+  const [row] = await localRows<{ n: number }>(
+    page,
+    "SELECT count(*) AS n FROM _queue WHERE status = 'waiting'",
+  );
+  return row!.n;
 }
 
 const linesTable = (page: Page) =>
@@ -61,7 +81,7 @@ const typed = (value: bigint) =>
 test('the Overview: cash position, lines waiting, last month and the cash book', async ({
   browser,
 }) => {
-  const page = await accountantAtPc(browser, f.pcs.P.token, f.ada);
+  const page = await adminAtPc(browser, f.pcs.P.token);
   await readyPc(page);
   await openMoney(page);
 
@@ -101,7 +121,7 @@ test('the Overview: cash position, lines waiting, last month and the cash book',
 test('accepts a suggestion, records a new payment from a line, and chooses another match', async ({
   browser,
 }) => {
-  const page = await accountantAtPc(browser, f.pcs.P.token, f.ada);
+  const page = await adminAtPc(browser, f.pcs.P.token);
   await readyPc(page);
   await openMoney(page);
 
@@ -152,7 +172,7 @@ test('accepts a suggestion, records a new payment from a line, and chooses anoth
 });
 
 test('skips a line only with a reason, and it stays on file', async ({ browser }) => {
-  const page = await accountantAtPc(browser, f.pcs.P.token, f.ada);
+  const page = await adminAtPc(browser, f.pcs.P.token);
   await readyPc(page);
   await openMoney(page);
   const charges = 'SMS ALERT CHARGES NOV 2026';
@@ -173,7 +193,7 @@ test('skips a line only with a reason, and it stays on file', async ({ browser }
 test('imports a CSV statement: columns guessed, preview shown, a second import adds nothing', async ({
   browser,
 }) => {
-  const page = await accountantAtPc(browser, f.pcs.P.token, f.ada);
+  const page = await adminAtPc(browser, f.pcs.P.token);
   await readyPc(page);
   await openMoney(page);
   const csv = [
@@ -233,7 +253,7 @@ test('imports a CSV statement: columns guessed, preview shown, a second import a
 test('reconciles last month: agreeing balances lock it; a difference needs a note', async ({
   browser,
 }) => {
-  const page = await accountantAtPc(browser, f.pcs.P.token, f.ada);
+  const page = await adminAtPc(browser, f.pcs.P.token);
   await readyPc(page);
   await openMoney(page);
   const table = page.getByRole('region', { name: /^Bank accounts, / });
@@ -271,6 +291,28 @@ test('reconciles last month: agreeing balances lock it; a difference needs a not
   await readyPc(page);
   const saved = await localRows<{ n: number }>(page, 'SELECT count(*) AS n FROM reconciliations');
   expect(saved[0]!.n).toBeGreaterThanOrEqual(4);
+  await page.context().close();
+});
+
+test('an accountant sees the cash book and their own records, but no bank lines or reconciliation', async ({
+  browser,
+}) => {
+  const page = await accountantAtPc(browser, f.pcs.P.token, f.ada);
+  await readyPc(page);
+  await page.goto('/money');
+  await expect(page.getByRole('heading', { name: 'Cash position', level: 2 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Recent transactions' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^Bank lines to match/ })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: /^Reconciliation for/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Import bank statement' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Record expense' })).toHaveClass(/btn--primary/);
+  await page
+    .getByRole('navigation', { name: 'Money tabs' })
+    .getByRole('link', { name: 'Bank balances' })
+    .click();
+  await expect(page.getByRole('region', { name: 'Every money account' })).toBeVisible();
+  await expect(page.getByRole('columnheader', { name: 'Last reconciled' })).toHaveCount(0);
+  await shot(page, 'money-accountant');
   await page.context().close();
 });
 
@@ -318,8 +360,8 @@ test('two PCs skip the same line: the second is refused, undone and explained', 
   // Two PCs signing in and syncing take longer than one.
   test.setTimeout(150_000);
   const card = 'POS PURCHASE TOTAL NIG PLC IKEJA';
-  const p = await accountantAtPc(browser, f.pcs.P.token, f.ada);
-  const q = await accountantAtPc(browser, f.pcs.Q.token, f.bola);
+  const p = await adminAtPc(browser, f.pcs.P.token);
+  const q = await adminAtPc(browser, f.pcs.Q.token);
   await readyPc(p);
   await readyPc(q);
   await openMoney(q);
@@ -336,39 +378,40 @@ test('two PCs skip the same line: the second is refused, undone and explained', 
   await dialog.getByLabel('Reason').fill('Recorded once with the month’s diesel.');
   await dialog.getByRole('button', { name: 'Skip line' }).click();
   await expect(p.getByText('The line is skipped.', { exact: false })).toBeVisible();
-  await expect(p.getByRole('link', { name: /^Synced/ })).not.toContainText('waiting', {
-    timeout: 30_000,
-  });
+  // The status line reads "Syncing" on the way, so wait on the PC's own queue instead.
+  await expect.poll(() => waiting(p), { timeout: 30_000 }).toBe(0);
 
   await q.context().setOffline(false);
-  await expect(q.getByRole('link', { name: /^Synced/ })).not.toContainText('waiting', {
-    timeout: 30_000,
-  });
+  await expect.poll(() => waiting(q), { timeout: 30_000 }).toBe(0);
   // P's skip came down; Q's own was taken off, so the line is skipped once, with P's reason.
-  const [held] = await localRows<{ status: string; reason: string }>(
-    q,
-    'SELECT status, skip_reason AS reason FROM bank_statement_lines WHERE narration = ?',
-    [card],
-  );
-  expect(held).toEqual({ status: 'skipped', reason: 'Recorded once with the month’s diesel.' });
+  await expect
+    .poll(
+      async () =>
+        (
+          await localRows<{ status: string; reason: string }>(
+            q,
+            'SELECT status, skip_reason AS reason FROM bank_statement_lines WHERE narration = ?',
+            [card],
+          )
+        )[0],
+      { timeout: 30_000 },
+    )
+    .toEqual({ status: 'skipped', reason: 'Recorded once with the month’s diesel.' });
   await q.goto('/sync');
   await expect(
     q.getByText('This statement line was already skipped on another PC. It was taken off this PC.'),
   ).toBeVisible();
   await shot(q, 'money-refused-in-sync-status');
-  // Only an Admin clears it (docs/04 A12); the accountant is told so.
+  await q.getByRole('button', { name: 'Mark as seen' }).first().click();
   await expect(
-    q
-      .getByRole('row')
-      .filter({ hasText: 'Bank line skipped' })
-      .filter({ hasText: 'An Admin will check this.' }),
-  ).toHaveCount(1);
+    q.getByText('Marked as seen. Record it again in Money if it is still needed.'),
+  ).toBeVisible();
   await p.context().close();
   await q.context().close();
 });
 
 test('the other tabs: expenses, transfers and an account with its month', async ({ browser }) => {
-  const page = await accountantAtPc(browser, f.pcs.P.token, f.ada);
+  const page = await adminAtPc(browser, f.pcs.P.token);
   await readyPc(page);
   const tabs = page.getByRole('navigation', { name: 'Money tabs' });
 
@@ -432,7 +475,7 @@ test('on a phone: tables stack, nothing scrolls sideways, every target is 44 px'
 test('the Overview is reachable with the keyboard alone, focus always visible', async ({
   browser,
 }) => {
-  const page = await accountantAtPc(browser, f.pcs.P.token, f.ada);
+  const page = await adminAtPc(browser, f.pcs.P.token);
   await readyPc(page);
   await openMoney(page);
   const stops = await tabThrough(page, 200);
