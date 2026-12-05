@@ -113,7 +113,7 @@ test('accepts a suggestion, records a new payment from a line, and chooses anoth
     .click();
   await expect(page.getByText(/^Matched to /)).toBeVisible();
   await expect(await line(page, 'CASH DEPOSIT BY CHIAMAKA OBI')).toHaveCount(0);
-  expect(await lineStatus(page, 'CASH DEPOSIT BY CHIAMAKA OBI')).toBe('matched');
+  await expect.poll(() => lineStatus(page, 'CASH DEPOSIT BY CHIAMAKA OBI')).toBe('matched');
 
   // A parent's transfer naming a student: Accept opens Record payment, filled from the line.
   const fees = 'NIP TRF FROM MRS ADAEZE ABUBAKAR FOR ONYINYE FEES';
@@ -127,7 +127,7 @@ test('accepts a suggestion, records a new payment from a line, and chooses anoth
   await expect(saved).toContainText(/Receipt P-\d{6}/);
   await saved.getByRole('button', { name: 'Done' }).click();
   await expect(await line(page, fees)).toHaveCount(0);
-  expect(await lineStatus(page, fees)).toBe('matched');
+  await expect.poll(() => lineStatus(page, fees)).toBe('matched');
   const [payment] = await localRows<{ amount: string; account: string }>(
     page,
     `SELECT CAST(amount_kobo AS TEXT) AS amount, money_account_id AS account
@@ -145,8 +145,9 @@ test('accepts a suggestion, records a new payment from a line, and chooses anoth
   await expect(choose.getByText(/^Ticked: ₦165,000 of ₦165,000$/)).toBeVisible();
   await shot(page, 'money-choose-match');
   await choose.getByRole('button', { name: 'Match' }).click();
-  await expect(page.getByText(/^Matched to /)).toBeVisible();
-  expect(await lineStatus(page, parent)).toBe('matched');
+  // Messages stay until closed, so the deposit's "Matched to" is still showing: wait for this one.
+  await expect(page.getByText(/^Matched to Receipt /)).toBeVisible();
+  await expect.poll(() => lineStatus(page, parent)).toBe('matched');
   await page.context().close();
 });
 
@@ -164,7 +165,7 @@ test('skips a line only with a reason, and it stays on file', async ({ browser }
   await expect(
     page.getByText('The line is skipped. It stays on file with your reason.'),
   ).toBeVisible();
-  expect(await lineStatus(page, charges)).toBe('skipped');
+  await expect.poll(() => lineStatus(page, charges)).toBe('skipped');
   await readyPc(page);
   await page.context().close();
 });

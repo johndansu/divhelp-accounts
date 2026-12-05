@@ -95,7 +95,8 @@ test('the network drops halfway through an upload, then returns: every payment s
   });
   await pc.page.context().setOffline(false);
   await pc.syncNow();
-  await expect.poll(() => dropped).toBeGreaterThan(0);
+  // The server saves the upload before the answer is dropped: allow a slow CI machine time.
+  await expect.poll(() => dropped, { timeout: 20_000 }).toBeGreaterThan(0);
   // Saved on the server, but the PC never heard: all three still wait.
   expect(await pc.status()).toMatchObject({ waiting: 3 });
 
