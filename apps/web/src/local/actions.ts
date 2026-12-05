@@ -8,3 +8,10 @@ export const MONEY_ACTIONS: ReadonlySet<string> = new Set([
   'statement.skip',
   'reconciliation.save',
 ]);
+
+/** The bill actions (step 09): a refused one is undone on this PC too (docs/06 §4). */
+export const BILL_ACTIONS: ReadonlySet<string> = new Set([
+  'discount.apply',
+  'optional_item.add',
+  'student.withdraw',
+]);

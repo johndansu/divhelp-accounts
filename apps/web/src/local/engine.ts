@@ -5,6 +5,8 @@ import {
   type DownloadPage,
   type UploadResult,
 } from '@divhelp/shared';
+import { BILL_ACTIONS } from './actions.js';
+import { rebuildBillNets, undoRefusedBill } from './bills.js';
 import type { LocalDb, Statement } from './db.js';
 import { MONEY_ACTIONS, reapplyWaitingLine, undoRefusedMoney } from './money.js';
 import { removePayment } from './payments.js';
@@ -40,6 +42,8 @@ const COLUMNS = new Map(SYNC_TABLES.map((table) => [table.name, table.columns]))
 
 export class SyncEngine {
   private running: Promise<SyncStatus> | null = null;
+  /** One more run, after the current one, for requests made while it was running. */
+  private following: Promise<SyncStatus> | null = null;
   private state: SyncState = 'synced';
   private failures = 0;
   private nextAttemptAt = 0;
@@ -74,15 +78,28 @@ export class SyncEngine {
 
   /** Is a sync due? For the timer: after a failure it waits longer each time. */
   due(): boolean {
-    return this.now().getTime() >= this.nextAttemptAt;
+    // A run in progress is not a reason for another: the timer waits until it ends.
+    return this.running === null && this.now().getTime() >= this.nextAttemptAt;
   }
 
-  /** Sync now: upload first, then download (docs/06 §5). Calls made meanwhile share one run. */
+  /**
+   * Sync now: upload first, then download (docs/06 §5). One run at a time. A request made
+   * during a run may come from work saved after that run's upload, so it gets one more run
+   * once the current one ends; every request made meanwhile shares that one.
+   */
   syncNow(): Promise<SyncStatus> {
-    this.running ??= this.run().finally(() => {
-      this.running = null;
-    });
-    return this.running;
+    if (this.running === null) {
+      this.running = this.run().finally(() => {
+        this.running = null;
+      });
+      return this.running;
+    }
+    const next = () => {
+      this.following = null;
+      return this.syncNow();
+    };
+    this.following ??= this.running.then(next, next);
+    return this.following;
   }
 
   private async run(): Promise<SyncStatus> {
@@ -170,6 +187,9 @@ export class SyncEngine {
     if (result.status === 'refused' && MONEY_ACTIONS.has(String(entry?.action))) {
       statements.push(...undoRefusedMoney(String(entry?.action), entry?.payload as string));
     }
+    if (result.status === 'refused' && BILL_ACTIONS.has(String(entry?.action))) {
+      statements.push(...undoRefusedBill(String(entry?.action), entry?.payload as string));
+    }
     return statements;
   }
 
@@ -203,6 +223,9 @@ export class SyncEngine {
         // A match for a refused payment or expense is taken back too (docs/06 §4).
         ...(MONEY_ACTIONS.has(String(row.action))
           ? undoRefusedMoney(String(row.action), row.payload as string)
+          : []),
+        ...(BILL_ACTIONS.has(String(row.action))
+          ? undoRefusedBill(String(row.action), row.payload as string)
           : []),
       ]),
     );
@@ -263,8 +286,9 @@ export class SyncEngine {
           ),
         );
       }
-      // The server's balances leave out this PC's unsent payments; the ledger has them.
-      statements.push(rebuildBalances(), writeMeta('cursor', page.cursor));
+      // The server's balances and bill totals leave out this PC's unsent work; the ledger
+      // and the bill lines have it.
+      statements.push(rebuildBalances(), rebuildBillNets(), writeMeta('cursor', page.cursor));
       if (!page.more) statements.push(writeMeta('ready', '1'));
       // The page and its bookmark are saved together, so a closed browser loses nothing.
       await this.db.batch(statements);

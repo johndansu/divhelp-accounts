@@ -273,10 +273,28 @@ describe('uploading', () => {
     expect(engine.due()).toBe(true);
   });
 
-  it('runs one sync at a time: a second request joins the first', async () => {
-    const [a, b] = [engine.syncNow(), engine.syncNow()];
-    expect(a).toBe(b);
-    await a;
+  it('runs one sync at a time: requests made during a run share one more run after it', async () => {
+    const first = engine.syncNow();
+    const [second, third] = [engine.syncNow(), engine.syncNow()];
+    expect(second).not.toBe(first);
+    expect(second).toBe(third);
+    expect(engine.due()).toBe(false);
+    await second;
+    // Both runs downloaded: the run asked for during the first one really ran.
+    expect(server.cursorsAsked).toHaveLength(3);
+  });
+
+  it('sends a payment saved during a sync, after that sync had already uploaded', async () => {
+    let during: Promise<unknown> = Promise.resolve();
+    server.duringDownload = async () => {
+      await recordPayment(db, pay(), ada, clock);
+      // Saving asks for a sync, as the PC's screens do.
+      during = engine.syncNow();
+    };
+    const missed = await engine.syncNow();
+    expect(missed.waiting).toBe(1);
+    expect(await during).toMatchObject({ state: 'synced', waiting: 0 });
+    expect(server.received.map((entry) => entry.action)).toEqual(['payment.record']);
   });
 
   it('tells listeners when the status changes', async () => {

@@ -40,11 +40,21 @@ export interface Applier {
 
 export const APPLIERS = Symbol('APPLIERS');
 
-/** Records a request in the caller's transaction. Only one can wait per record. */
+/**
+ * Records a request in the caller's transaction. Only one can wait per record. An office PC
+ * chooses the id of a request it made offline, so its own copy can show it waiting.
+ */
 export async function requestApproval(
   tx: Tx,
-  actor: Actor,
-  request: { kind: ApprovalKind; entityType: string; entityId: string; payload: ApprovalPayload },
+  actor: Pick<Actor, 'userId' | 'deviceId'>,
+  request: {
+    kind: ApprovalKind;
+    entityType: string;
+    entityId: string;
+    payload: ApprovalPayload;
+    id?: string;
+    requestedAt?: Date;
+  },
 ): Promise<string> {
   const [waiting] = await tx
     .select({ id: approvals.id })
@@ -58,9 +68,10 @@ export async function requestApproval(
     );
   if (waiting) throw new ConflictException('This is already waiting for approval.');
 
-  const id = newId();
+  const id = request.id ?? newId();
   await tx.insert(approvals).values({
     id,
+    ...(request.requestedAt === undefined ? {} : { requestedAt: request.requestedAt }),
     kind: request.kind,
     entityType: request.entityType,
     entityId: request.entityId,

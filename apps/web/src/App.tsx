@@ -8,11 +8,16 @@ import {
   type RouteObject,
 } from 'react-router';
 import { ChangePasswordPage } from './pages/ChangePasswordPage.js';
+import { ClassViewPage } from './pages/ClassViewPage.js';
 import { AccountPage, BankBalances } from './pages/money/BankBalances.js';
 import { MoneyList } from './pages/money/MoneyLists.js';
 import { MoneyOverview } from './pages/money/MoneyOverview.js';
 import { NotAllowed, NotFound, Placeholder } from './pages/Placeholder.js';
 import { SetupPage } from './pages/SetupPage.js';
+import { DiscountTypesPage } from './pages/setup/DiscountTypesPage.js';
+import { FeesSetupPage } from './pages/setup/FeesSetupPage.js';
+import { StartTermPage } from './pages/setup/StartTermPage.js';
+import { TermsSetupPage } from './pages/setup/TermsSetupPage.js';
 import { StudentAccountPage } from './pages/StudentAccountPage.js';
 import { StudentFormPage } from './pages/StudentFormPage.js';
 import { StudentsHome } from './pages/StudentsHome.js';
@@ -111,6 +116,7 @@ function Built({ screen }: { screen: Screen }) {
   if (screen.path === '/students/:id') return <StudentAccountPage paying={false} />;
   if (screen.path === '/students/:id/pay') return <StudentAccountPage paying />;
   if (screen.path === '/students/:id/edit') return <StudentFormPage mode="edit" />;
+  if (screen.path === '/classes/:id') return <ClassViewPage />;
   if (screen.path === '/money') return <MoneyOverview />;
   if (screen.path === '/money/expenses') return <MoneyList kind="expense" />;
   if (screen.path === '/money/income') return <MoneyList kind="income" />;
@@ -119,6 +125,12 @@ function Built({ screen }: { screen: Screen }) {
   if (screen.path === '/money/accounts/:id') return <AccountPage />;
   return <Placeholder screen={screen} />;
 }
+
+const SETUP_BUILT: Record<string, () => ReactNode> = {
+  '/setup/terms': () => <TermsSetupPage />,
+  '/setup/fees': () => <FeesSetupPage />,
+  '/setup/discounts': () => <DiscountTypesPage />,
+};
 
 function AdminOnly({ children }: { children: ReactNode }) {
   const { person } = useSession();
@@ -147,12 +159,16 @@ const shellRoutes: RouteObject[] = [
   ),
   ...SETUP_PAGES.map((page) => ({
     path: page.path.slice(1),
+    element: <AdminOnly>{SETUP_BUILT[page.path]?.() ?? <Placeholder screen={page} />}</AdminOnly>,
+  })),
+  {
+    path: 'setup/terms/:id/start',
     element: (
       <AdminOnly>
-        <Placeholder screen={page} />
+        <StartTermPage />
       </AdminOnly>
     ),
-  })),
+  },
   { path: 'account/password', element: <ChangePasswordPage /> },
   { path: '*', element: <NotFound /> },
 ];

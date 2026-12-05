@@ -5,6 +5,7 @@
 export * from './accounts.js';
 export * from './allocation.js';
 export * from './assets.js';
+export * from './billing.js';
 export * from './bills.js';
 export * from './credit.js';
 export * from './dates.js';

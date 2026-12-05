@@ -297,7 +297,7 @@ test('adds a student with messages that say how to fix each field, then edits th
   await expect(page.getByText('Paid', { exact: true })).toBeVisible();
 
   await page.getByRole('button', { name: 'More' }).click();
-  await expect(page.getByRole('button', { name: /Apply discount\s*Coming soon/ })).toBeDisabled();
+  await expect(page.getByRole('button', { name: /Request refund\s*Coming soon/ })).toBeDisabled();
   await page.getByRole('link', { name: 'Edit details' }).click();
   await page.getByLabel('Phone').fill('0805 555 1234');
   await page.getByRole('button', { name: 'Save changes' }).click();

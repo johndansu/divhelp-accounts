@@ -1,5 +1,11 @@
+import {
+  addOptionalItem,
+  applyDiscount,
+  withdrawStudent,
+  type DiscountInputForm,
+} from './bills.js';
 import type { MatchSource } from '@divhelp/accounting';
-import type { ReadLine, StudentDetailsInput, StudentField } from '@divhelp/shared';
+import type { ReadLine, Role, StudentDetailsInput, StudentField } from '@divhelp/shared';
 import type { LocalDb, Row, SqlValue, Statement } from './db.js';
 import { Offline, SyncEngine, type Transport } from './engine.js';
 import {
@@ -127,6 +133,15 @@ export interface LocalData {
     note: string;
     today: string;
   }): Promise<{ differenceKobo: bigint }>;
+  applyDiscount(input: DiscountInputForm): Promise<{ waiting: boolean; amountKobo: bigint }>;
+  addOptionalItem(input: {
+    studentId: string;
+    feeItemId: string;
+  }): Promise<{ netKobo: bigint | null }>;
+  withdrawStudent(
+    input: { studentId: string; leftOn: string; reason: string },
+    role: Role,
+  ): Promise<{ waiting: boolean }>;
   /** Who saves work from now on: set when someone unlocks this PC with their PIN. */
   workAs(userId: string): Promise<void>;
   close(): void;
@@ -248,6 +263,12 @@ async function open(): Promise<LocalData> {
     },
     saveReconciliation: async ({ today, ...input }) =>
       afterSave(await saveReconciliation(db, input, await saver(), new Date(), today)),
+    applyDiscount: async (input) =>
+      afterSave(await applyDiscount(db, input, await saver(), new Date())),
+    addOptionalItem: async (input) =>
+      afterSave(await addOptionalItem(db, input, await saver(), new Date())),
+    withdrawStudent: async (input, role) =>
+      afterSave(await withdrawStudent(db, input, { ...(await saver()), role }, new Date())),
     workAs: (userId) => db.batch([writeMeta('user_id', userId)]),
     close() {
       opened = null;

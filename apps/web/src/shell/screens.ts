@@ -70,7 +70,14 @@ export const SCREENS: readonly Screen[] = [
     roles: OFFICE,
     built: true,
   },
-  { path: '/classes/:id', title: 'Class view', ref: 'A4', builtBy: by('09'), roles: OFFICE },
+  {
+    path: '/classes/:id',
+    title: 'Class view',
+    ref: 'A4',
+    builtBy: by('09'),
+    roles: OFFICE,
+    built: true,
+  },
   { path: '/debtors', title: 'Debtors', ref: 'A5', builtBy: by('10'), roles: OFFICE },
   {
     path: '/money',
@@ -196,6 +203,7 @@ export const SETUP_PAGES: readonly (Screen & { readonly note?: string })[] = [
   ref: 'A11',
   builtBy: builtBy as Screen['builtBy'],
   roles: ADMIN,
+  built: ['terms', 'fees', 'discounts'].includes(String(slug)),
   ...(slug === 'thresholds'
     ? { note: 'Only the Proprietor changes these, from his phone (docs/03).' }
     : {}),

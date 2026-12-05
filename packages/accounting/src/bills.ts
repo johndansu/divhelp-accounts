@@ -1,7 +1,7 @@
 import type { IsoDate } from './dates.js';
 import { DISCOUNT_APPROVAL_THRESHOLD_KOBO, ONE_OFF_WAIVER_NEEDS_APPROVAL } from './defaults.js';
 import type { LedgerEntryDraft } from './ledger.js';
-import { minKobo, percentOf, splitByWeights, sumKobo } from './money.js';
+import { maxKobo, minKobo, percentOf, splitByWeights, sumKobo } from './money.js';
 
 export type FeeItemKind = 'compulsory' | 'optional' | 'one_off' | 'stock';
 
@@ -59,6 +59,9 @@ export interface DiscountShare {
 export interface AppliedDiscount {
   readonly discountTypeId: string;
   readonly description: string;
+  /** Kept so the discount can be worked out again when a line is added (rules §4). */
+  readonly valueKind: DiscountInput['valueKind'];
+  readonly value: bigint;
   readonly scope: DiscountScope;
   readonly isOneOffWaiver: boolean;
   /** What the discount asked for before any cut. */
@@ -93,108 +96,315 @@ export interface Bill {
 /** Rules §4 and §5: builds a student's bill for a term. */
 export function buildBill(input: BillInput): Bill {
   const lines = [...input.compulsory, ...input.optional, ...input.oneOff];
-  const charges: BillCharge[] = lines.map((line, lineOrder) => {
-    if (line.amountKobo < 0n) throw new RangeError('A fee line cannot be negative.');
-    // Rules §5: discounts never apply to items sold from stock, whatever the flag says.
-    return { ...line, discountable: line.kind !== 'stock' && line.discountable, lineOrder };
-  });
+  const charges: BillCharge[] = lines.map((line, lineOrder) => toCharge(line, lineOrder));
 
-  const { discounts, warnings } = applyDiscounts(charges, input.discounts);
-  const grossKobo = sumKobo(charges.map((charge) => charge.amountKobo));
-  const discountKobo = sumKobo(discounts.map((discount) => discount.amountKobo));
-  const netKobo = grossKobo - discountKobo;
+  // Item discounts go before whole-bill ones, so a whole-bill discount only uses what the
+  // item discounts have left (defaults.ts, note 6).
+  const slots = slotsFor(charges, []);
+  const warnings: BillWarning[] = [];
+  const discounts = [
+    ...input.discounts.filter((d) => d.scope.kind === 'item'),
+    ...input.discounts.filter((d) => d.scope.kind === 'bill'),
+  ].map((discount) => applyOne(slots, discount, warnings));
+  return assemble(charges, discounts, input.broughtForwardKobo, warnings);
+}
 
-  return {
-    charges,
-    discounts,
-    grossKobo,
-    discountKobo,
-    netKobo,
-    broughtForwardKobo: input.broughtForwardKobo,
-    totalDueKobo: input.broughtForwardKobo + netKobo,
-    warnings,
-  };
+/** A bill line as it was saved: bill_lines joined to fee_items, in bill order. */
+export type SavedCharge = BillLineInput;
+
+/** A discount as it was saved: its type and value, and its bill lines (one per fee item). */
+export interface SavedDiscount {
+  readonly discountTypeId: string;
+  readonly description: string;
+  readonly valueKind: DiscountInput['valueKind'];
+  readonly value: bigint;
+  readonly scope: DiscountScope;
+  readonly isOneOffWaiver: boolean;
+  readonly shares: readonly DiscountShare[];
 }
 
 /**
- * Rules §5. Percentages work on the gross of their scope and add up rather than compound.
- * A scope never goes below zero: the discount that would take it there is cut to fit.
- * Item discounts go before whole-bill ones, so a whole-bill discount only uses what the
- * item discounts have left (defaults.ts, note 6).
+ * Reads a bill back from what it posted, so a change during the term starts from the bill
+ * as it is, not as it would be built today (the fee schedule may have changed since).
  */
-function applyDiscounts(
-  charges: readonly BillCharge[],
-  requested: readonly DiscountInput[],
-): { discounts: AppliedDiscount[]; warnings: BillWarning[] } {
-  // What is still left to discount on each line.
-  const slots: Slot[] = charges.map((charge) => ({
-    charge,
-    left: charge.discountable ? charge.amountKobo : 0n,
-  }));
-  const discounts: AppliedDiscount[] = [];
+export function billFromLines(input: {
+  readonly charges: readonly SavedCharge[];
+  readonly discounts: readonly SavedDiscount[];
+  readonly broughtForwardKobo: bigint;
+}): Bill {
+  const charges = input.charges.map((line, lineOrder) => toCharge(line, lineOrder));
+  const discounts: AppliedDiscount[] = input.discounts.map((saved) => {
+    const targets = charges.filter((charge) => inScope(charge, saved.scope));
+    const requestedKobo = requestedFor(saved, targets);
+    const amountKobo = sumKobo(saved.shares.map((share) => share.amountKobo));
+    return {
+      discountTypeId: saved.discountTypeId,
+      description: saved.description,
+      valueKind: saved.valueKind,
+      value: saved.value,
+      scope: saved.scope,
+      isOneOffWaiver: saved.isOneOffWaiver,
+      requestedKobo,
+      amountKobo,
+      cut: amountKobo < requestedKobo,
+      shares: inBillOrder(charges, saved.shares),
+    };
+  });
+  return assemble(charges, discounts, input.broughtForwardKobo, []);
+}
+
+export type BillChange =
+  | { readonly kind: 'add_line'; readonly line: BillLineInput }
+  | { readonly kind: 'add_discount'; readonly discount: DiscountInput };
+
+export interface BillExtension {
+  /** The bill after the change. */
+  readonly bill: Bill;
+  /** New charge lines to post. */
+  readonly addedCharges: readonly BillCharge[];
+  /** What each discount takes on top of what it already took: the new bill lines to post. */
+  readonly addedDiscounts: readonly AppliedDiscount[];
+  readonly warnings: readonly BillWarning[];
+}
+
+/**
+ * Rules §4, changes during the term (John, 5 Dec 2026). A new discount is the last one
+ * applied, so it is the one cut when its scope runs out; discounts on the bill never
+ * shrink. A new line lets the discounts on the bill take what they asked for: a
+ * percentage grows with its scope's gross, and a discount for that item or one that was
+ * cut takes what it can, the extra coming off by the discount's own split.
+ */
+export function extendBill(bill: Bill, change: BillChange): BillExtension {
   const warnings: BillWarning[] = [];
+  if (change.kind === 'add_discount') {
+    const slots = slotsFor(bill.charges, bill.discounts);
+    const applied = applyOne(slots, change.discount, warnings);
+    return {
+      bill: assemble(bill.charges, [...bill.discounts, applied], bill.broughtForwardKobo, warnings),
+      addedCharges: [],
+      addedDiscounts: [applied],
+      warnings,
+    };
+  }
 
-  const itemFirst = [
-    ...requested.filter((d) => d.scope.kind === 'item'),
-    ...requested.filter((d) => d.scope.kind === 'bill'),
-  ];
-
-  for (const discount of itemFirst) {
-    if (discount.value < 0n) throw new RangeError('A discount cannot be negative.');
-    const warn = (code: BillWarning['code'], message: string) =>
-      warnings.push({ code, discountTypeId: discount.discountTypeId, message });
-
-    let targets: Slot[] = [];
-    if (discount.scope.kind === 'item') {
-      const { feeItemId } = discount.scope;
-      const slot = slots.find((candidate) => candidate.charge.feeItemId === feeItemId);
-      if (slot === undefined) {
-        warn(
-          'item_not_on_bill',
-          `${discount.description} is for an item that is not on this bill.`,
-        );
-      } else if (!slot.charge.discountable) {
-        warn('not_discountable', `${slot.charge.description} cannot be discounted.`);
-      } else {
-        targets = [slot];
-      }
-    } else {
-      targets = slots.filter((slot) => slot.charge.discountable);
-    }
-
-    // Percentages work on the gross of the scope, never on what earlier discounts left.
-    const grossBase = sumKobo(targets.map((slot) => slot.charge.amountKobo));
-    const requestedKobo =
-      discount.valueKind === 'percent' ? percentOf(grossBase, discount.value) : discount.value;
+  if (bill.charges.some((charge) => charge.feeItemId === change.line.feeItemId)) {
+    throw new RangeError('This item is already on the bill.');
+  }
+  const added = toCharge(change.line, bill.charges.length);
+  const charges = [...bill.charges, added];
+  const slots = slotsFor(charges, bill.discounts);
+  const addedDiscounts: AppliedDiscount[] = [];
+  const discounts = bill.discounts.map((discount) => {
+    const targets = slots.filter((slot) => inScope(slot.charge, discount.scope));
+    const requestedKobo = requestedFor(
+      discount,
+      targets.map((slot) => slot.charge),
+    );
+    const wanted = requestedKobo - discount.amountKobo;
     const available = sumKobo(targets.map((slot) => slot.left));
-    const amountKobo = minKobo(requestedKobo, available);
-    const cut = amountKobo < requestedKobo;
-    if (cut && targets.length > 0) {
-      warn('discount_cut', `${discount.description} was cut to fit what is left on the bill.`);
-    } else if (cut) {
-      warn('discount_cut', `${discount.description} has nothing on this bill it can apply to.`);
-    }
+    const extra = minKobo(wanted, available);
+    if (extra <= 0n) return discount;
 
-    const taken = shareOut(amountKobo, targets, discount.scope);
+    const taken = topUp(extra, requestedKobo, discount, targets);
     const shares: DiscountShare[] = [];
     for (const slot of targets) {
       const share = taken.get(slot) as bigint;
       slot.left -= share;
       if (share > 0n) shares.push({ feeItemId: slot.charge.feeItemId, amountKobo: share });
     }
-
-    discounts.push({
-      discountTypeId: discount.discountTypeId,
-      description: discount.description,
-      scope: discount.scope,
-      isOneOffWaiver: discount.isOneOffWaiver ?? false,
-      requestedKobo,
-      amountKobo,
-      cut,
+    addedDiscounts.push({
+      ...discount,
+      requestedKobo: wanted,
+      amountKobo: extra,
+      cut: extra < wanted,
       shares,
     });
+    const amountKobo = discount.amountKobo + extra;
+    return {
+      ...discount,
+      requestedKobo,
+      amountKobo,
+      cut: amountKobo < requestedKobo,
+      shares: inBillOrder(charges, [...discount.shares, ...shares]),
+    };
+  });
+  return {
+    bill: assemble(charges, discounts, bill.broughtForwardKobo, warnings),
+    addedCharges: [added],
+    addedDiscounts,
+    warnings,
+  };
+}
+
+function toCharge(line: BillLineInput, lineOrder: number): BillCharge {
+  if (line.amountKobo < 0n) throw new RangeError('A fee line cannot be negative.');
+  // Rules §5: discounts never apply to items sold from stock, whatever the flag says.
+  return { ...line, discountable: line.kind !== 'stock' && line.discountable, lineOrder };
+}
+
+function assemble(
+  charges: readonly BillCharge[],
+  discounts: readonly AppliedDiscount[],
+  broughtForwardKobo: bigint,
+  warnings: readonly BillWarning[],
+): Bill {
+  const grossKobo = sumKobo(charges.map((charge) => charge.amountKobo));
+  const discountKobo = sumKobo(discounts.map((discount) => discount.amountKobo));
+  const netKobo = grossKobo - discountKobo;
+  return {
+    charges,
+    discounts,
+    grossKobo,
+    discountKobo,
+    netKobo,
+    broughtForwardKobo,
+    totalDueKobo: broughtForwardKobo + netKobo,
+    warnings,
+  };
+}
+
+function inScope(charge: BillCharge, scope: DiscountScope): boolean {
+  return charge.discountable && (scope.kind === 'bill' || charge.feeItemId === scope.feeItemId);
+}
+
+/** Percentages work on the gross of the scope, never on what earlier discounts left. */
+function requestedFor(
+  discount: Pick<DiscountInput, 'valueKind' | 'value'>,
+  targets: readonly BillCharge[],
+): bigint {
+  const grossBase = sumKobo(targets.map((charge) => charge.amountKobo));
+  return discount.valueKind === 'percent' ? percentOf(grossBase, discount.value) : discount.value;
+}
+
+/** Shares listed in bill order, one per fee item. */
+function inBillOrder(
+  charges: readonly BillCharge[],
+  shares: readonly DiscountShare[],
+): DiscountShare[] {
+  return charges.flatMap((charge) => {
+    const amountKobo = sumKobo(
+      shares.filter((share) => share.feeItemId === charge.feeItemId).map((s) => s.amountKobo),
+    );
+    return amountKobo > 0n ? [{ feeItemId: charge.feeItemId, amountKobo }] : [];
+  });
+}
+
+/** What each line still has to be discounted, after the discounts already on it. */
+function slotsFor(charges: readonly BillCharge[], discounts: readonly AppliedDiscount[]): Slot[] {
+  return charges.map((charge) => {
+    const used = sumKobo(
+      discounts.flatMap((discount) =>
+        discount.shares
+          .filter((share) => share.feeItemId === charge.feeItemId)
+          .map((share) => share.amountKobo),
+      ),
+    );
+    return { charge, left: charge.discountable ? charge.amountKobo - used : 0n };
+  });
+}
+
+/**
+ * Rules §5. Applies one discount to what is left on the lines, and takes it off them.
+ * A scope never goes below zero: the discount that would take it there is cut to fit.
+ */
+function applyOne(
+  slots: Slot[],
+  discount: DiscountInput,
+  warnings: BillWarning[],
+): AppliedDiscount {
+  if (discount.value < 0n) throw new RangeError('A discount cannot be negative.');
+  const warn = (code: BillWarning['code'], message: string) =>
+    warnings.push({ code, discountTypeId: discount.discountTypeId, message });
+
+  let targets: Slot[] = [];
+  if (discount.scope.kind === 'item') {
+    const { feeItemId } = discount.scope;
+    const slot = slots.find((candidate) => candidate.charge.feeItemId === feeItemId);
+    if (slot === undefined) {
+      warn('item_not_on_bill', `${discount.description} is for an item that is not on this bill.`);
+    } else if (!slot.charge.discountable) {
+      warn('not_discountable', `${slot.charge.description} cannot be discounted.`);
+    } else {
+      targets = [slot];
+    }
+  } else {
+    targets = slots.filter((slot) => slot.charge.discountable);
   }
-  return { discounts, warnings };
+
+  const requestedKobo = requestedFor(
+    discount,
+    targets.map((slot) => slot.charge),
+  );
+  const available = sumKobo(targets.map((slot) => slot.left));
+  const amountKobo = minKobo(requestedKobo, available);
+  const cut = amountKobo < requestedKobo;
+  if (cut && targets.length > 0) {
+    warn('discount_cut', `${discount.description} was cut to fit what is left on the bill.`);
+  } else if (cut) {
+    warn('discount_cut', `${discount.description} has nothing on this bill it can apply to.`);
+  }
+
+  const taken = shareOut(amountKobo, targets, discount.scope);
+  const shares: DiscountShare[] = [];
+  for (const slot of targets) {
+    const share = taken.get(slot) as bigint;
+    slot.left -= share;
+    if (share > 0n) shares.push({ feeItemId: slot.charge.feeItemId, amountKobo: share });
+  }
+
+  return {
+    discountTypeId: discount.discountTypeId,
+    description: discount.description,
+    valueKind: discount.valueKind,
+    value: discount.value,
+    scope: discount.scope,
+    isOneOffWaiver: discount.isOneOffWaiver ?? false,
+    requestedKobo,
+    amountKobo,
+    cut,
+    shares,
+  };
+}
+
+/**
+ * Where a discount's growth comes from when a line is added. Top priority first works as
+ * always. By size (and an item discount) aims for the shares the discount would have if it
+ * were made now, so the extra lands on the lines that are short of their share; anything
+ * those lines cannot hold comes off the others by what they have left.
+ */
+function topUp(
+  extra: bigint,
+  requestedKobo: bigint,
+  discount: AppliedDiscount,
+  targets: readonly Slot[],
+): Map<Slot, bigint> {
+  if (discount.scope.kind === 'bill' && discount.scope.split === 'priority_first') {
+    return shareOut(extra, targets, discount.scope);
+  }
+  const ideal = splitByWeights(
+    requestedKobo,
+    targets.map((slot) => slot.charge.amountKobo),
+  );
+  const caps = targets.map((slot, index) => {
+    const has = sumKobo(
+      discount.shares
+        .filter((share) => share.feeItemId === slot.charge.feeItemId)
+        .map((share) => share.amountKobo),
+    );
+    return minKobo(maxKobo((ideal[index] as bigint) - has, 0n), slot.left);
+  });
+  const capTotal = sumKobo(caps);
+  if (extra <= capTotal) {
+    const parts = splitByWeights(extra, caps);
+    return new Map(targets.map((slot, index) => [slot, parts[index] as bigint]));
+  }
+  const rest = splitByWeights(
+    extra - capTotal,
+    targets.map((slot, index) => slot.left - (caps[index] as bigint)),
+  );
+  return new Map(
+    targets.map((slot, index) => [slot, (caps[index] as bigint) + (rest[index] as bigint)]),
+  );
 }
 
 interface Slot {
@@ -244,11 +454,27 @@ export function needsDiscountApproval(
 }
 
 /**
+ * Rules §5 for one discount being given, on a bill already made or one still to be made:
+ * a one-off waiver always needs approval; any other needs it when the bill's discounts,
+ * with it, add up to more than the threshold. A waiver approved earlier is not asked about
+ * again. `bill` is the bill with the new discount on it.
+ */
+export function discountNeedsApproval(
+  bill: Pick<Bill, 'discounts'>,
+  discount: Pick<DiscountInput, 'isOneOffWaiver'>,
+  options: { thresholdKobo?: bigint } = {},
+): boolean {
+  const threshold = options.thresholdKobo ?? DISCOUNT_APPROVAL_THRESHOLD_KOBO;
+  const total = sumKobo(bill.discounts.map((applied) => applied.amountKobo));
+  return (ONE_OFF_WAIVER_NEEDS_APPROVAL && discount.isOneOffWaiver === true) || total > threshold;
+}
+
+/**
  * The ledger entries a bill posts: one charge per line, and one discount entry per fee
  * item each discount reduces. Balance brought forward is never posted (rules §4).
  */
 export function billEntries(
-  bill: Bill,
+  bill: Pick<Bill, 'charges' | 'discounts'>,
   context: { termId: string; postedOn: IsoDate },
 ): LedgerEntryDraft[] {
   const charges: LedgerEntryDraft[] = bill.charges

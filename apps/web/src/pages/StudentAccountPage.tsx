@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import type { LocalData } from '../local/browser.js';
 import { lastPaymentId, schoolDetails, type School } from '../local/receipts.js';
+import { hasBillThisTerm, waitingRequests, type WaitingRequest } from '../local/bills.js';
 import { studentAccount, type HistoryRow, type StudentAccount } from '../local/students.js';
 import { usePrint } from '../print/PrintArea.js';
 import { ReceiptActions } from '../print/ReceiptActions.js';
@@ -21,6 +22,13 @@ import {
   Table,
   useMessages,
 } from '../ui/index.js';
+import {
+  ApplyDiscountDialog,
+  NoBillYet,
+  OptionalItemDialog,
+  WaitingRequests,
+  WithdrawDialog,
+} from './BillChanges.js';
 import { RecordPayment } from './RecordPayment.js';
 
 // docs/04 A2: everything about one student's money. A3 opens over it at /students/:id/pay.
@@ -31,7 +39,11 @@ interface Loaded {
   readonly account: StudentAccount;
   readonly school: School;
   readonly lastPayment: string | null;
+  readonly waiting: readonly WaitingRequest[];
+  readonly hasBill: boolean;
 }
+
+type Change = 'discount' | 'optional' | 'withdraw';
 
 export function OfficeOnly({ title, what }: { title: string; what?: string }) {
   return (
@@ -70,6 +82,7 @@ function AccountView({ local, paying }: { local: LocalData; paying: boolean }) {
   const [loaded, setLoaded] = useState<Loaded | null | 'missing'>(null);
   const [failed, setFailed] = useState(false);
   const [reprint, setReprint] = useState<string | null>(null);
+  const [change, setChange] = useState<Change | null>(null);
   const payButton = useRef<HTMLButtonElement>(null);
   const role = person?.role ?? 'accountant';
 
@@ -80,11 +93,13 @@ function AccountView({ local, paying }: { local: LocalData; paying: boolean }) {
         setLoaded('missing');
         return;
       }
-      const [school, lastPayment] = await Promise.all([
+      const [school, lastPayment, waiting, hasBill] = await Promise.all([
         schoolDetails(local.db),
         lastPaymentId(local.db, id),
+        waitingRequests(local.db, id),
+        hasBillThisTerm(local.db, id),
       ]);
-      setLoaded({ account, school, lastPayment });
+      setLoaded({ account, school, lastPayment, waiting, hasBill });
       setFailed(false);
     } catch {
       setFailed(true);
@@ -138,12 +153,23 @@ function AccountView({ local, paying }: { local: LocalData; paying: boolean }) {
     );
   }
 
-  const { account, school, lastPayment } = loaded;
+  const { account, school, lastPayment, waiting, hasBill } = loaded;
   const guardian = account.guardian;
   const balanceTone =
     account.balanceKobo > 0n ? 'owing' : account.balanceKobo < 0n ? 'credit' : 'paid';
   const canPay = canStart(role, 'payment.record');
   const canEdit = canStart(role, 'student.edit');
+  const active = account.status === 'active' && account.term !== null;
+  const changes = {
+    discount: active && canStart(role, 'discount.apply_small'),
+    optional: active && canStart(role, 'student.optional_items'),
+    withdraw: account.status === 'active' && canStart(role, 'student.withdraw'),
+  };
+  const saved = (message: string) => {
+    setChange(null);
+    notify(message);
+    void load();
+  };
 
   return (
     <div className="page">
@@ -193,7 +219,7 @@ function AccountView({ local, paying }: { local: LocalData; paying: boolean }) {
         >
           Print receipt
         </Button>
-        <MoreMenu studentId={account.id} canEdit={canEdit} />
+        <MoreMenu studentId={account.id} canEdit={canEdit} changes={changes} onChange={setChange} />
       </div>
 
       <section className={`balance balance--${balanceTone}`} aria-label="Balance">
@@ -201,13 +227,23 @@ function AccountView({ local, paying }: { local: LocalData; paying: boolean }) {
         <span className="balance__term">{account.term?.label ?? 'No term open'}</span>
       </section>
 
+      <WaitingRequests requests={waiting} />
+
       {account.term === null ? (
         <EmptyState title="This term's bill">
           No term is open yet. An Admin opens the term in Setup, then bills are made.
         </EmptyState>
+      ) : !hasBill ? (
+        <NoBillYet
+          local={local}
+          studentId={account.id}
+          termLabel={account.term.label}
+          canMake={account.status === 'active' && canStart(role, 'bill.generate')}
+          onMade={saved}
+        />
       ) : account.bill.length === 0 ? (
         <EmptyState title="This term's bill">
-          No bill for {account.term.label} yet. It appears here once bills are made for the term.
+          Nothing to pay on this term's bill. Its items and discounts come to ₦0.
         </EmptyState>
       ) : (
         <Table
@@ -292,6 +328,34 @@ function AccountView({ local, paying }: { local: LocalData; paying: boolean }) {
         )}
       </Dialog>
 
+      {change === 'discount' && (
+        <ApplyDiscountDialog
+          local={local}
+          studentId={account.id}
+          studentName={account.name}
+          onClose={() => setChange(null)}
+          onSaved={saved}
+        />
+      )}
+      {change === 'optional' && (
+        <OptionalItemDialog
+          local={local}
+          studentId={account.id}
+          onClose={() => setChange(null)}
+          onSaved={saved}
+        />
+      )}
+      {change === 'withdraw' && (
+        <WithdrawDialog
+          local={local}
+          role={role}
+          studentId={account.id}
+          studentName={account.name}
+          onClose={() => setChange(null)}
+          onSaved={saved}
+        />
+      )}
+
       {paying && canPay && (
         <RecordPayment
           local={local}
@@ -329,17 +393,25 @@ function HistoryDetail({ row }: { row: HistoryRow }) {
   );
 }
 
-const COMING_SOON = [
-  'Apply discount',
-  'Sign up for optional item',
-  'Sell stock item',
-  'Move credit',
-  'Request refund',
-  'Withdraw student',
-] as const;
+const COMING_SOON = ['Sell stock item', 'Move credit', 'Request refund'] as const;
+
+const CHANGES: readonly { change: Change; label: string }[] = [
+  { change: 'discount', label: 'Apply discount' },
+  { change: 'optional', label: 'Sign up for optional item' },
+];
 
 /** docs/04 A2 More. Items built in later steps show, disabled, with "Coming soon". */
-function MoreMenu({ studentId, canEdit }: { studentId: string; canEdit: boolean }) {
+function MoreMenu({
+  studentId,
+  canEdit,
+  changes,
+  onChange,
+}: {
+  studentId: string;
+  canEdit: boolean;
+  changes: Readonly<Record<Change, boolean>>;
+  onChange: (change: Change) => void;
+}) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -384,12 +456,35 @@ function MoreMenu({ studentId, canEdit }: { studentId: string; canEdit: boolean 
       </Button>
       {open && (
         <div className="menu menu--below" id="more-menu">
+          {CHANGES.filter((item) => changes[item.change]).map((item) => (
+            <button
+              key={item.change}
+              type="button"
+              onClick={() => {
+                setOpen(false);
+                onChange(item.change);
+              }}
+            >
+              {item.label}
+            </button>
+          ))}
           {COMING_SOON.map((label) => (
             <button key={label} type="button" disabled>
               {label}
               <span className="menu__soon">Coming soon</span>
             </button>
           ))}
+          {changes.withdraw && (
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false);
+                onChange('withdraw');
+              }}
+            >
+              Withdraw student
+            </button>
+          )}
           {canEdit && (
             <Link to={`/students/${studentId}/edit`}>
               <Pencil className="icon" strokeWidth={1.5} aria-hidden />
