@@ -131,13 +131,6 @@
   max-width: calc(var(--space-16) * 12);
 }
 
-@media print {
-  /* Print all bills: one bill on each page. */
-  .print-area .sheet + .sheet {
-    break-before: page;
-  }
-}
-
 /* A checkbox with its words beside it; the box is large enough to hit. */
 .check {
   display: flex;

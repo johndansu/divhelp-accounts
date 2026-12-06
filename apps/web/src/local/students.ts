@@ -1,4 +1,10 @@
-import { allocate, sumKobo, type EntryType, type LedgerEntry } from '@divhelp/accounting';
+import {
+  allocate,
+  owedBreakdown,
+  sumKobo,
+  type EntryType,
+  type LedgerEntry,
+} from '@divhelp/accounting';
 import {
   addStudentPayload,
   editStudentPayload,
@@ -143,6 +149,23 @@ export interface BillLine {
   readonly outstandingKobo: bigint;
 }
 
+/** One term of the breakdown for parents: only what is still unpaid. */
+export interface OwedTermLines {
+  readonly termId: string;
+  readonly label: string;
+  readonly owedKobo: bigint;
+  readonly lines: readonly BillLine[];
+}
+
+export interface SessionPayment {
+  readonly id: string;
+  readonly postedOn: string;
+  readonly receiptNo: string | null;
+  readonly method: string;
+  /** Positive: what was paid. */
+  readonly amountKobo: bigint;
+}
+
 export interface HistoryRow {
   readonly id: string;
   readonly postedOn: string;
@@ -171,6 +194,17 @@ export interface StudentAccount {
   readonly bill: readonly BillLine[];
   /** Every entry, newest first (docs/04 A2). */
   readonly history: readonly HistoryRow[];
+  /**
+   * The breakdown for parents (docs/04 A5, John 6 Dec 2026): what is still unpaid, oldest
+   * term first. The parts add up to `owedKobo`, the sum of the ledger.
+   */
+  readonly owed: {
+    readonly owedKobo: bigint;
+    readonly otherKobo: bigint;
+    readonly terms: readonly OwedTermLines[];
+  };
+  /** Payments this session that still stand, oldest first. */
+  readonly sessionPayments: readonly SessionPayment[];
 }
 
 export async function termLabel(db: LocalDb, termId: string): Promise<string> {
@@ -222,7 +256,7 @@ export async function studentAccount(
         };
 
   const [openTerm] = await db.all(`SELECT id FROM terms WHERE status = 'open' LIMIT 1`);
-  const terms = await db.all(`SELECT id FROM terms ORDER BY starts_on, id`);
+  const terms = await db.all(`SELECT id, session_id FROM terms ORDER BY starts_on, id`);
   const priorities = await db.all(`SELECT id, priority FROM fee_items`);
   const rows = await db.all(
     `SELECT e.id, e.term_id, e.entry_type, e.amount_kobo, e.posted_on, e.fee_item_id,
@@ -249,13 +283,14 @@ export async function studentAccount(
     feeItemId: nullable(row.fee_item_id),
     reversesEntryId: nullable(row.reverses_entry_id),
   }));
-  const allocation = allocate({
+  const allocationInput = {
     entries,
     termRank: new Map(terms.map((row, index) => [String(row.id), index])),
     feeItemPriority: new Map(
       priorities.map((row) => [String(row.id), Number(row.priority ?? Number.MAX_SAFE_INTEGER)]),
     ),
-  });
+  };
+  const allocation = allocate(allocationInput);
   const description = new Map(rows.map((row) => [String(row.id), text(row.line_description)]));
   const termId = openTerm === undefined ? null : String(openTerm.id);
   const bill: BillLine[] = allocation.charges
@@ -277,6 +312,45 @@ export async function studentAccount(
   for (const id of new Set(entries.map((entry) => entry.termId))) {
     labels.set(id, await termLabel(db, id));
   }
+
+  const breakdown = owedBreakdown(allocationInput);
+  const owed = {
+    owedKobo: breakdown.owedKobo,
+    otherKobo: breakdown.otherKobo,
+    terms: breakdown.terms.map((term) => ({
+      termId: term.termId,
+      label: labels.get(term.termId) ?? '',
+      owedKobo: term.owedKobo,
+      lines: term.lines.map((line) => ({
+        entryId: line.entryId,
+        description: description.get(line.entryId) || 'Charge',
+        netKobo: line.netKobo,
+        paidKobo: line.paidKobo,
+        outstandingKobo: line.outstandingKobo,
+      })),
+    })),
+  };
+
+  // This session: the open term's, or the latest term's when none is open.
+  const sessionOf = new Map(terms.map((row) => [String(row.id), text(row.session_id)]));
+  const sessionTermId = termId ?? (terms.length === 0 ? null : String(terms[terms.length - 1]?.id));
+  const session = sessionTermId === null ? null : sessionOf.get(sessionTermId);
+  const sessionPayments: SessionPayment[] = rows
+    .filter(
+      (row) =>
+        text(row.entry_type) === 'payment' &&
+        !reversalOf.has(String(row.id)) &&
+        session != null &&
+        sessionOf.get(text(row.term_id)) === session,
+    )
+    .map((row) => ({
+      id: String(row.id),
+      postedOn: text(row.posted_on),
+      receiptNo: nullable(row.receipt_no),
+      method: methodName(text(row.method)),
+      amountKobo: -wholeNumber(row.amount_kobo ?? 0),
+    }))
+    .reverse();
 
   // A bill's charges and discounts read as one row, as on the printed bill (docs/04 A2).
   const history: HistoryRow[] = [];
@@ -346,7 +420,22 @@ export async function studentAccount(
         : { id: termId, label: labels.get(termId) ?? (await termLabel(db, termId)) },
     bill,
     history,
+    owed,
+    sessionPayments,
   };
+}
+
+/** Printing in bulk: the accounts in the order given, skipping any this PC no longer has. */
+export async function studentAccounts(
+  db: LocalDb,
+  studentIds: readonly string[],
+): Promise<StudentAccount[]> {
+  const accounts: StudentAccount[] = [];
+  for (const id of studentIds) {
+    const account = await studentAccount(db, id);
+    if (account !== null) accounts.push(account);
+  }
+  return accounts;
 }
 
 function describe(row: Row, type: string): { kind: string; detail: string } {

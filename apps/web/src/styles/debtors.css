@@ -24,15 +24,3 @@
   font-size: var(--text-md);
   color: var(--ink-2);
 }
-
-.debtor-name {
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-
-/* The name opens the account: tall enough to tap (44 px, docs/05), like other row links. */
-.debtor-name > a {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--control-height);
-}

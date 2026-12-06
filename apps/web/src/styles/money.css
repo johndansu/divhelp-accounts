@@ -15,6 +15,12 @@
   gap: var(--space-1);
 }
 
+/* A part with its own quieter action beside the heading. */
+.money__part-head--action {
+  grid-template-columns: 1fr auto;
+  align-items: center;
+}
+
 .money__part-head h2 {
   display: flex;
   align-items: center;

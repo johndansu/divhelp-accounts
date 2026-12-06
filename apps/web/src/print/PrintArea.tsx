@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { useMessages } from '../ui/Toast.js';
 import './print.css';
 
 /**
@@ -31,4 +32,38 @@ export function usePrint(): {
   const area =
     page === null ? null : createPortal(<div className="print-area">{page}</div>, document.body);
   return { print, area };
+}
+
+/**
+ * Printing many sheets at once (bills for a class or the school, breakdowns, a day's
+ * receipts). The sheets are read from this PC's copy first, which takes a moment for a whole
+ * school, so the button that started it shows it is busy. `job` names that button.
+ */
+export function usePrintMany(): {
+  readonly area: ReactNode;
+  readonly busy: string | null;
+  readonly printMany: (job: string, sheets: () => Promise<readonly ReactNode[]>) => Promise<void>;
+} {
+  const { print, area } = usePrint();
+  const { notify } = useMessages();
+  const [busy, setBusy] = useState<string | null>(null);
+
+  const printMany = useCallback(
+    async (job: string, sheets: () => Promise<readonly ReactNode[]>) => {
+      setBusy(job);
+      try {
+        const pages = await sheets();
+        if (pages.length === 0) notify('There is nothing to print.', { tone: 'error' });
+        else print(<>{pages}</>);
+      } catch {
+        notify('The pages could not be got ready. Nothing has been lost; try again.', {
+          tone: 'error',
+        });
+      } finally {
+        setBusy(null);
+      }
+    },
+    [print, notify],
+  );
+  return { area, busy, printMany };
 }

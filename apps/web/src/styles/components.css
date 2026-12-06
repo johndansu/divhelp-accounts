@@ -566,3 +566,16 @@ select.field__control {
 .link-list .muted {
   font-weight: 400;
 }
+
+/* A student's name in a table row opens their account: tall enough to tap (44 px, docs/05),
+   with any badge wrapping beside it. */
+.name-cell {
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.name-cell > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-height);
+}

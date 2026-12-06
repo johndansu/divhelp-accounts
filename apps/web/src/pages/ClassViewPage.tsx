@@ -1,18 +1,19 @@
 import { formatBalance, formatNaira, kobo } from '@divhelp/shared';
-import { Printer } from 'lucide-react';
+import { FileText, Printer } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import type { LocalData } from '../local/browser.js';
 import { classView, type ClassView } from '../local/classes.js';
 import { schoolDetails } from '../local/receipts.js';
-import { studentAccount, type StudentAccount } from '../local/students.js';
-import { usePrint } from '../print/PrintArea.js';
-import { BillSheet } from '../print/sheets.js';
+import { studentAccounts } from '../local/students.js';
+import { usePrintMany } from '../print/PrintArea.js';
+import { BillSheet, BreakdownSheet } from '../print/sheets.js';
 import { useSession } from '../session/session.js';
 import { Button, EmptyState, ErrorState, Skeleton, StatusBadge, Table } from '../ui/index.js';
 import { OfficeOnly } from './StudentAccountPage.js';
 
 // docs/04 A4: one class and all its bills. Main action: Print all bills, one bill a page.
+// Print breakdowns gives each family that owes what is still unpaid (John, 6 Dec 2026).
 
 const money = (amount: bigint) => formatNaira(kobo(amount));
 
@@ -24,10 +25,9 @@ export function ClassViewPage() {
 
 function ClassScreen({ local }: { local: LocalData }) {
   const { id = '' } = useParams();
-  const { print, area } = usePrint();
+  const { area, busy, printMany } = usePrintMany();
   const [view, setView] = useState<ClassView | null | 'missing'>(null);
   const [failed, setFailed] = useState(false);
-  const [printing, setPrinting] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -44,26 +44,23 @@ function ClassScreen({ local }: { local: LocalData }) {
     return local.engine.onChange(() => void load());
   }, [local, load]);
 
-  async function printAll(current: ClassView) {
-    setPrinting(true);
-    try {
+  const printBills = (current: ClassView) =>
+    printMany('bills', async () => {
       const school = await schoolDetails(local.db);
-      const accounts: StudentAccount[] = [];
-      for (const row of current.rows.filter((r) => r.billKobo !== null)) {
-        const account = await studentAccount(local.db, row.studentId);
-        if (account !== null) accounts.push(account);
-      }
-      print(
-        <>
-          {accounts.map((account) => (
-            <BillSheet key={account.id} account={account} school={school} />
-          ))}
-        </>,
-      );
-    } finally {
-      setPrinting(false);
-    }
-  }
+      const ids = current.rows.filter((row) => row.billKobo !== null).map((row) => row.studentId);
+      return (await studentAccounts(local.db, ids)).map((account) => (
+        <BillSheet key={account.id} account={account} school={school} />
+      ));
+    });
+
+  const printBreakdowns = (current: ClassView) =>
+    printMany('breakdowns', async () => {
+      const school = await schoolDetails(local.db);
+      const ids = current.rows.filter((row) => row.balanceKobo > 0n).map((row) => row.studentId);
+      return (await studentAccounts(local.db, ids)).map((account) => (
+        <BreakdownSheet key={account.id} account={account} school={school} />
+      ));
+    });
 
   if (failed) {
     return (
@@ -99,6 +96,7 @@ function ClassScreen({ local }: { local: LocalData }) {
   }
 
   const billed = view.rows.filter((row) => row.billKobo !== null).length;
+  const owing = view.rows.filter((row) => row.balanceKobo > 0n).length;
   return (
     <div className="page">
       <div className="page-head">
@@ -109,16 +107,27 @@ function ClassScreen({ local }: { local: LocalData }) {
             {view.rows.length === 1 ? 'student' : 'students'}
           </p>
         </div>
-        <Button
-          variant="primary"
-          icon={Printer}
-          disabled={billed === 0}
-          busy={printing}
-          busyLabel="Getting the bills ready…"
-          onClick={() => void printAll(view)}
-        >
-          Print all bills
-        </Button>
+        <div className="row">
+          <Button
+            icon={FileText}
+            disabled={owing === 0 || busy !== null}
+            busy={busy === 'breakdowns'}
+            busyLabel="Getting the breakdowns ready…"
+            onClick={() => void printBreakdowns(view)}
+          >
+            Print breakdowns
+          </Button>
+          <Button
+            variant="primary"
+            icon={Printer}
+            disabled={billed === 0 || busy !== null}
+            busy={busy === 'bills'}
+            busyLabel="Getting the bills ready…"
+            onClick={() => void printBills(view)}
+          >
+            Print all bills
+          </Button>
+        </div>
       </div>
 
       <dl className="class-totals" aria-label="Class totals">
@@ -150,7 +159,7 @@ function ClassScreen({ local }: { local: LocalData }) {
               key: 'name',
               header: 'Student',
               cell: (row) => (
-                <span className="row">
+                <span className="row name-cell">
                   <Link to={`/students/${row.studentId}`}>{row.name}</Link>
                   {row.left && <StatusBadge status="left">Left school</StatusBadge>}
                 </span>

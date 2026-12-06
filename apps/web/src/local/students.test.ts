@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { LocalDb } from './db.js';
 import { SyncEngine } from './engine.js';
 import { recordPayment } from './payments.js';
+import { receiptsRecordedOn } from './receipts.js';
 import { insertRow } from './schema.js';
 import {
   acknowledgeRefusedEdit,
@@ -251,6 +252,64 @@ describe('the student account (docs/04 A2)', () => {
       ['Bill', 15_000_000n, null],
     ]);
     expect(account?.history[0]?.detail).toBe('Bank transfer · GTBank Fees · FT123');
+
+    // The breakdown for parents: what is still unpaid, and this session's payments.
+    expect(account?.owed).toEqual({
+      owedKobo: 10_000_000n,
+      otherKobo: 0n,
+      terms: [
+        {
+          termId: IDS.term,
+          label: 'First Term 2026/2027',
+          owedKobo: 10_000_000n,
+          lines: [
+            {
+              entryId: IDS.charge,
+              description: 'Tuition',
+              netKobo: 15_000_000n,
+              paidKobo: 5_000_000n,
+              outstandingKobo: 10_000_000n,
+            },
+          ],
+        },
+      ],
+    });
+    expect(account?.sessionPayments).toMatchObject([
+      {
+        postedOn: '2026-11-30',
+        receiptNo: 'A-000001',
+        method: 'Bank transfer',
+        amountKobo: 5_000_000n,
+      },
+    ]);
+  });
+
+  it('finds every receipt recorded on a day, for Print receipts for a day', async () => {
+    const pay = (reference: string) =>
+      recordPayment(
+        db,
+        {
+          studentId: IDS.amaka,
+          amountKobo: 1_000_000n,
+          postedOn: '2026-11-28',
+          method: 'bank_transfer',
+          moneyAccountId: IDS.bank,
+          reference,
+        },
+        ada,
+        clock,
+      );
+    await pay('FT1');
+    await pay('FT2');
+    clock = new Date('2026-12-01T12:00:00Z');
+    await pay('FT3');
+    // Recorded on 30 November, though dated 28 November.
+    const day = await receiptsRecordedOn(db, '2026-11-30');
+    expect(day.map((receipt) => [receipt.receiptNo, receipt.reference])).toEqual([
+      ['A-000001', 'FT1'],
+      ['A-000002', 'FT2'],
+    ]);
+    expect(await receiptsRecordedOn(db, '2026-11-29')).toEqual([]);
   });
 
   it('is null for a student this PC does not have', async () => {
