@@ -153,6 +153,8 @@ function PaymentForm({
   const [reason, setReason] = useState('');
   const [problems, setProblems] = useState<Problems>({});
   const [busy, setBusy] = useState(false);
+  // Enter pressed before "Paid into" has its accounts: save once they are in, not refuse.
+  const [waiting, setWaiting] = useState(false);
   const form = useRef<HTMLFormElement>(null);
   const amountBox = useRef<HTMLInputElement>(null);
 
@@ -184,6 +186,16 @@ function PaymentForm({
     setAccountId((last ?? choices[0])?.id ?? '');
     // choices comes from accounts and kind; accountId changing by hand must not re-run this.
   }, [accounts, kind, remembered]);
+
+  // The account is ready once it is one of the choices (or there are none to choose).
+  const accountReady =
+    accounts !== null &&
+    (choices.length === 0 || choices.some((account) => account.id === accountId));
+  useEffect(() => {
+    if (!waiting || !accountReady) return;
+    setWaiting(false);
+    form.current?.requestSubmit();
+  }, [waiting, accountReady]);
 
   // Rules §6: the same reference into the same account is warned about as it is typed.
   useEffect(() => {
@@ -274,6 +286,10 @@ function PaymentForm({
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (busy) return;
+    if (!accountReady) {
+      setWaiting(true);
+      return;
+    }
     const found = check();
     setProblems(found);
     if (Object.keys(found).length > 0) {
@@ -503,7 +519,7 @@ function PaymentForm({
         <Button variant="secondary" onClick={onCancel} disabled={busy}>
           Cancel
         </Button>
-        <Button type="submit" variant="primary" busy={busy} busyLabel="Saving…">
+        <Button type="submit" variant="primary" busy={busy || waiting} busyLabel="Saving…">
           Save payment
         </Button>
       </div>
