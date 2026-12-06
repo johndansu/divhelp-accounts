@@ -16,13 +16,23 @@ export default defineConfig({
         background_color: '#F3F2EF',
         display: 'standalone',
         start_url: '/',
-        // App icons come once the school logo is settled (docs/05, DECIDE on brand colours).
-        icons: [],
+        // Interim icons from the menu's "D" mark, so the Proprietor can put the app on his
+        // home screen (prompt 13). Swap for the school logo once it is settled (docs/05).
+        icons: [
+          { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
+          { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' },
+          {
+            src: '/icons/icon-maskable-512.png',
+            sizes: '512x512',
+            type: 'image/png',
+            purpose: 'maskable',
+          },
+        ],
       },
       workbox: {
         // Fonts are self-hosted and precached so the app looks the same offline, and so is
         // sqlite3.wasm: the PC's database must open with no connection (docs/06).
-        globPatterns: ['**/*.{js,css,html,woff2,wasm}'],
+        globPatterns: ['**/*.{js,css,html,woff2,wasm,png}'],
       },
     }),
   ],
@@ -43,6 +53,8 @@ export default defineConfig({
     // Some office PCs run Windows 7 or 8.1, where Chrome and Edge stop at 109 (CLAUDE.md).
     // tsconfig keeps the JavaScript library at ES2022 for the same reason.
     target: ['chrome109', 'edge109'],
+    // Read by scripts/check-bundle.mjs, which keeps the Proprietor's screens under 200 KB.
+    manifest: true,
   },
   // SQLite ships its own WebAssembly file, which Vite's pre-bundling would lose.
   optimizeDeps: { exclude: ['@sqlite.org/sqlite-wasm'] },

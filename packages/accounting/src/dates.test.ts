@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  addDays,
   daysEmployedInMonth,
   daysInMonth,
   isOnOrBetween,
@@ -7,6 +8,7 @@ import {
   monthOf,
   parseIsoDate,
   parseYearMonth,
+  weekStart,
 } from './dates.js';
 
 describe('parseIsoDate', () => {
@@ -73,5 +75,20 @@ describe('daysEmployedInMonth', () => {
   it('is zero when they joined after, or left before, the month', () => {
     expect(daysEmployedInMonth('2026-10', '2026-11-01', null)).toBe(0);
     expect(daysEmployedInMonth('2026-10', '2020-01-01', '2026-09-30')).toBe(0);
+  });
+});
+
+describe('addDays and weekStart', () => {
+  it('moves across months and years', () => {
+    expect(addDays('2026-12-31', 1)).toBe('2027-01-01');
+    expect(addDays('2026-03-01', -1)).toBe('2026-02-28');
+    expect(addDays('2026-09-08', 0)).toBe('2026-09-08');
+  });
+
+  it('finds the Monday on or before a date', () => {
+    expect(weekStart('2026-12-07')).toBe('2026-12-07'); // a Monday
+    expect(weekStart('2026-12-06')).toBe('2026-11-30'); // a Sunday counts in the week before
+    expect(weekStart('2026-12-09')).toBe('2026-12-07'); // a Wednesday
+    expect(weekStart('2027-01-02')).toBe('2026-12-28'); // a Saturday, across the year
   });
 });

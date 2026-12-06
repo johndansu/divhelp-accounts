@@ -1,0 +1,225 @@
+/* The Proprietor's screens (docs/04 B1 to B4) and Approvals (A10, B2): a ledger on a phone.
+   Ruled lists of figures, tabular numbers, one progress bar labelled in words. No cards.
+   Only tokens from tokens.css. */
+
+/* The way back above a title: a full-size target on a phone. */
+.back-link {
+  min-height: var(--control-height);
+  justify-self: start;
+}
+
+.dash__head {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.dash__part {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.dash__part h2 {
+  font-size: var(--text-lg);
+}
+
+/* The term's one headline: collected, of expected, then the bar. */
+.dash__headline {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.dash__collected {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2) var(--space-3);
+  margin: 0;
+}
+
+.dash__big {
+  font-family: var(--font-heading);
+  font-weight: 700;
+  font-size: var(--text-2xl);
+  color: var(--primary-900);
+  text-align: left;
+}
+
+.dash__of {
+  color: var(--ink-2);
+}
+
+.dash__bar-line {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.dash__bar {
+  display: block;
+  height: var(--space-3);
+  background: var(--bg);
+  border: var(--rule) solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+.dash__bar-fill {
+  display: block;
+  height: 100%;
+  background: var(--primary-700);
+}
+
+.dash__bar-words {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A ruled list of lines; each line a 44 px target that opens what makes it up. */
+.dash__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: var(--rule) solid var(--line);
+}
+
+.dash__list > li {
+  border-bottom: var(--rule) solid var(--line);
+}
+
+.dash__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  min-height: var(--control-height);
+  padding: var(--space-2) 0;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+a.dash__row:hover .dash__label {
+  text-decoration: underline;
+}
+
+/* A line that opens nothing: no arrow column. */
+.dash__row--still {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.dash__label {
+  display: grid;
+  gap: var(--space-1);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.dash__detail {
+  font-weight: 400;
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+}
+
+.dash__amount {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.dash__go {
+  color: var(--ink-3);
+}
+
+/* A class line carries a thin bar of its own under the words. */
+.dash__row--class .dash__bar--small {
+  grid-column: 1 / -1;
+  height: var(--space-2);
+}
+
+.dash__foot {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+  padding-top: var(--space-4);
+  border-top: var(--rule) solid var(--line);
+}
+
+/* Approvals (docs/04 A10, B2): each request a ruled entry, its decision buttons under it. */
+.approvals__part {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.approvals__part h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.approvals__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: var(--rule) solid var(--line);
+  max-width: 65ch;
+}
+
+.approval {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-4) 0;
+  border-bottom: var(--rule) solid var(--line);
+}
+
+.approval__head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: var(--space-3);
+}
+
+.approval__what {
+  font-family: var(--font-body);
+  font-size: var(--text-md);
+  font-weight: 600;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.approval__amount {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.approval__who,
+.approval__reason {
+  margin: 0;
+}
+
+.approval__actions {
+  padding-top: var(--space-1);
+}
+
+/* Approval thresholds. */
+.thresholds {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  max-width: 65ch;
+}
+
+.thresholds > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-3);
+  padding-bottom: var(--space-3);
+  border-bottom: var(--rule) solid var(--line);
+}
+
+.thresholds dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+.thresholds-form {
+  max-width: 65ch;
+}

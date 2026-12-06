@@ -37,6 +37,9 @@ export function useSyncStatus(): { status: SyncStatus | null; now: Date } {
   return { status, now };
 }
 
+/** Sent after a decision, so the count on the tab and in the top bar moves at once. */
+export const APPROVALS_CHANGED = 'divhelp:approvals-changed';
+
 interface ApprovalRow {
   readonly status: string;
   readonly requestedById: string;
@@ -77,11 +80,13 @@ export function useApprovalsCount(): number | null {
     const stop = local?.engine.onChange(refresh);
     const timer = window.setInterval(refresh, 60_000);
     window.addEventListener('focus', refresh);
+    window.addEventListener(APPROVALS_CHANGED, refresh);
     return () => {
       live = false;
       stop?.();
       window.clearInterval(timer);
       window.removeEventListener('focus', refresh);
+      window.removeEventListener(APPROVALS_CHANGED, refresh);
     };
   }, [person, local, me]);
   return count;

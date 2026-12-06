@@ -97,3 +97,17 @@ export function previousMonth(month: YearMonth): YearMonth {
     ? `${year - 1}-12`
     : `${year}-${String(monthNumber - 1).padStart(2, '0')}`;
 }
+
+/** A date some whole days later (or earlier, when negative): "2026-12-31" + 1 → "2027-01-01". */
+export function addDays(date: IsoDate, days: number): IsoDate {
+  const { year, month, day } = parseIsoDate(date);
+  return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10);
+}
+
+/** The Monday on or before a date: the start of "this week" (rules §15, John 6 Dec 2026). */
+export function weekStart(date: IsoDate): IsoDate {
+  const { year, month, day } = parseIsoDate(date);
+  // getUTCDay: Sunday 0, Monday 1 … Saturday 6.
+  const weekday = new Date(Date.UTC(year, month - 1, day)).getUTCDay();
+  return addDays(date, -((weekday + 6) % 7));
+}

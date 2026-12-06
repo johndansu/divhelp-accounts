@@ -8,6 +8,7 @@ export * from './assets.js';
 export * from './billing.js';
 export * from './bills.js';
 export * from './credit.js';
+export * from './dashboard.js';
 export * from './dates.js';
 export * from './defaults.js';
 export * from './inventory.js';

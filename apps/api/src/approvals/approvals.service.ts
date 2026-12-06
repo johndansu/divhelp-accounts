@@ -13,12 +13,12 @@ import {
   type Action,
   type ApprovalKind,
 } from '@divhelp/shared';
-import { and, desc, eq } from 'drizzle-orm';
+import { and, desc, eq, inArray } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { Actor } from '../auth/actor.js';
 import { writeAudit } from '../audit/audit.js';
 import { Database, type Tx } from '../db/database.js';
-import { approvals, users } from '../db/schema/index.js';
+import { approvals, ledgerEntries, students, users } from '../db/schema/index.js';
 
 export type ApprovalRow = typeof approvals.$inferSelect;
 
@@ -196,10 +196,10 @@ export class ApprovalsService {
     });
   }
 
-  private list(where: ReturnType<typeof eq>) {
+  private async list(where: ReturnType<typeof eq>) {
     const requester = alias(users, 'requester');
     const decider = alias(users, 'decider');
-    return this.database.db
+    const rows = await this.database.db
       .select({
         id: approvals.id,
         kind: approvals.kind,
@@ -220,6 +220,43 @@ export class ApprovalsService {
       .where(where)
       .orderBy(desc(approvals.requestedAt))
       .limit(200);
+    return this.withReversalDetails(rows);
+  }
+
+  /**
+   * A reversal request carries only its reason, so the Approvals screen (docs/04 A10) would
+   * not say what is being reversed. The entry's type, amount and student are added here.
+   */
+  private async withReversalDetails<
+    Row extends { kind: string; entityId: string; payload: unknown },
+  >(rows: Row[]): Promise<Row[]> {
+    const ids = rows.filter((row) => row.kind === 'reversal').map((row) => row.entityId);
+    if (ids.length === 0) return rows;
+    const entries = await this.database.db
+      .select({
+        id: ledgerEntries.id,
+        entryType: ledgerEntries.entryType,
+        amountKobo: ledgerEntries.amountKobo,
+        firstName: students.firstName,
+        lastName: students.lastName,
+      })
+      .from(ledgerEntries)
+      .innerJoin(students, eq(students.id, ledgerEntries.studentId))
+      .where(inArray(ledgerEntries.id, ids));
+    const byId = new Map(entries.map((entry) => [entry.id, entry]));
+    return rows.map((row) => {
+      const entry = row.kind === 'reversal' ? byId.get(row.entityId) : undefined;
+      if (entry === undefined) return row;
+      return {
+        ...row,
+        payload: {
+          ...(row.payload as object),
+          entryType: entry.entryType,
+          amountKobo: entry.amountKobo.toString(),
+          studentName: `${entry.firstName} ${entry.lastName}`,
+        },
+      };
+    });
   }
 }
 

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, type ReactNode } from 'react';
+import { lazy, Suspense, useCallback, useEffect, type ComponentType, type ReactNode } from 'react';
 import {
   createBrowserRouter,
   Navigate,
@@ -8,31 +8,7 @@ import {
   type RouteObject,
 } from 'react-router';
 import { ChangePasswordPage } from './pages/ChangePasswordPage.js';
-import { ClassViewPage } from './pages/ClassViewPage.js';
-import { DebtorsPage } from './pages/DebtorsPage.js';
-import { AccountPage, BankBalances } from './pages/money/BankBalances.js';
-import { MoneyList } from './pages/money/MoneyLists.js';
-import { MoneyOverview } from './pages/money/MoneyOverview.js';
 import { NotAllowed, NotFound, Placeholder } from './pages/Placeholder.js';
-import { LoansPage } from './pages/salaries/LoansPage.js';
-import { PayrollPage } from './pages/salaries/PayrollPage.js';
-import { StaffPage } from './pages/salaries/StaffPage.js';
-import { SetupPage } from './pages/SetupPage.js';
-import { DiscountTypesPage } from './pages/setup/DiscountTypesPage.js';
-import { FeesSetupPage } from './pages/setup/FeesSetupPage.js';
-import { PaySetupPage } from './pages/setup/PaySetupPage.js';
-import { StartTermPage } from './pages/setup/StartTermPage.js';
-import { TermsSetupPage } from './pages/setup/TermsSetupPage.js';
-import { AssetCategoriesSetupPage } from './pages/setup/AssetCategoriesSetupPage.js';
-import { StockItemsSetupPage } from './pages/setup/StockItemsSetupPage.js';
-import { AssetPage } from './pages/stock/AssetPage.js';
-import { AssetsPage } from './pages/stock/AssetsPage.js';
-import { StockCountPage } from './pages/stock/StockCountPage.js';
-import { StockPage } from './pages/stock/StockPage.js';
-import { StudentAccountPage } from './pages/StudentAccountPage.js';
-import { StudentFormPage } from './pages/StudentFormPage.js';
-import { StudentsHome } from './pages/StudentsHome.js';
-import { SyncStatusPage } from './pages/SyncStatusPage.js';
 import {
   BrokenScreen,
   LockScreen,
@@ -48,6 +24,88 @@ import { OfficeLayout, ProprietorLayout } from './shell/layouts.js';
 import { SCREENS, SETUP_PAGES, type Screen } from './shell/screens.js';
 import { MessagesProvider, Skeleton } from './ui/index.js';
 
+/**
+ * Every page loads on its own when first opened, so the Proprietor's phone never downloads
+ * the office screens or the PC's database code (prompt 13: under 200 KB on a weak connection).
+ */
+function page<M, K extends keyof M>(load: () => Promise<M>, name: K, office = true) {
+  if (office) OFFICE_PAGES.push(load);
+  return lazy(async () => ({ default: (await load())[name] as ComponentType<any> })); // eslint-disable-line @typescript-eslint/no-explicit-any
+}
+
+/** Every office page's loader, so an office PC can fetch them all while it is online. */
+const OFFICE_PAGES: (() => Promise<unknown>)[] = [];
+
+/**
+ * An office PC must open any screen with the cable out (CLAUDE.md rule 11), including ones
+ * not opened yet today. The service worker keeps every file once it is installed; this
+ * covers the first visit before that, by loading every office page as soon as the shell is
+ * up. The Proprietor's phone never loads them.
+ */
+function useOfficePagesReady(role: string | undefined) {
+  useEffect(() => {
+    if (role === undefined || role === 'proprietor') return;
+    for (const load of OFFICE_PAGES) void load().catch(() => undefined);
+  }, [role]);
+}
+
+const StudentsHome = page(() => import('./pages/StudentsHome.js'), 'StudentsHome');
+const StudentFormPage = page(() => import('./pages/StudentFormPage.js'), 'StudentFormPage');
+const StudentAccountPage = page(
+  () => import('./pages/StudentAccountPage.js'),
+  'StudentAccountPage',
+);
+const ClassViewPage = page(() => import('./pages/ClassViewPage.js'), 'ClassViewPage');
+const DebtorsPage = page(() => import('./pages/DebtorsPage.js'), 'DebtorsPage');
+const MoneyOverview = page(() => import('./pages/money/MoneyOverview.js'), 'MoneyOverview');
+const MoneyList = page(() => import('./pages/money/MoneyLists.js'), 'MoneyList');
+const BankBalances = page(() => import('./pages/money/BankBalances.js'), 'BankBalances');
+const AccountPage = page(() => import('./pages/money/BankBalances.js'), 'AccountPage');
+const PayrollPage = page(() => import('./pages/salaries/PayrollPage.js'), 'PayrollPage');
+const StaffPage = page(() => import('./pages/salaries/StaffPage.js'), 'StaffPage');
+const LoansPage = page(() => import('./pages/salaries/LoansPage.js'), 'LoansPage');
+const StockPage = page(() => import('./pages/stock/StockPage.js'), 'StockPage');
+const StockCountPage = page(() => import('./pages/stock/StockCountPage.js'), 'StockCountPage');
+const AssetsPage = page(() => import('./pages/stock/AssetsPage.js'), 'AssetsPage');
+const AssetPage = page(() => import('./pages/stock/AssetPage.js'), 'AssetPage');
+const SyncStatusPage = page(() => import('./pages/SyncStatusPage.js'), 'SyncStatusPage');
+const SetupPage = page(() => import('./pages/SetupPage.js'), 'SetupPage');
+const TermsSetupPage = page(() => import('./pages/setup/TermsSetupPage.js'), 'TermsSetupPage');
+const FeesSetupPage = page(() => import('./pages/setup/FeesSetupPage.js'), 'FeesSetupPage');
+const DiscountTypesPage = page(
+  () => import('./pages/setup/DiscountTypesPage.js'),
+  'DiscountTypesPage',
+);
+const PaySetupPage = page(() => import('./pages/setup/PaySetupPage.js'), 'PaySetupPage');
+const StartTermPage = page(() => import('./pages/setup/StartTermPage.js'), 'StartTermPage');
+const StockItemsSetupPage = page(
+  () => import('./pages/setup/StockItemsSetupPage.js'),
+  'StockItemsSetupPage',
+);
+const AssetCategoriesSetupPage = page(
+  () => import('./pages/setup/AssetCategoriesSetupPage.js'),
+  'AssetCategoriesSetupPage',
+);
+const ThresholdsSetupPage = page(
+  () => import('./pages/setup/ThresholdsSetupPage.js'),
+  'ThresholdsSetupPage',
+);
+const ApprovalsPage = page(() => import('./pages/ApprovalsPage.js'), 'ApprovalsPage');
+const OverviewPage = page(
+  () => import('./pages/proprietor/OverviewPage.js'),
+  'OverviewPage',
+  false,
+);
+const ClassPage = page(() => import('./pages/proprietor/DrillPages.js'), 'ClassPage', false);
+const FigurePage = page(() => import('./pages/proprietor/DrillPages.js'), 'FigurePage', false);
+const SearchPage = page(() => import('./pages/proprietor/SearchPages.js'), 'SearchPage', false);
+const StudentPage = page(() => import('./pages/proprietor/SearchPages.js'), 'StudentPage', false);
+const ProprietorThresholds = page(
+  () => import('./pages/proprietor/ThresholdsScreen.js'),
+  'ProprietorThresholds',
+  false,
+);
+
 /** Signed in, unlocked or not: the layout for the person's role, the lock over it when locked. */
 function Shell() {
   const session = useSession();
@@ -55,17 +113,22 @@ function Shell() {
   const { person, locked } = session;
   const onIdle = useCallback(() => session.lock(), [session]);
   useIdleLock(person !== null && locked === null, onIdle);
+  useOfficePagesReady(person?.role);
   if (person === null) return <StartingScreen />;
 
-  const page = <Outlet />;
+  const content = (
+    <Suspense fallback={<Skeleton label="Loading the page" lines={5} />}>
+      <Outlet />
+    </Suspense>
+  );
   return (
     <>
       {/* The page stays underneath while locked, so nothing typed is lost (docs/04). */}
       <div inert={locked !== null} aria-hidden={locked !== null || undefined}>
         {person.role === 'proprietor' ? (
-          <ProprietorLayout>{page}</ProprietorLayout>
+          <ProprietorLayout>{content}</ProprietorLayout>
         ) : (
-          <OfficeLayout person={person}>{page}</OfficeLayout>
+          <OfficeLayout person={person}>{content}</OfficeLayout>
         )}
       </div>
       {locked !== null && <LockScreen onOtherPerson={() => void navigate('/')} />}
@@ -142,6 +205,13 @@ function Built({ screen }: { screen: Screen }) {
   if (screen.path === '/stock/count') return <StockCountPage />;
   if (screen.path === '/stock/assets') return <AssetsPage />;
   if (screen.path === '/stock/assets/:id') return <AssetPage />;
+  if (screen.path === '/approvals') return <ApprovalsPage />;
+  if (screen.path === '/overview') return <OverviewPage />;
+  if (screen.path === '/overview/classes/:id') return <ClassPage />;
+  if (screen.path === '/overview/figures/:figure') return <FigurePage />;
+  if (screen.path === '/search') return <SearchPage />;
+  if (screen.path === '/search/:id') return <StudentPage />;
+  if (screen.path === '/approvals/thresholds') return <ProprietorThresholds />;
   return <Placeholder screen={screen} />;
 }
 
@@ -152,6 +222,7 @@ const SETUP_BUILT: Record<string, () => ReactNode> = {
   '/setup/pay': () => <PaySetupPage />,
   '/setup/stock-items': () => <StockItemsSetupPage />,
   '/setup/asset-categories': () => <AssetCategoriesSetupPage />,
+  '/setup/thresholds': () => <ThresholdsSetupPage />,
 };
 
 function AdminOnly({ children }: { children: ReactNode }) {

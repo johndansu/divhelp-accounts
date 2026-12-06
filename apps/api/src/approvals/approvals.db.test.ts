@@ -178,6 +178,13 @@ describe('deciding a request', () => {
     const [pending] = (await as(proprietor).get('/approvals')).body.filter(
       (row: { entityId: string }) => row.entityId === payment.entryId,
     );
+    // The list says what is being reversed, so the Approvals screen can name it (docs/04 A10).
+    const student = seed.students.find((row) => row.id === payment.studentId)!;
+    expect(pending.payload).toMatchObject({
+      entryType: 'payment',
+      amountKobo: payment.amountKobo.toString(),
+      studentName: `${student.firstName} ${student.lastName}`,
+    });
     const before = await snapshot(payment.studentId);
     const reply = await as(proprietor).post(`/approvals/${pending.id}/reject`, {
       note: 'Ask the bank first',

@@ -10,6 +10,7 @@ import './styles/money.css';
 import './styles/bills.css';
 import './styles/debtors.css';
 import './styles/stock.css';
+import './styles/dashboard.css';
 import { App } from './App';
 
 // For the sync browser tests (e2e/sync.spec.ts): the PC's copy, the same one the app opens.

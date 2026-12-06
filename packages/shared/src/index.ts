@@ -26,7 +26,9 @@ export {
   type Grant,
   type Role,
 } from './permissions.js';
+export * from './approvals.js';
 export * from './billing.js';
+export * from './dashboard.js';
 export * from './payroll.js';
 export * from './stock.js';
 export * from './requests.js';

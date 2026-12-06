@@ -52,8 +52,8 @@ export interface ConfirmDialogProps {
   readonly confirmLabel: string;
   readonly busyLabel?: string;
   readonly destructive?: boolean;
-  /** Asks for a reason first, required. */
-  readonly reason?: { readonly label: string; readonly help?: string };
+  /** Asks for a reason first: required unless `optional` (an approval's note, docs/04 A10). */
+  readonly reason?: { readonly label: string; readonly help?: string; readonly optional?: boolean };
   readonly onConfirm: (reason: string) => Promise<void> | void;
   readonly onClose: () => void;
 }
@@ -84,7 +84,7 @@ export function ConfirmDialog({
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (reason && text.trim() === '') {
+    if (reason && !reason.optional && text.trim() === '') {
       setReasonError(`Enter ${reason.label.toLowerCase()}.`);
       return;
     }

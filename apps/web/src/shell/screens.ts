@@ -201,14 +201,36 @@ export const SCREENS: readonly Screen[] = [
     built: true,
   },
   { path: '/reports', title: 'Reports', ref: 'A9', builtBy: by('14'), roles: OFFICE },
-  { path: '/approvals', title: 'Approvals', ref: 'A10', builtBy: null, roles: OFFICE },
+  {
+    path: '/approvals',
+    title: 'Approvals',
+    ref: 'A10',
+    builtBy: by('13'),
+    roles: OFFICE,
+    built: true,
+  },
   { path: '/setup', title: 'Setup', ref: 'A11', builtBy: null, roles: ADMIN, built: true },
   { path: '/sync', title: 'Sync status', ref: 'A12', builtBy: null, roles: OFFICE, built: true },
   // Proprietor, phone first (docs/04 B1 to B4).
-  { path: '/overview', title: 'Overview', ref: 'B1', builtBy: by('13'), roles: PROPRIETOR },
-  { path: '/approvals', title: 'Approvals', ref: 'B2', builtBy: by('13'), roles: PROPRIETOR },
+  ...(
+    [
+      ['/overview', 'Overview', 'B1'],
+      ['/overview/classes/:id', 'Class', 'B1'],
+      ['/overview/figures/:figure', 'Figure', 'B1'],
+      ['/approvals', 'Approvals', 'B2'],
+      ['/approvals/thresholds', 'Approval thresholds', 'B2'],
+      ['/search', 'Search', 'B4'],
+      ['/search/:id', 'Student', 'B4'],
+    ] as const
+  ).map(([path, title, ref]) => ({
+    path,
+    title,
+    ref,
+    builtBy: by('13'),
+    roles: PROPRIETOR,
+    built: true,
+  })),
   { path: '/reports', title: 'Reports', ref: 'B3', builtBy: by('14'), roles: PROPRIETOR },
-  { path: '/search', title: 'Search', ref: 'B4', builtBy: by('13'), roles: PROPRIETOR },
 ];
 
 /** docs/04 A11: the Setup pages, each built by the step that needs it, or not planned yet. */
@@ -231,9 +253,15 @@ export const SETUP_PAGES: readonly (Screen & { readonly note?: string })[] = [
   ref: 'A11',
   builtBy: builtBy as Screen['builtBy'],
   roles: ADMIN,
-  built: ['terms', 'fees', 'discounts', 'pay', 'stock-items', 'asset-categories'].includes(
-    String(slug),
-  ),
+  built: [
+    'terms',
+    'fees',
+    'discounts',
+    'pay',
+    'stock-items',
+    'asset-categories',
+    'thresholds',
+  ].includes(String(slug)),
   ...(slug === 'thresholds'
     ? { note: 'Only the Proprietor changes these, from his phone (docs/03).' }
     : {}),
