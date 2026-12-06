@@ -160,6 +160,9 @@ test('a write-off for a debtor who left: asked offline, decided by the Proprieto
   const withdraw = page.getByRole('dialog', { name: 'Withdraw student' });
   await withdraw.getByLabel('Reason').fill('Family moved to Abuja');
   await withdraw.getByRole('button', { name: 'Withdraw student' }).click();
+  // Saved on the PC before moving on: "Synced" may still show from before the save, and
+  // leaving the page too soon would drop it.
+  await expect(page.getByText(`${student!.name} is marked Left school.`)).toBeVisible();
   await readyPc(page);
 
   await page.goto('/debtors?left=1');
