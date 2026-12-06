@@ -42,6 +42,8 @@ export async function insertSeedData(db: Db, data: SeedData): Promise<void> {
       [schema.cashMovements, data.cashMovements],
       [schema.cashMovements, data.cashReversals],
       [schema.paymentAllocations, data.paymentAllocations],
+      // Before expense categories: a capital one points at its asset category.
+      [schema.assetCategories, data.assetCategories],
       [schema.expenseCategories, data.expenseCategories],
       [schema.incomeCategories, data.incomeCategories],
       [schema.expenses, data.expenses],
@@ -56,6 +58,9 @@ export async function insertSeedData(db: Db, data: SeedData): Promise<void> {
       [schema.payComponents, data.payComponents],
       [schema.staffPayComponents, data.staffPayComponents],
       [schema.staffLoans, data.staffLoans],
+      [schema.inventoryItems, data.inventoryItems],
+      [schema.stockMovements, data.stockMovements],
+      [schema.assets, data.assets],
     ];
     for (const [table, rows] of steps) {
       for (let start = 0; start < rows.length; start += CHUNK) {

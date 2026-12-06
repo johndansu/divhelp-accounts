@@ -173,6 +173,7 @@ export const SCREENS: readonly Screen[] = [
     builtBy: by('12'),
     tab: 'Stock',
     roles: OFFICE,
+    built: true,
   },
   {
     path: '/stock/assets',
@@ -181,6 +182,23 @@ export const SCREENS: readonly Screen[] = [
     builtBy: by('12'),
     tab: 'Assets',
     roles: OFFICE,
+    built: true,
+  },
+  {
+    path: '/stock/count',
+    title: 'Stock count',
+    ref: 'A8',
+    builtBy: by('12'),
+    roles: OFFICE,
+    built: true,
+  },
+  {
+    path: '/stock/assets/:id',
+    title: 'Asset',
+    ref: 'A8',
+    builtBy: by('12'),
+    roles: OFFICE,
+    built: true,
   },
   { path: '/reports', title: 'Reports', ref: 'A9', builtBy: by('14'), roles: OFFICE },
   { path: '/approvals', title: 'Approvals', ref: 'A10', builtBy: null, roles: OFFICE },
@@ -213,7 +231,9 @@ export const SETUP_PAGES: readonly (Screen & { readonly note?: string })[] = [
   ref: 'A11',
   builtBy: builtBy as Screen['builtBy'],
   roles: ADMIN,
-  built: ['terms', 'fees', 'discounts', 'pay'].includes(String(slug)),
+  built: ['terms', 'fees', 'discounts', 'pay', 'stock-items', 'asset-categories'].includes(
+    String(slug),
+  ),
   ...(slug === 'thresholds'
     ? { note: 'Only the Proprietor changes these, from his phone (docs/03).' }
     : {}),

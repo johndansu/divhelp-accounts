@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { Action } from './permissions.js';
+import { expenseAssetPart } from './stock.js';
 
 // What an office PC sends when it syncs (docs/06-offline-sync.md §4), shared so the PC builds
 // exactly what the API checks. Kobo travel as text, never as a JSON number.
@@ -59,6 +60,9 @@ export const recordExpensePayload = z.object({
   postedOn: isoDate,
   payee: optionalText(120),
   description: optionalText(500),
+  // "This is an asset" (rules §12): the asset it creates, and the money goes out as an asset
+  // purchase, not a running cost.
+  asset: expenseAssetPart.nullable().default(null),
 });
 
 /** Other income saved on the PC: the record and its money in. */
@@ -188,6 +192,16 @@ export const SYNC_ACTIONS = [
   'payroll.submit',
   'payroll.mark_paid',
   'staff_loan.add',
+  'stock.purchase',
+  'stock.issue',
+  'stock.sell',
+  'stock.adjust',
+  'stock_count.start',
+  'stock_count.save',
+  'stock_count.post',
+  'asset.add',
+  'asset.edit',
+  'asset.dispose',
 ] as const;
 export type SyncAction = (typeof SYNC_ACTIONS)[number];
 
@@ -223,6 +237,19 @@ export const SYNC_ACTION_PERMISSION: Readonly<Record<SyncAction, Action>> = {
   'payroll.mark_paid': 'payroll.mark_paid',
   // An accountant's is a request the Proprietor decides; an Admin's is done at once.
   'staff_loan.add': 'staff_loan.add',
+  // Stock and assets (John, 6 Dec 2026): everything but setup works offline.
+  'stock.purchase': 'stock.purchase',
+  'stock.issue': 'stock.sell',
+  'stock.sell': 'stock.sell',
+  // Below the threshold it is done at once; above it, a request for stock.adjust_large.
+  'stock.adjust': 'stock.adjust_small',
+  'stock_count.start': 'stock.count',
+  'stock_count.save': 'stock.count',
+  'stock_count.post': 'stock.count',
+  'asset.add': 'asset.edit',
+  'asset.edit': 'asset.edit',
+  // Always a request: the Proprietor decides.
+  'asset.dispose': 'asset.dispose',
 };
 
 export const uploadEntry = z.object({

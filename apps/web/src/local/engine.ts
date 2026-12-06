@@ -5,7 +5,7 @@ import {
   type DownloadPage,
   type UploadResult,
 } from '@divhelp/shared';
-import { BILL_ACTIONS, DEBT_ACTIONS, PAYROLL_ACTIONS } from './actions.js';
+import { BILL_ACTIONS, DEBT_ACTIONS, PAYROLL_ACTIONS, STOCK_ACTIONS } from './actions.js';
 import { rebuildBillNets, undoRefusedBill } from './bills.js';
 import { undoRefusedWriteOff } from './debtors.js';
 import type { LocalDb, Statement } from './db.js';
@@ -13,6 +13,7 @@ import { MONEY_ACTIONS, reapplyWaitingLine, undoRefusedMoney } from './money.js'
 import { removePayment } from './payments.js';
 import { undoRefusedPayroll } from './payroll.js';
 import { readMeta, rebuildBalances, toLocal, UPSERT, writeMeta } from './schema.js';
+import { undoRefusedStock } from './stock.js';
 import { HELD_BACK, reapplyWaitingEdit, undoRefusedEdit } from './students.js';
 
 /** How the engine reaches the API. In the browser, fetch; in unit tests, a stand-in server. */
@@ -198,6 +199,9 @@ export class SyncEngine {
     if (result.status === 'refused' && PAYROLL_ACTIONS.has(String(entry?.action))) {
       statements.push(...undoRefusedPayroll(String(entry?.action), entry?.payload as string));
     }
+    if (result.status === 'refused' && STOCK_ACTIONS.has(String(entry?.action))) {
+      statements.push(...undoRefusedStock(String(entry?.action), entry?.payload as string));
+    }
     return statements;
   }
 
@@ -238,6 +242,9 @@ export class SyncEngine {
         ...(DEBT_ACTIONS.has(String(row.action)) ? undoRefusedWriteOff(row.payload as string) : []),
         ...(PAYROLL_ACTIONS.has(String(row.action))
           ? undoRefusedPayroll(String(row.action), row.payload as string)
+          : []),
+        ...(STOCK_ACTIONS.has(String(row.action))
+          ? undoRefusedStock(String(row.action), row.payload as string)
           : []),
       ]),
     );

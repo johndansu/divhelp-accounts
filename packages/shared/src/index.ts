@@ -28,6 +28,7 @@ export {
 } from './permissions.js';
 export * from './billing.js';
 export * from './payroll.js';
+export * from './stock.js';
 export * from './requests.js';
 export * from './statement-file.js';
 export * from './students.js';

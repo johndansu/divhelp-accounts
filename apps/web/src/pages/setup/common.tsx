@@ -1,6 +1,7 @@
 import { ChevronLeft } from 'lucide-react';
 import { useCallback, useEffect, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Link } from 'react-router';
+import { SaveRefused } from '../../local/payments.js';
 import { ApiError, NoConnection } from '../../session/api.js';
 
 // Pieces the Setup pages share (docs/04 A11). Setup is changed online only (docs/06 §3).
@@ -36,6 +37,8 @@ export const classTitle = (klass: Pick<ClassRow, 'name' | 'arm'>) =>
 export function problemText(error: unknown): string {
   if (error instanceof NoConnection) return 'Changing setup needs internet. Connect and try again.';
   if (error instanceof ApiError) return error.message;
+  // Refused on this PC before anything was saved: its own words say what to fix.
+  if (error instanceof SaveRefused) return error.message;
   return 'Something went wrong. Try again.';
 }
 

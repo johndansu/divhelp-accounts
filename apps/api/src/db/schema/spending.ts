@@ -22,11 +22,16 @@ export const assetCategories = pgTable(
   {
     ...shared(),
     name: text('name').notNull(),
+    // The start of each tag in this category, "DHC-GEN" → "DHC-GEN-A004" (John, 6 Dec 2026).
+    tagCode: text('tag_code').notNull().unique(),
     usefulLifeYears: integer('useful_life_years').notNull(),
     // False for land.
     depreciates: boolean('depreciates').notNull().default(true),
   },
-  (t) => [check('asset_categories_life', sql`${t.usefulLifeYears} > 0`)],
+  (t) => [
+    check('asset_categories_life', sql`${t.usefulLifeYears} > 0`),
+    check('asset_categories_tag_code', sql`${t.tagCode} ~ '^[A-Z0-9]+(-[A-Z0-9]+)*$'`),
+  ],
 );
 
 export const expenseCategories = pgTable(

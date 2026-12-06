@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   adjustStock,
   averageCostKobo,
+  countLineAdjustment,
   EMPTY_STOCK,
+  formatAvgCost,
   issueStock,
+  parseAvgCost,
   receiveStock,
   sellToStudent,
   stockValue,
@@ -113,5 +116,92 @@ describe('adjustStock', () => {
 
   it('refuses a change of zero', () => {
     expect(() => adjustStock(shirts, 0n, 'Nothing')).toThrow(RangeError);
+  });
+});
+
+describe('stock below zero after a sync (John, 6 Dec 2026)', () => {
+  const lastFive = received(EMPTY_STOCK, 5n, 3_300n);
+
+  it('the server accepts a sale past zero and says so; the PC never does', () => {
+    expect(sellToStudent(lastFive, 10n, 5_000n * N)).toMatchObject({ ok: false });
+    const sold = sellToStudent(lastFive, 10n, 5_000n * N, { allowBelowZero: true });
+    expect(sold).toMatchObject({
+      ok: true,
+      value: { state: { qtyOnHand: -5n }, costKobo: 33_000n * N, belowZero: true },
+    });
+    expect(issueStock(lastFive, 5n, { allowBelowZero: true })).toMatchObject({
+      ok: true,
+      value: { belowZero: false },
+    });
+  });
+
+  it('an adjustment can take it below zero only on the server', () => {
+    expect(adjustStock(lastFive, -6n, 'Lost')).toMatchObject({ ok: false });
+    expect(adjustStock(lastFive, -6n, 'Lost', { allowBelowZero: true })).toMatchObject({
+      ok: true,
+      value: { state: { qtyOnHand: -1n }, belowZero: true },
+    });
+  });
+
+  it('a purchase into stock at or below zero takes its own unit cost as the average', () => {
+    const short = { qtyOnHand: -3n, avgCost4: 3_300n * N * 10_000n };
+    const after = received(short, 60n, 3_500n);
+    expect(after.qtyOnHand).toBe(57n);
+    expect(averageCostKobo(after)).toBe(3_500n * N);
+    expect(averageCostKobo(receiveStock(EMPTY_STOCK, 3n, 1_000n))).toBe(333n);
+  });
+});
+
+describe('countLineAdjustment', () => {
+  const shirts = received(EMPTY_STOCK, 75n, 3_300n);
+
+  it('is the counted quantity minus the quantity when the count started', () => {
+    expect(countLineAdjustment(shirts, { systemQty: 75n, countedQty: 73n })).toEqual({
+      qtyChange: -2n,
+      valueKobo: 6_600n * N,
+      needsApproval: false,
+    });
+    expect(countLineAdjustment(shirts, { systemQty: 75n, countedQty: 75n })).toBeNull();
+  });
+
+  it('a line worth more than the threshold waits for approval, found or missing', () => {
+    expect(countLineAdjustment(shirts, { systemQty: 75n, countedQty: 65n })).toMatchObject({
+      needsApproval: true,
+    });
+    expect(countLineAdjustment(shirts, { systemQty: 70n, countedQty: 77n })).toMatchObject({
+      qtyChange: 7n,
+      needsApproval: true,
+    });
+    expect(
+      countLineAdjustment(
+        shirts,
+        { systemQty: 75n, countedQty: 74n },
+        { thresholdKobo: 1_000n * N },
+      ),
+    ).toMatchObject({ needsApproval: true });
+  });
+
+  it('refuses a counted quantity below zero', () => {
+    expect(() => countLineAdjustment(shirts, { systemQty: 1n, countedQty: -1n })).toThrow(
+      RangeError,
+    );
+  });
+});
+
+describe('the stored average cost', () => {
+  it('reads and writes numeric(20,4) text without a float', () => {
+    expect(parseAvgCost('3300.0000')).toBe(33_000_000n);
+    expect(parseAvgCost('100.4286')).toBe(1_004_286n);
+    expect(parseAvgCost('7.5')).toBe(75_000n);
+    expect(parseAvgCost(' 12 ')).toBe(120_000n);
+    expect(parseAvgCost('-0.0001')).toBe(-1n);
+    expect(formatAvgCost(1_004_286n)).toBe('100.4286');
+    expect(formatAvgCost(0n)).toBe('0.0000');
+    expect(formatAvgCost(-1n)).toBe('-0.0001');
+  });
+
+  it('refuses text that is not a number', () => {
+    expect(() => parseAvgCost('3,300')).toThrow(RangeError);
+    expect(() => parseAvgCost('1.23456')).toThrow(RangeError);
   });
 });

@@ -1,4 +1,4 @@
-import { monthIndex, parseIsoDate, daysInMonth, type IsoDate } from './dates.js';
+import { daysInMonth, monthBounds, monthIndex, parseIsoDate, type IsoDate } from './dates.js';
 import { DEPRECIATION_MONTH_COUNTS_FROM, type DepreciationMonthRule } from './defaults.js';
 import { minKobo, roundHalfUp, sumKobo } from './money.js';
 
@@ -106,4 +106,57 @@ export function assetsValue(assets: readonly AssetInput[], asOf: IsoDate): bigin
     (asset) => asset.purchasedOn <= asOf && !(asset.disposedOn && asset.disposedOn <= asOf),
   );
   return sumKobo(inUse.map((asset) => netBookValue(asset, asOf)));
+}
+
+/**
+ * Value over time for the asset page's line (docs/04 A8): the cost on the purchase date,
+ * then the NBV at the end of each month up to the date asked about, or the disposal date.
+ */
+export function assetValueSeries(
+  asset: AssetInput,
+  asOf: IsoDate,
+): { on: IsoDate; nbvKobo: bigint }[] {
+  const end = asset.disposedOn && asset.disposedOn < asOf ? asset.disposedOn : asOf;
+  if (end < asset.purchasedOn) return [];
+  const points = [{ on: asset.purchasedOn, nbvKobo: asset.costKobo }];
+  let { year, month } = parseIsoDate(asset.purchasedOn);
+  for (;;) {
+    const { last } = monthBounds(`${year}-${String(month).padStart(2, '0')}`);
+    const on = last < end ? last : end;
+    if (on > asset.purchasedOn) points.push({ on, nbvKobo: netBookValue(asset, on) });
+    if (on === end) return points;
+    month = month === 12 ? 1 : month + 1;
+    if (month === 1) year += 1;
+  }
+}
+
+/** Short codes on asset categories: capitals and digits, parts joined by hyphens ("DHC-GEN"). */
+export const ASSET_TAG_CODE = /^[A-Z0-9]+(?:-[A-Z0-9]+)*$/;
+
+/** At least three digits, growing past 999 (same idea as receipt numbers). */
+const TAG_MIN_DIGITS = 3;
+
+/**
+ * The next tag for an asset added on this PC: the category's code, the PC's letter and the
+ * PC's own number, "DHC-GEN-A004". Two PCs offline can never make the same one (John,
+ * 6 Dec 2026). `existingTags` is every tag the PC knows.
+ */
+export function nextAssetTag(
+  categoryCode: string,
+  devicePrefix: string,
+  existingTags: readonly string[],
+): string {
+  if (!ASSET_TAG_CODE.test(categoryCode)) {
+    throw new RangeError('A category tag code is capital letters and digits, like DHC-GEN.');
+  }
+  if (!/^[A-Z]+$/.test(devicePrefix)) {
+    throw new RangeError('A device prefix is one or more capital letters.');
+  }
+  const start = `${categoryCode}-${devicePrefix}`;
+  let highest = 0n;
+  for (const tag of existingTags) {
+    const rest = tag.startsWith(start) ? tag.slice(start.length) : '';
+    if (/^[0-9]+$/.test(rest) && BigInt(rest) > highest) highest = BigInt(rest);
+  }
+  return `${start}${String(highest + 1n).padStart(TAG_MIN_DIGITS, '0')}`;
 }

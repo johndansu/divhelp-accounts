@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
   accumulatedDepreciation,
+  assetValueSeries,
   assetsValue,
   depreciationMonths,
   disposalResult,
   monthlyDepreciation,
   netBookValue,
+  nextAssetTag,
   type AssetInput,
 } from './assets.js';
 
@@ -120,5 +122,47 @@ describe('assetsValue', () => {
     expect(assetsValue(assets, '2026-06-29')).toBe(
       netBookValue(generator, '2026-06-29') + netBookValue(laptop, '2026-06-29'),
     );
+  });
+});
+
+describe('assetValueSeries', () => {
+  it('starts at cost on the purchase date, then each month end, up to the date asked', () => {
+    const points = assetValueSeries(generator, '2026-06-10');
+    expect(points).toEqual([
+      { on: '2026-03-15', nbvKobo: 4_800_000n * N },
+      { on: '2026-03-31', nbvKobo: 4_800_000n * N },
+      { on: '2026-04-30', nbvKobo: 4_725_000n * N },
+      { on: '2026-05-31', nbvKobo: 4_650_000n * N },
+      { on: '2026-06-10', nbvKobo: 4_575_000n * N },
+    ]);
+  });
+
+  it('crosses a year end and stops at the disposal date', () => {
+    const sold = { ...generator, disposedOn: '2027-01-05' };
+    const points = assetValueSeries(sold, '2027-06-30');
+    expect(points.at(-1)).toEqual({ on: '2027-01-05', nbvKobo: 4_050_000n * N });
+    expect(points.map((point) => point.on)).toContain('2026-12-31');
+  });
+
+  it('is empty before the purchase, and one point on the purchase day', () => {
+    expect(assetValueSeries(generator, '2026-03-01')).toEqual([]);
+    expect(assetValueSeries({ ...generator, purchasedOn: '2026-03-31' }, '2026-03-31')).toEqual([
+      { on: '2026-03-31', nbvKobo: 4_800_000n * N },
+    ]);
+  });
+});
+
+describe('nextAssetTag (John, 6 Dec 2026)', () => {
+  it('is the category code, the PC letter and the next number of that PC', () => {
+    expect(nextAssetTag('DHC-GEN', 'A', [])).toBe('DHC-GEN-A001');
+    expect(
+      nextAssetTag('DHC-GEN', 'A', ['DHC-GEN-A003', 'DHC-GEN-B007', 'DHC-BUS-A009', 'DHC-GEN-A1']),
+    ).toBe('DHC-GEN-A004');
+    expect(nextAssetTag('GEN', 'B', ['GEN-B999', 'GEN-BX12'])).toBe('GEN-B1000');
+  });
+
+  it('refuses a code or prefix in the wrong shape', () => {
+    expect(() => nextAssetTag('dhc gen', 'A', [])).toThrow(RangeError);
+    expect(() => nextAssetTag('GEN', 'a1', [])).toThrow(RangeError);
   });
 });

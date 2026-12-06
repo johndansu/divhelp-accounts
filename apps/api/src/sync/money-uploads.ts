@@ -36,6 +36,7 @@ import {
 } from '../db/schema/index.js';
 import { lagosToday } from '../ledger/student-ledger.js';
 import { lineFingerprint } from '../money/fingerprint.js';
+import { insertAsset } from '../stock/stock-uploads.js';
 import { parsePayload, Refusal, type Saved, type UploadContext } from './context.js';
 
 // Expenses, other income, transfers, bank statements and reconciliations saved on an office
@@ -53,7 +54,7 @@ const auditor = (context: UploadContext) => ({
   deviceId: context.device.id,
 });
 
-async function account(tx: Tx, id: string, what: string) {
+export async function account(tx: Tx, id: string, what: string) {
   const [found] = await tx
     .select({
       id: moneyAccounts.id,
@@ -80,11 +81,30 @@ export async function recordExpense(
   const input = parsePayload(recordExpensePayload, payload);
   const paidFrom = await account(tx, input.moneyAccountId, 'expense');
   const [category] = await tx
-    .select({ id: expenseCategories.id })
+    .select({
+      id: expenseCategories.id,
+      isCapital: expenseCategories.isCapital,
+      assetCategoryId: expenseCategories.assetCategoryId,
+    })
     .from(expenseCategories)
     .where(eq(expenseCategories.id, input.categoryId));
   if (category === undefined)
     throw new Refusal('The expense category is not on the server. Ask an Admin.');
+  // Rules §12: a capital category always makes an asset, and an asset always goes under the
+  // capital category of its own asset category, so it is never counted as a running cost.
+  if (input.asset === null && category.isCapital) {
+    throw new Refusal(
+      'This category is for assets. Tick "This is an asset" and fill in the asset.',
+    );
+  }
+  if (
+    input.asset !== null &&
+    (!category.isCapital || category.assetCategoryId !== input.asset.categoryId)
+  ) {
+    throw new Refusal(
+      'The asset category changed on the server. Record it again after this PC syncs.',
+    );
+  }
 
   const amountKobo = BigInt(input.amountKobo);
   await tx.insert(expenses).values({
@@ -97,13 +117,30 @@ export async function recordExpense(
     description: input.description,
     ...who(context),
   });
+  // Rules §12: "This is an asset" puts it on the register; the money goes out as an asset
+  // purchase, so it is never counted as a running cost.
+  if (input.asset !== null) {
+    await insertAsset(tx, context, {
+      ...input.asset,
+      purchasedOn: input.postedOn,
+      costKobo: amountKobo,
+      residualKobo: BigInt(input.asset.residualKobo),
+      supplier: input.payee,
+      notes: input.description,
+      expenseId: input.expenseId,
+    });
+    await tx
+      .update(expenses)
+      .set({ assetId: input.asset.assetId })
+      .where(eq(expenses.id, input.expenseId));
+  }
   await tx.insert(cashMovements).values({
     id: input.cashMovementId,
     moneyAccountId: paidFrom.id,
     direction: 'out',
     amountKobo,
     postedOn: input.postedOn,
-    sourceType: 'expense',
+    sourceType: input.asset === null ? 'expense' : 'asset_purchase',
     sourceId: input.expenseId,
     ...who(context),
   });

@@ -60,7 +60,11 @@ export const syncTombstones = pgTable(
   (t) => [index('sync_tombstones_sync').on(t.syncTxid, t.rowId)],
 );
 
-export const reviewFlagKind = pgEnum('review_flag_kind', ['duplicate_reference']);
+export const reviewFlagKind = pgEnum('review_flag_kind', [
+  'duplicate_reference',
+  // Two PCs sold the last items offline (rules §13, John, 6 Dec 2026).
+  'negative_stock',
+]);
 
 export const reviewFlagStatus = pgEnum('review_flag_status', ['open', 'resolved']);
 

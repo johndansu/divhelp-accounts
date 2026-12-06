@@ -33,6 +33,7 @@ import {
 import { wholeNumber, type LocalDb, type Row, type SqlValue, type Statement } from './db.js';
 import { queueEntry, SaveRefused, type Saver } from './payments.js';
 import { insertRow, readMeta, utcText, writeMeta } from './schema.js';
+import { assetRow, nextTag } from './stock.js';
 import { className, fullName } from './students.js';
 
 // The Money screens (docs/04 A6) from this PC's copy, and every money save, offline (John,
@@ -239,6 +240,8 @@ export async function cashBook(db: LocalDb, filter: CashBookFilter = {}): Promis
             s.first_name, s.middle_name, s.last_name, c.name AS class_name, c.arm,
             ec.name AS expense_category, e.payee, e.description AS expense_description,
             ic.name AS income_category, i.payer, i.description AS income_description,
+            si.name AS stock_item, sm.qty AS stock_qty, sm.supplier AS stock_supplier,
+            da.name AS disposed_asset,
             (SELECT oa.name FROM cash_movements o JOIN money_accounts oa ON oa.id = o.money_account_id
               WHERE o.transfer_id = m.transfer_id AND o.id <> m.id LIMIT 1) AS other_account
        FROM cash_movements m
@@ -247,10 +250,14 @@ export async function cashBook(db: LocalDb, filter: CashBookFilter = {}): Promis
        LEFT JOIN payments p ON m.source_type = 'payment' AND p.id = m.source_id
        LEFT JOIN students s ON s.id = p.student_id
        LEFT JOIN classes c ON c.id = s.class_id
-       LEFT JOIN expenses e ON m.source_type = 'expense' AND e.id = m.source_id
+       LEFT JOIN expenses e ON m.source_type IN ('expense', 'asset_purchase') AND e.id = m.source_id
        LEFT JOIN expense_categories ec ON ec.id = e.category_id
        LEFT JOIN other_income i ON m.source_type = 'other_income' AND i.id = m.source_id
        LEFT JOIN income_categories ic ON ic.id = i.category_id
+       LEFT JOIN stock_movements sm ON m.source_type = 'stock_purchase' AND sm.id = m.source_id
+       LEFT JOIN inventory_items si ON si.id = sm.item_id
+       LEFT JOIN asset_disposals d ON m.source_type = 'asset_disposal' AND d.id = m.source_id
+       LEFT JOIN assets da ON da.id = d.asset_id
       WHERE ${where.join(' AND ')}
       ORDER BY m.posted_on DESC, m.created_at DESC, m.id DESC
       LIMIT ?`,
@@ -298,8 +305,16 @@ function describe(row: Row): string {
       return 'Salaries';
     case 'refund':
       return 'Refund';
-    default:
-      return 'Asset purchase';
+    case 'stock_purchase': {
+      const what = row.stock_item == null ? '' : `${text(row.stock_item)} × ${text(row.stock_qty)}`;
+      return `Stock bought${what === '' ? '' : `: ${join(what, row.stock_supplier)}`}`;
+    }
+    case 'asset_disposal':
+      return `Asset sold${row.disposed_asset == null ? '' : `: ${text(row.disposed_asset)}`}`;
+    default: {
+      const what = join(row.payee, row.expense_description);
+      return `Asset bought${what === '' ? '' : `: ${what}`}`;
+    }
   }
 }
 
@@ -327,12 +342,41 @@ export async function incomeCategories(db: LocalDb): Promise<Category[]> {
 // --- Saving expenses, income and transfers ---------------------------------------------------
 
 export interface ExpenseInput {
+  /** A running-cost category. Ignored for an asset, which goes under its own (rules §12). */
   readonly categoryId: string;
   readonly moneyAccountId: string;
   readonly amountKobo: bigint;
   readonly postedOn: string;
   readonly payee: string;
   readonly description: string;
+  /** "This is an asset" (docs/04 A6): the asset it puts on the register. */
+  readonly asset?: ExpenseAssetInput | null;
+}
+
+export interface ExpenseAssetInput {
+  /** The asset category, such as Generators. */
+  readonly categoryId: string;
+  readonly name: string;
+  readonly residualKobo: bigint;
+  readonly usefulLifeYears: number;
+  readonly location: string;
+  readonly responsiblePerson: string;
+}
+
+/** The capital category an asset category's purchases are filed under (rules §12). */
+async function capitalCategoryFor(db: LocalDb, assetCategoryId: string): Promise<string> {
+  const [row] = await db.all(
+    `SELECT id FROM expense_categories
+      WHERE is_capital = 1 AND is_active = 1 AND asset_category_id = ? LIMIT 1`,
+    [assetCategoryId],
+  );
+  if (row === undefined) {
+    throw new SaveRefused(
+      'no_capital_category',
+      'This asset category is not ready for expenses yet. Ask an Admin to save it again in Setup.',
+    );
+  }
+  return text(row.id);
 }
 
 /** Rules §10: an expense and its money out, saved here and queued (docs/06 §3). */
@@ -341,27 +385,64 @@ export async function recordExpense(
   input: ExpenseInput,
   saver: Saver,
   now: Date,
-): Promise<{ expenseId: string; queueId: string }> {
+): Promise<{ expenseId: string; queueId: string; tagCode: string | null }> {
   await ready(db);
+  const asset = input.asset ?? null;
+  if (asset !== null && asset.residualKobo > input.amountKobo) {
+    throw new SaveRefused('residual', 'The value at the end cannot be more than the amount paid.');
+  }
   const payload = recordExpensePayload.parse({
     expenseId: newId(),
     cashMovementId: newId(),
-    categoryId: input.categoryId,
+    categoryId: asset === null ? input.categoryId : await capitalCategoryFor(db, asset.categoryId),
     moneyAccountId: input.moneyAccountId,
     amountKobo: positive(input.amountKobo),
     postedOn: input.postedOn,
     payee: input.payee,
     description: input.description,
+    asset:
+      asset === null
+        ? null
+        : {
+            assetId: newId(),
+            tagCode: await nextTag(db, asset.categoryId),
+            categoryId: asset.categoryId,
+            residualKobo: asset.residualKobo.toString(),
+            usefulLifeYears: asset.usefulLifeYears,
+            name: asset.name,
+            location: asset.location,
+            responsiblePerson: asset.responsiblePerson,
+          },
   });
   const queued = queueEntry({
     action: 'expense.record',
     payload,
     saver,
     madeAt: now,
-    creates: [payload.expenseId, payload.cashMovementId],
+    creates: [
+      payload.expenseId,
+      payload.cashMovementId,
+      ...(payload.asset === null ? [] : [payload.asset.assetId]),
+    ],
     uses: [],
   });
   const who = stamp(saver, now);
+  const assetRows: Statement[] =
+    payload.asset === null
+      ? []
+      : [
+          assetRow(
+            {
+              ...payload.asset,
+              purchasedOn: payload.postedOn,
+              costKobo: payload.amountKobo,
+              supplier: payload.payee,
+              notes: payload.description,
+            },
+            who,
+            payload.expenseId,
+          ),
+        ];
   await db.batch([
     insertRow('expenses', {
       id: payload.expenseId,
@@ -372,7 +453,9 @@ export async function recordExpense(
       money_account_id: payload.moneyAccountId,
       payee: payload.payee,
       description: payload.description,
+      asset_id: payload.asset?.assetId ?? null,
     }),
+    ...assetRows,
     insertRow('cash_movements', {
       id: payload.cashMovementId,
       ...who,
@@ -380,12 +463,16 @@ export async function recordExpense(
       direction: 'out',
       amount_kobo: BigInt(payload.amountKobo),
       posted_on: payload.postedOn,
-      source_type: 'expense',
+      source_type: payload.asset === null ? 'expense' : 'asset_purchase',
       source_id: payload.expenseId,
     }),
     queued.statement,
   ]);
-  return { expenseId: payload.expenseId, queueId: queued.id };
+  return {
+    expenseId: payload.expenseId,
+    queueId: queued.id,
+    tagCode: payload.asset?.tagCode ?? null,
+  };
 }
 
 export interface IncomeInput {
@@ -1110,11 +1197,14 @@ export function undoRefusedMoney(action: string, payloadText: string): Statement
     params: [String(id)],
   });
   switch (action) {
-    case 'expense.record':
+    case 'expense.record': {
+      const asset = payload.asset as { assetId?: string } | null | undefined;
       return [
         remove('cash_movements', payload.cashMovementId),
         remove('expenses', payload.expenseId),
+        ...(asset?.assetId == null ? [] : [remove('assets', asset.assetId)]),
       ];
+    }
     case 'income.record':
       return [
         remove('cash_movements', payload.cashMovementId),

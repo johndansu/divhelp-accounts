@@ -4,10 +4,13 @@ import {
   buildBill,
   checkDuplicateReference,
   DEFAULT_FEE_ITEM_PRIORITY,
+  EMPTY_STOCK,
+  formatAvgCost,
   formatReceiptNo,
   needsDiscountApproval,
   paymentEntry,
   percentOf,
+  receiveStock,
   reverseEntry,
   type BillLineInput,
   type DiscountInput,
@@ -67,6 +70,10 @@ export interface SeedData {
   bankStatementLines: Row<typeof schema.bankStatementLines>[];
   bankStatementMatches: Row<typeof schema.bankStatementMatches>[];
   reconciliations: Row<typeof schema.reconciliations>[];
+  inventoryItems: Row<typeof schema.inventoryItems>[];
+  stockMovements: Row<typeof schema.stockMovements>[];
+  assetCategories: Row<typeof schema.assetCategories>[];
+  assets: Row<typeof schema.assets>[];
 }
 
 // First Term 2026/2027 is open; today in the seed is the last day of November.
@@ -209,6 +216,10 @@ export function buildSeedData(seed = 20262027): SeedData {
     bankStatementLines: [],
     bankStatementMatches: [],
     reconciliations: [],
+    inventoryItems: [],
+    stockMovements: [],
+    assetCategories: [],
+    assets: [],
   };
 
   // People and devices. The first users are made at setup, so nobody "created" them.
@@ -949,7 +960,192 @@ export function buildSeedData(seed = 20262027): SeedData {
 
   data.staff.push(...buildStaff(random, setup));
   buildPay(data, setup);
+  buildStockAndAssets(data, setup);
   return data;
+}
+
+/**
+ * Uniforms, books and sportswear on the shelf at the start of the session, and the school's
+ * main assets (rules §13 and §14). Sportswear starts low, so the "Low" flag shows. Useful lives
+ * are the ones John confirmed on 6 Dec 2026.
+ */
+function buildStockAndAssets(data: SeedData, setup: { createdBy: string; deviceId: string }): void {
+  const OPENED_ON = '2026-09-01';
+  const items: readonly [string, string, string, string, bigint, number, bigint, number][] = [
+    // sku, name, category, unit, selling naira, opening qty, unit cost naira, low at
+    ['UNI-SH10', 'Shirt, size 10', 'Uniform', 'piece', 5_000n, 40, 3_000n, 10],
+    ['UNI-SH12', 'Shirt, size 12', 'Uniform', 'piece', 5_500n, 30, 3_200n, 10],
+    ['UNI-TR10', 'Trousers, size 10', 'Uniform', 'piece', 6_000n, 25, 3_800n, 8],
+    ['SPT-SET', 'Sportswear set', 'Sportswear', 'set', 7_500n, 3, 4_500n, 10],
+    ['BK-EX10', 'Exercise books, pack of 10', 'Books', 'pack', 2_500n, 120, 1_600n, 30],
+    ['BK-MTH1', 'Mathematics textbook, JSS 1', 'Books', 'copy', 4_500n, 20, 3_000n, 5],
+  ];
+  for (const [sku, name, category, unit, price, qty, cost, lowAt] of items) {
+    const feeItemId = newId();
+    const itemId = newId();
+    const total = BigInt(qty) * cost * 100n;
+    const after = receiveStock(EMPTY_STOCK, BigInt(qty), total);
+    data.feeItems.push({
+      id: feeItemId,
+      name,
+      kind: 'stock',
+      priority: DEFAULT_FEE_ITEM_PRIORITY.one_off_items,
+      discountable: false,
+      ...setup,
+    });
+    data.inventoryItems.push({
+      id: itemId,
+      sku,
+      name,
+      category,
+      unit,
+      sellingPriceKobo: price * 100n,
+      reorderLevel: lowAt,
+      qtyOnHand: qty,
+      avgCostKobo: formatAvgCost(after.avgCost4),
+      feeItemId,
+      ...setup,
+    });
+    data.stockMovements.push({
+      id: newId(),
+      itemId,
+      movementType: 'opening',
+      qty,
+      unitCostKobo: cost * 100n,
+      totalCostKobo: total,
+      postedOn: OPENED_ON,
+      reason: 'Opening stock',
+      avgCostAfter: formatAvgCost(after.avgCost4),
+      qtyAfter: qty,
+      ...setup,
+    });
+  }
+
+  const categories = new Map<string, string>();
+  for (const [name, tagCode, usefulLifeYears, depreciates] of [
+    ['Buildings', 'DHC-BLD', 50, true],
+    ['Vehicles', 'DHC-BUS', 5, true],
+    ['Generators', 'DHC-GEN', 5, true],
+    ['Computers', 'DHC-CMP', 3, true],
+    ['Furniture', 'DHC-FUR', 5, true],
+    ['Lab equipment', 'DHC-LAB', 5, true],
+    // Land never loses value; the life is kept only because every category has one.
+    ['Land', 'DHC-LND', 50, false],
+  ] as const) {
+    const id = newId();
+    categories.set(name, id);
+    data.assetCategories.push({ id, name, tagCode, usefulLifeYears, depreciates, ...setup });
+    // What an expense marked "This is an asset" is filed under (rules §12).
+    data.expenseCategories.push({
+      id: newId(),
+      name,
+      isCapital: true,
+      assetCategoryId: id,
+      ...setup,
+    });
+  }
+  const asset = (
+    tagCode: string,
+    name: string,
+    categoryName: string,
+    purchasedOn: string,
+    costNaira: bigint,
+    residualNaira: bigint,
+    usefulLifeYears: number,
+    location: string,
+    responsiblePerson: string,
+  ) =>
+    data.assets.push({
+      id: newId(),
+      tagCode,
+      name,
+      categoryId: categories.get(categoryName) as string,
+      purchasedOn,
+      costKobo: costNaira * 100n,
+      residualKobo: residualNaira * 100n,
+      usefulLifeYears,
+      location,
+      responsiblePerson,
+      ...setup,
+    });
+  asset(
+    'DHC-LND-A001',
+    'School land, 2 plots',
+    'Land',
+    '2010-06-01',
+    20_000_000n,
+    0n,
+    50,
+    'Main campus',
+    'Proprietor',
+  );
+  asset(
+    'DHC-BLD-A001',
+    'Main classroom block',
+    'Buildings',
+    '2012-01-10',
+    150_000_000n,
+    0n,
+    50,
+    'Main campus',
+    'Proprietor',
+  );
+  asset(
+    'DHC-BUS-A001',
+    'School bus, 18 seats',
+    'Vehicles',
+    '2024-01-10',
+    18_000_000n,
+    2_000_000n,
+    5,
+    'Car park',
+    'Head driver',
+  );
+  // Worked example G (rules §14).
+  asset(
+    'DHC-GEN-A001',
+    'Generator, 60 kVA',
+    'Generators',
+    '2026-03-15',
+    4_800_000n,
+    300_000n,
+    5,
+    'Generator house',
+    'Bursar',
+  );
+  asset(
+    'DHC-CMP-A001',
+    "Laptop, bursar's office",
+    'Computers',
+    '2025-09-01',
+    450_000n,
+    0n,
+    3,
+    "Bursar's office",
+    'Bursar',
+  );
+  asset(
+    'DHC-FUR-A001',
+    'Desks and chairs, JSS 1A (40)',
+    'Furniture',
+    '2023-08-20',
+    1_200_000n,
+    0n,
+    5,
+    'JSS 1A',
+    'Class teacher',
+  );
+  asset(
+    'DHC-LAB-A001',
+    'Microscopes (10)',
+    'Lab equipment',
+    '2025-01-15',
+    900_000n,
+    50_000n,
+    5,
+    'Science lab',
+    'Lab attendant',
+  );
 }
 
 const STAFF_ROLES: readonly [string, 'teaching' | 'non_teaching'][] = [

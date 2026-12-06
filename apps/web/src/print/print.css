@@ -148,3 +148,65 @@
   font-weight: 600;
   text-align: left;
 }
+
+/* The count sheet: a wide empty box to write in, tall enough for a pen. */
+.count-sheet td {
+  height: 24pt;
+}
+
+.count-sheet__box {
+  width: 30%;
+}
+
+.count-sheet td.count-sheet__box {
+  border: var(--rule) solid var(--ink-3);
+}
+
+/* Asset tag labels (John, 6 Dec 2026): a standard A4 sheet of 21, 3 across and 7 down, each
+   63.5 by 38.1 mm. The sheet's own geometry is in millimetres because that is how label
+   sheets are made; the page has no margin of its own, the sheet sets it. */
+@page labels {
+  size: A4 portrait;
+  margin: 0;
+}
+
+.labels {
+  page: labels;
+  display: grid;
+  grid-template-columns: repeat(3, 63.5mm);
+  grid-auto-rows: 38.1mm;
+  column-gap: 2.5mm;
+  padding: 15.1mm 7.2mm 0;
+}
+
+.labels + .labels {
+  break-before: page;
+}
+
+.label {
+  display: grid;
+  align-content: center;
+  gap: 2pt;
+  padding: 0 4mm;
+  overflow: hidden;
+  text-align: center;
+}
+
+.label__school {
+  font-size: 8pt;
+  color: var(--ink-3);
+}
+
+.label__tag {
+  font-family: var(--font-mono);
+  font-size: 18pt;
+  font-weight: 600;
+  letter-spacing: 0.5pt;
+}
+
+.label__name {
+  font-size: 9pt;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

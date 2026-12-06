@@ -4,6 +4,7 @@ import { Fragment } from 'react';
 import type { Debtor } from '../local/debtors.js';
 import { monthName, type RunSlip } from '../local/payroll.js';
 import type { ReceiptData, School } from '../local/receipts.js';
+import type { CountLine } from '../local/stock.js';
 import type { StudentAccount } from '../local/students.js';
 import { formatDay, formatMoment, todayIso } from '../ui/dates.js';
 
@@ -414,5 +415,92 @@ export function PayslipSheet({
       )}
       <p className="sheet__grey">Printed on {formatDay(todayIso())}</p>
     </article>
+  );
+}
+
+/**
+ * The stock count sheet (rules §13): what to count, with a blank box for what is found. What
+ * the PC shows is left off, so the count is not copied from it.
+ */
+export function CountSheet({
+  lines,
+  countedOn,
+  school,
+}: {
+  lines: readonly CountLine[];
+  countedOn: string;
+  school: School;
+}) {
+  return (
+    <article className="sheet" aria-label="Stock count sheet">
+      <Letterhead school={school} />
+      <div className="sheet__title">
+        <span>Stock count</span>
+        <span>{formatDay(countedOn)}</span>
+      </div>
+      <table className="sheet__table count-sheet">
+        <thead>
+          <tr>
+            <th scope="col">Item</th>
+            <th scope="col">Code</th>
+            <th scope="col">Unit</th>
+            <th scope="col" className="count-sheet__box">
+              Counted
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {lines.map((line) => (
+            <tr key={line.lineId}>
+              <td>{line.name}</td>
+              <td>{line.sku}</td>
+              <td>{line.unit}</td>
+              <td className="count-sheet__box" />
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="sheet__grey">
+        Counted by: ______________________ Checked by: ______________________
+      </p>
+    </article>
+  );
+}
+
+export interface LabelAsset {
+  readonly id: string;
+  readonly tagCode: string;
+  readonly name: string;
+}
+
+/** 21 labels to an A4 sheet, 3 across and 7 down, each 63.5 by 38.1 mm (John, 6 Dec 2026). */
+export const LABELS_PER_SHEET = 21;
+
+/** Asset tag labels: the school's name, the tag large, and the asset's name. No barcode. */
+export function AssetLabelSheets({
+  assets,
+  school,
+}: {
+  assets: readonly LabelAsset[];
+  school: School;
+}) {
+  const sheets: LabelAsset[][] = [];
+  for (let start = 0; start < assets.length; start += LABELS_PER_SHEET) {
+    sheets.push(assets.slice(start, start + LABELS_PER_SHEET));
+  }
+  return (
+    <>
+      {sheets.map((sheet, index) => (
+        <div className="labels" key={sheet[0]?.id ?? index} aria-label={`Label sheet ${index + 1}`}>
+          {sheet.map((asset) => (
+            <div className="label" key={asset.id}>
+              <span className="label__school">{school.name}</span>
+              <span className="label__tag">{asset.tagCode}</span>
+              <span className="label__name">{asset.name}</span>
+            </div>
+          ))}
+        </div>
+      ))}
+    </>
   );
 }

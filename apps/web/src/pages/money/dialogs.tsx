@@ -7,7 +7,9 @@ import {
   incomeCategories,
   type AccountRow,
   type Category,
+  type ExpenseAssetInput,
 } from '../../local/money.js';
+import { assetCategoryList, nextTag, type AssetCategoryRow } from '../../local/stock.js';
 import { todayIso } from '../../ui/dates.js';
 import { Button, Dialog, Input, Select } from '../../ui/index.js';
 import { monthName, naira, plainNaira, readAmount } from './common.js';
@@ -28,6 +30,22 @@ function enterSaves(event: KeyboardEvent<HTMLFormElement>) {
 
 function focusFirstProblem(form: HTMLFormElement | null) {
   requestAnimationFrame(() => form?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus());
+}
+
+/** The asset categories, for "This is an asset" on an expense. */
+function useAssetCategories(local: LocalData, wanted: boolean) {
+  const [rows, setRows] = useState<readonly AssetCategoryRow[] | null>(null);
+  useEffect(() => {
+    if (!wanted) return undefined;
+    let current = true;
+    assetCategoryList(local.db)
+      .then((found) => current && setRows(found))
+      .catch(() => current && setRows([]));
+    return () => {
+      current = false;
+    };
+  }, [local, wanted]);
+  return rows;
 }
 
 function useChoices(local: LocalData, kind: 'expense' | 'income' | 'none') {
@@ -121,6 +139,30 @@ export function RecordMoneyDialog({
   const [busy, setBusy] = useState(false);
   const form = useRef<HTMLFormElement>(null);
   const expense = kind === 'expense';
+  // "This is an asset" (docs/04 A6, rules §12): it goes on the register, not in running costs.
+  const assetCategories = useAssetCategories(local, expense);
+  const [isAsset, setIsAsset] = useState(false);
+  const [assetCategoryId, setAssetCategoryId] = useState('');
+  const [assetName, setAssetName] = useState('');
+  const [residual, setResidual] = useState('0');
+  const [life, setLife] = useState('');
+  const [location, setLocation] = useState('');
+  const [responsible, setResponsible] = useState('');
+  const [tag, setTag] = useState<string | null>(null);
+  const assetCategory = assetCategories?.find((c) => c.id === assetCategoryId);
+
+  useEffect(() => {
+    let live = true;
+    setTag(null);
+    if (isAsset && assetCategoryId !== '') {
+      nextTag(local.db, assetCategoryId)
+        .then((next) => live && setTag(next))
+        .catch(() => live && setTag(null));
+    }
+    return () => {
+      live = false;
+    };
+  }, [local, isAsset, assetCategoryId]);
 
   const set = (field: string, apply: (value: string) => void) => (value: string) => {
     apply(value);
@@ -136,9 +178,35 @@ export function RecordMoneyDialog({
     event.preventDefault();
     if (busy) return;
     const found: Problems = {};
-    if (categoryId === '') found.category = 'Choose the category.';
+    const asAsset = expense && isAsset;
+    if (!asAsset && categoryId === '') found.category = 'Choose the category.';
     const read = readAmount(amount);
     if ('problem' in read) found.amount = read.problem;
+    let asset: ExpenseAssetInput | null = null;
+    if (asAsset) {
+      if (assetCategory === undefined) found.assetCategory = 'Choose the asset category.';
+      if (assetName.trim() === '')
+        found.assetName = 'Enter what the asset is, like "Generator, 60 kVA".';
+      const end = readAmount(residual, { allowZero: true });
+      if ('problem' in end) found.residual = end.problem;
+      else if ('kobo' in read && end.kobo > read.kobo) {
+        found.residual = 'The value at the end cannot be more than the amount paid.';
+      }
+      const years = life.trim() === '' ? (assetCategory?.usefulLifeYears ?? 0) : Number(life);
+      if (!Number.isInteger(years) || years < 1 || years > 100) {
+        found.life = 'Enter whole years, from 1 to 100.';
+      }
+      if (assetCategory !== undefined && 'kobo' in end) {
+        asset = {
+          categoryId: assetCategory.id,
+          name: assetName.trim(),
+          residualKobo: assetCategory.depreciates ? end.kobo : 0n,
+          usefulLifeYears: years,
+          location: location.trim(),
+          responsiblePerson: responsible.trim(),
+        };
+      }
+    }
     if (postedOn === '') found.postedOn = 'Enter the date.';
     else if (postedOn > today) found.postedOn = 'The date cannot be after today.';
     if (accountId === '') {
@@ -160,13 +228,22 @@ export function RecordMoneyDialog({
         postedOn,
         description: description.trim(),
       };
-      const id = expense
-        ? (await local.recordExpense({ ...common, payee: party.trim() })).expenseId
-        : (await local.recordIncome({ ...common, payer: party.trim() })).incomeId;
+      let id: string;
+      let tagCode: string | null = null;
+      if (expense) {
+        const saved = await local.recordExpense({ ...common, payee: party.trim(), asset });
+        id = saved.expenseId;
+        tagCode = saved.tagCode;
+      } else {
+        id = (await local.recordIncome({ ...common, payer: party.trim() })).incomeId;
+      }
       await fromLine?.afterSave(id);
       const category = choices?.categories.find((c) => c.id === categoryId)?.name ?? '';
+      const matched = fromLine ? ' The bank line is matched.' : '';
       onSaved(
-        `${expense ? 'Expense' : 'Income'} saved: ${category}, ${naira(read.kobo)}.${fromLine ? ' The bank line is matched.' : ''}`,
+        asset !== null
+          ? `Saved: ${asset.name}, ${naira(read.kobo)}, is on the asset register as ${tagCode ?? 'a new tag'}. It is not counted as a running cost.${matched}`
+          : `${expense ? 'Expense' : 'Income'} saved: ${category}, ${naira(read.kobo)}.${matched}`,
       );
     } catch (error) {
       setBusy(false);
@@ -200,17 +277,19 @@ export function RecordMoneyDialog({
           onSubmit={(event) => void submit(event)}
           onKeyDown={enterSaves}
         >
-          <Select
-            label="Category"
-            value={categoryId}
-            error={problems.category}
-            options={[
-              { value: '', label: 'Choose the category' },
-              ...choices.categories.map((c) => ({ value: c.id, label: c.name })),
-            ]}
-            onChange={(event) => set('category', setCategoryId)(event.target.value)}
-            autoFocus={fromLine?.categoryId === undefined}
-          />
+          {!(expense && isAsset) && (
+            <Select
+              label="Category"
+              value={categoryId}
+              error={problems.category}
+              options={[
+                { value: '', label: 'Choose the category' },
+                ...choices.categories.map((c) => ({ value: c.id, label: c.name })),
+              ]}
+              onChange={(event) => set('category', setCategoryId)(event.target.value)}
+              autoFocus={fromLine?.categoryId === undefined}
+            />
+          )}
           <Input
             label="Amount (₦)"
             inputMode="decimal"
@@ -251,10 +330,97 @@ export function RecordMoneyDialog({
             onChange={(event) => setDescription(event.target.value)}
             autoComplete="off"
           />
+          {expense && assetCategories !== null && assetCategories.length > 0 && (
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={isAsset}
+                onChange={(event) => {
+                  setIsAsset(event.target.checked);
+                  setProblems({});
+                }}
+              />
+              <span>
+                This is an asset
+                <span className="muted">
+                  {' '}
+                  Something the school keeps for years, like a generator or a computer. It goes on
+                  the asset register, not in running costs.
+                </span>
+              </span>
+            </label>
+          )}
+          {expense && isAsset && assetCategories !== null && (
+            <fieldset className="stack expense-asset">
+              <legend>The asset</legend>
+              <Select
+                label="Asset category"
+                value={assetCategoryId}
+                error={problems.assetCategory}
+                help={tag === null ? undefined : `Its tag will be ${tag}.`}
+                options={[
+                  { value: '', label: 'Choose the asset category' },
+                  ...assetCategories.map((c) => ({ value: c.id, label: c.name })),
+                ]}
+                onChange={(event) => {
+                  set('assetCategory', setAssetCategoryId)(event.target.value);
+                  setLife('');
+                }}
+              />
+              <Input
+                label="Asset name"
+                value={assetName}
+                error={problems.assetName}
+                onChange={(event) => set('assetName', setAssetName)(event.target.value)}
+                autoComplete="off"
+                maxLength={120}
+              />
+              {assetCategory?.depreciates !== false && (
+                <>
+                  <Input
+                    label="Value at the end of its life (₦)"
+                    help="What it could be sold for when it is worn out. Often ₦0."
+                    inputMode="decimal"
+                    value={residual}
+                    error={problems.residual}
+                    onChange={(event) => set('residual', setResidual)(event.target.value)}
+                    autoComplete="off"
+                  />
+                  <Input
+                    label="Useful life (years)"
+                    inputMode="numeric"
+                    help={
+                      assetCategory
+                        ? `Left empty, the usual for ${assetCategory.name}: ${assetCategory.usefulLifeYears}.`
+                        : undefined
+                    }
+                    value={life}
+                    error={problems.life}
+                    onChange={(event) => set('life', setLife)(event.target.value)}
+                    autoComplete="off"
+                  />
+                </>
+              )}
+              <Input
+                label="Location (optional)"
+                value={location}
+                onChange={(event) => setLocation(event.target.value)}
+                autoComplete="off"
+                maxLength={80}
+              />
+              <Input
+                label="Person responsible (optional)"
+                value={responsible}
+                onChange={(event) => setResponsible(event.target.value)}
+                autoComplete="off"
+                maxLength={80}
+              />
+            </fieldset>
+          )}
           <FormProblem text={problems.form} />
           <SaveRow
             busy={busy}
-            label={expense ? 'Save expense' : 'Save income'}
+            label={expense ? (isAsset ? 'Save asset purchase' : 'Save expense') : 'Save income'}
             onCancel={onClose}
           />
         </form>

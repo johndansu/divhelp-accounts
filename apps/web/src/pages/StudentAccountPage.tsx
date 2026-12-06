@@ -30,6 +30,7 @@ import {
   WithdrawDialog,
 } from './BillChanges.js';
 import { RecordPayment } from './RecordPayment.js';
+import { SellStockDialog } from './stock/SellStockDialog.js';
 
 // docs/04 A2: everything about one student's money. A3 opens over it at /students/:id/pay.
 
@@ -43,7 +44,7 @@ interface Loaded {
   readonly hasBill: boolean;
 }
 
-type Change = 'discount' | 'optional' | 'withdraw';
+type Change = 'discount' | 'optional' | 'sell' | 'withdraw';
 
 export function OfficeOnly({ title, what }: { title: string; what?: string }) {
   return (
@@ -163,6 +164,7 @@ function AccountView({ local, paying }: { local: LocalData; paying: boolean }) {
   const changes = {
     discount: active && canStart(role, 'discount.apply_small'),
     optional: active && canStart(role, 'student.optional_items'),
+    sell: active && canStart(role, 'stock.sell'),
     withdraw: account.status === 'active' && canStart(role, 'student.withdraw'),
   };
   const saved = (message: string) => {
@@ -351,6 +353,19 @@ function AccountView({ local, paying }: { local: LocalData; paying: boolean }) {
           onSaved={saved}
         />
       )}
+      {change === 'sell' && (
+        <SellStockDialog
+          local={local}
+          studentId={account.id}
+          studentName={account.name}
+          onClose={() => setChange(null)}
+          onSaved={() => void load()}
+          onRecordPayment={() => {
+            setChange(null);
+            void navigate(`/students/${account.id}/pay`);
+          }}
+        />
+      )}
       {change === 'withdraw' && (
         <WithdrawDialog
           local={local}
@@ -399,11 +414,12 @@ function HistoryDetail({ row }: { row: HistoryRow }) {
   );
 }
 
-const COMING_SOON = ['Sell stock item', 'Move credit', 'Request refund'] as const;
+const COMING_SOON = ['Move credit', 'Request refund'] as const;
 
 const CHANGES: readonly { change: Change; label: string }[] = [
   { change: 'discount', label: 'Apply discount' },
   { change: 'optional', label: 'Sign up for optional item' },
+  { change: 'sell', label: 'Sell stock item' },
 ];
 
 /** docs/04 A2 More. Items built in later steps show, disabled, with "Coming soon". */

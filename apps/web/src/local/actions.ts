@@ -31,3 +31,17 @@ export const PAYROLL_ACTIONS: ReadonlySet<string> = new Set([
   'payroll.mark_paid',
   'staff_loan.add',
 ]);
+
+/** Stock and assets saved on this PC (step 12): a refused one is taken back here (docs/06 §4). */
+export const STOCK_ACTIONS: ReadonlySet<string> = new Set([
+  'stock.purchase',
+  'stock.issue',
+  'stock.sell',
+  'stock.adjust',
+  'stock_count.start',
+  'stock_count.save',
+  'stock_count.post',
+  'asset.add',
+  'asset.edit',
+  'asset.dispose',
+]);
