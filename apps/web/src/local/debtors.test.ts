@@ -15,7 +15,9 @@ import {
   type Debtor,
 } from './debtors.js';
 import { SyncEngine } from './engine.js';
+import { recordExport } from './exports.js';
 import { SaveRefused } from './payments.js';
+import { acknowledgeRefusedEdit } from './students.js';
 import { asPcA, FakeServer, firstPage, IDS, memoryDb, serverRow } from './test-support.js';
 
 // docs/04 A5 Debtors on the office PC, and a write-off request saved offline (step 10).
@@ -346,5 +348,45 @@ describe('Request write-off, offline (rules §9; John, 5 Dec 2026)', () => {
     expect((await debtorList(db)).find((row) => row.studentId === BAYO)?.writeOffWaiting).toBe(
       false,
     );
+  });
+});
+
+describe('Export to Excel is logged (rule 13; John, 6 Dec 2026)', () => {
+  const debtors = {
+    report: 'debtors',
+    shows: 'All classes',
+    rowCount: 3,
+    totalKobo: '12345600',
+  } as const;
+
+  it('waits on the PC while offline, then goes up for the server to log', async () => {
+    server.offline = true;
+    await recordExport(db, debtors, ada, clock);
+    expect(await db.all(`SELECT action, status FROM _queue`)).toEqual([
+      { action: 'export.record', status: 'waiting' },
+    ]);
+    await engine.syncNow();
+    expect(server.received).toEqual([]);
+
+    server.offline = false;
+    await engine.syncNow();
+    expect(server.received).toHaveLength(1);
+    expect(server.received[0]).toMatchObject({
+      action: 'export.record',
+      authorId: IDS.ada,
+      madeAt: clock.toISOString(),
+      payload: debtors,
+    });
+    expect(await db.all(`SELECT status FROM _queue`)).toEqual([{ status: 'accepted' }]);
+  });
+
+  it('an Admin can mark a refused one as seen: it changed nothing on the PC', async () => {
+    const queueId = await recordExport(db, debtors, ada, clock);
+    server.answer = (upload) => ({ id: upload.id, status: 'refused', reason: 'Not allowed.' });
+    await engine.syncNow();
+    await acknowledgeRefusedEdit(db, queueId);
+    expect(await db.all(`SELECT status, resolved FROM _queue`)).toEqual([
+      { status: 'refused', resolved: 1 },
+    ]);
   });
 });

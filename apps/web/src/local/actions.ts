@@ -18,3 +18,6 @@ export const BILL_ACTIONS: ReadonlySet<string> = new Set([
 
 /** A write-off request (step 10): a refused one is taken back on this PC (docs/06 §4). */
 export const DEBT_ACTIONS: ReadonlySet<string> = new Set(['write_off.request']);
+
+/** An export logged on the server (rule 13): a refused one changed nothing on this PC. */
+export const LOG_ACTIONS: ReadonlySet<string> = new Set(['export.record']);

@@ -5,7 +5,7 @@ import type { LocalDb } from '../local/db.js';
 import { FormProblems, suggestAdmissionNo } from '../local/students.js';
 import { useSyncStatus } from '../shell/hooks.js';
 import { api, NoConnection } from '../session/api.js';
-import { MONEY_ACTIONS } from '../local/money.js';
+import { BILL_ACTIONS, DEBT_ACTIONS, LOG_ACTIONS, MONEY_ACTIONS } from '../local/actions.js';
 import { useSession } from '../session/session.js';
 import { syncWords } from '../session/sync-words.js';
 import {
@@ -60,7 +60,48 @@ const WHAT: Record<string, string> = {
   'statement.match': 'Bank line matched',
   'statement.skip': 'Bank line skipped',
   'reconciliation.save': 'Reconciliation',
+  'discount.apply': 'Discount',
+  'optional_item.add': 'Optional item',
+  'student.withdraw': 'Withdraw student',
+  'write_off.request': 'Write-off request',
+  'export.record': 'Excel export',
 };
+
+/** A refused item already undone on this PC, or one that changed nothing here: only seen. */
+const onlySeen = (action: string) =>
+  action === 'student.edit' ||
+  MONEY_ACTIONS.has(action) ||
+  BILL_ACTIONS.has(action) ||
+  DEBT_ACTIONS.has(action) ||
+  LOG_ACTIONS.has(action);
+
+/** What a refused item left on this PC, after the server's reason. */
+function refusedReason(action: string, reason: string): string {
+  if (action === 'student.edit') return `${reason} The edit was undone on this PC.`;
+  if (action === 'student.withdraw') return `${reason} The withdrawal was undone on this PC.`;
+  if (MONEY_ACTIONS.has(action) || BILL_ACTIONS.has(action) || DEBT_ACTIONS.has(action)) {
+    return `${reason} It was taken off this PC.`;
+  }
+  if (LOG_ACTIONS.has(action)) return `${reason} The file was made but the export is not logged.`;
+  return reason;
+}
+
+/** What to do next, once an Admin has seen a refused item. */
+function seenWords(action: string): string {
+  if (action === 'student.edit') {
+    return 'Marked as seen. Make the change again in Edit details if it is still needed.';
+  }
+  if (MONEY_ACTIONS.has(action)) {
+    return 'Marked as seen. Record it again in Money if it is still needed.';
+  }
+  if (action === 'write_off.request') {
+    return 'Marked as seen. Ask again from Debtors if it is still needed.';
+  }
+  if (BILL_ACTIONS.has(action)) {
+    return "Marked as seen. Do it again from the student's account if it is still needed.";
+  }
+  return 'Marked as seen.';
+}
 
 const timeFormat = new Intl.DateTimeFormat('en-GB', {
   day: 'numeric',
@@ -136,12 +177,7 @@ export function SyncStatusPage() {
             receiptNo,
             student,
             amountKobo,
-            reason:
-              action === 'student.edit'
-                ? `${reason} The edit was undone on this PC.`
-                : MONEY_ACTIONS.has(action)
-                  ? `${reason} It was taken off this PC.`
-                  : reason,
+            reason: refusedReason(action, reason),
           });
         }
       }
@@ -304,12 +340,7 @@ export function SyncStatusPage() {
                         onCancel={() => setCancelling(row)}
                         onRenumber={() => setRenumbering(row)}
                         onSeen={() =>
-                          void run(
-                            local.acknowledgeRefusedEdit(row.id),
-                            row.action === 'student.edit'
-                              ? 'Marked as seen. Make the change again in Edit details if it is still needed.'
-                              : 'Marked as seen. Record it again in Money if it is still needed.',
-                          )
+                          void run(local.acknowledgeRefusedEdit(row.id), seenWords(row.action))
                         }
                         onCheck={() => setChecking(row)}
                       />
@@ -435,7 +466,7 @@ function AttentionActions({
       </div>
     );
   }
-  if (row.action === 'student.edit' || MONEY_ACTIONS.has(row.action)) {
+  if (onlySeen(row.action)) {
     return (
       <Button variant="secondary" onClick={onSeen}>
         Mark as seen

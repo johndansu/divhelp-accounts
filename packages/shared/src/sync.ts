@@ -150,6 +150,21 @@ export const saveReconciliationPayload = z.object({
   note: optionalText(500),
 });
 
+export const EXPORT_REPORTS = ['debtors'] as const;
+
+/**
+ * CLAUDE.md rule 13: an export made on a PC, so the server logs it (John, 6 Dec 2026). Queued
+ * before the file is made, so an export offline is logged at the next sync.
+ */
+export const recordExportPayload = z.object({
+  exportId: id,
+  report: z.enum(EXPORT_REPORTS),
+  // The filters in words, as on the file: "JSS 1 · owes at least ₦50,000".
+  shows: z.string().trim().min(1).max(300),
+  rowCount: z.number().int().min(0).max(100_000),
+  totalKobo: z.string().regex(/^(0|[1-9]\d*)$/, 'Enter the amount in whole kobo.'),
+});
+
 export const SYNC_ACTIONS = [
   'payment.record',
   'receipt.cancel_refused',
@@ -166,6 +181,7 @@ export const SYNC_ACTIONS = [
   'optional_item.add',
   'student.withdraw',
   'write_off.request',
+  'export.record',
 ] as const;
 export type SyncAction = (typeof SYNC_ACTIONS)[number];
 
@@ -191,6 +207,8 @@ export const SYNC_ACTION_PERMISSION: Readonly<Record<SyncAction, Action>> = {
   'student.withdraw': 'student.withdraw',
   // Every role that may ask for a write-off may save the request; only the Proprietor decides.
   'write_off.request': 'debt.write_off',
+  // "View and export reports": anyone who may export may have the export logged.
+  'export.record': 'report.view',
 };
 
 export const uploadEntry = z.object({
@@ -217,6 +235,7 @@ export type ImportStatementPayload = z.infer<typeof importStatementPayload>;
 export type MatchStatementLinePayload = z.infer<typeof matchStatementLinePayload>;
 export type SkipStatementLinePayload = z.infer<typeof skipStatementLinePayload>;
 export type SaveReconciliationPayload = z.infer<typeof saveReconciliationPayload>;
+export type RecordExportPayload = z.infer<typeof recordExportPayload>;
 export type UploadEntry = z.infer<typeof uploadEntry>;
 
 export type UploadResult =

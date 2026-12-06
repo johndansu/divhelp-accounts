@@ -122,6 +122,19 @@ test('the list: totals, filters kept in the address, sorting, print and Excel', 
   expect(typeof first[5]).toBe('number');
   expect(first[2]).toBe('JSS 1');
   expect(sheet).toHaveLength(header + 1 + Number(jss1!.n) + 1);
+  // Rule 13: the export goes up to be logged, with what the file showed.
+  await expect
+    .poll(async () =>
+      localRows<{ status: string; shows: string; rows: number }>(
+        page,
+        `SELECT status, json_extract(payload, '$.shows') AS shows,
+                json_extract(payload, '$.rowCount') AS rows
+           FROM _queue WHERE action = 'export.record'`,
+      ),
+    )
+    .toEqual([
+      { status: 'accepted', shows: 'JSS 1 · owes at least ₦100,000', rows: Number(jss1!.n) },
+    ]);
 
   // Opening a row goes to the student's account.
   await page.getByRole('table').getByRole('link').first().click();

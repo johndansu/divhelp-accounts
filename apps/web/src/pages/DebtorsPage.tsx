@@ -170,6 +170,21 @@ function DebtorsScreen({ local }: { local: LocalData }) {
   async function exportList() {
     setExporting(true);
     try {
+      // Rule 13: logged first, so no file leaves the PC unlogged.
+      await local.recordExport({
+        report: 'debtors',
+        shows: words,
+        rowCount: shown.length,
+        totalKobo: totals.totalKobo.toString(),
+      });
+    } catch {
+      notify('The export could not be recorded on this PC, so no file was made. Try again.', {
+        tone: 'error',
+      });
+      setExporting(false);
+      return;
+    }
+    try {
       await downloadDebtors(shown, words, totals.totalKobo, todayIso());
     } catch {
       notify('The Excel file could not be made. Try again.', { tone: 'error' });
