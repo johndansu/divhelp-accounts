@@ -45,6 +45,16 @@ export function nairaForSpreadsheet(amount: Kobo): number {
   return Number(amount) / 100;
 }
 
+/**
+ * Naira as plain text for a bank's upload file: "173773.33", always two decimals, no sign
+ * or commas. Exact, from the kobo (bank schedule, John 6 Dec 2026).
+ */
+export function nairaPlain(amount: Kobo): string {
+  const negative = amount < 0n;
+  const abs = negative ? -amount : amount;
+  return `${negative ? '-' : ''}${abs / 100n}.${(abs % 100n).toString().padStart(2, '0')}`;
+}
+
 function groupThousands(digits: string): string {
   return digits.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 }

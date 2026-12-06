@@ -5,7 +5,13 @@ import type { LocalDb } from '../local/db.js';
 import { FormProblems, suggestAdmissionNo } from '../local/students.js';
 import { useSyncStatus } from '../shell/hooks.js';
 import { api, NoConnection } from '../session/api.js';
-import { BILL_ACTIONS, DEBT_ACTIONS, LOG_ACTIONS, MONEY_ACTIONS } from '../local/actions.js';
+import {
+  BILL_ACTIONS,
+  DEBT_ACTIONS,
+  LOG_ACTIONS,
+  MONEY_ACTIONS,
+  PAYROLL_ACTIONS,
+} from '../local/actions.js';
 import { useSession } from '../session/session.js';
 import { syncWords } from '../session/sync-words.js';
 import {
@@ -65,6 +71,12 @@ const WHAT: Record<string, string> = {
   'student.withdraw': 'Withdraw student',
   'write_off.request': 'Write-off request',
   'export.record': 'Excel export',
+  'payroll.start': 'Payroll started',
+  'payroll.adjust': 'Payslip change',
+  'payroll.adjustment_remove': 'Payslip change removed',
+  'payroll.submit': 'Payroll sent for approval',
+  'payroll.mark_paid': 'Payroll marked paid',
+  'staff_loan.add': 'Loan or advance',
 };
 
 /** A refused item already undone on this PC, or one that changed nothing here: only seen. */
@@ -73,7 +85,8 @@ const onlySeen = (action: string) =>
   MONEY_ACTIONS.has(action) ||
   BILL_ACTIONS.has(action) ||
   DEBT_ACTIONS.has(action) ||
-  LOG_ACTIONS.has(action);
+  LOG_ACTIONS.has(action) ||
+  PAYROLL_ACTIONS.has(action);
 
 /** What a refused item left on this PC, after the server's reason. */
 function refusedReason(action: string, reason: string): string {
@@ -83,6 +96,7 @@ function refusedReason(action: string, reason: string): string {
     return `${reason} It was taken off this PC.`;
   }
   if (LOG_ACTIONS.has(action)) return `${reason} The file was made but the export is not logged.`;
+  if (PAYROLL_ACTIONS.has(action)) return `${reason} It was taken back on this PC.`;
   return reason;
 }
 
@@ -99,6 +113,9 @@ function seenWords(action: string): string {
   }
   if (BILL_ACTIONS.has(action)) {
     return "Marked as seen. Do it again from the student's account if it is still needed.";
+  }
+  if (PAYROLL_ACTIONS.has(action)) {
+    return 'Marked as seen. Check Salaries after the next sync and do it again if it is still needed.';
   }
   return 'Marked as seen.';
 }
@@ -132,9 +149,10 @@ export function SyncStatusPage() {
     try {
       const queued = await local.db.all(
         `SELECT q.id, q.action, q.made_at, q.payload, q.status, q.reason,
-                s.first_name, s.last_name
+                s.first_name, s.last_name, st.full_name AS staff_name
            FROM _queue q
            LEFT JOIN students s ON s.id = json_extract(q.payload, '$.studentId')
+           LEFT JOIN staff st ON st.id = json_extract(q.payload, '$.staffId')
           WHERE q.status = 'waiting' OR (q.status = 'refused' AND q.resolved = 0)
           ORDER BY q.seq`,
       );
@@ -151,13 +169,17 @@ export function SyncStatusPage() {
         const payload = JSON.parse(String(row.payload)) as {
           receiptNo?: string;
           amountKobo?: string;
+          principalKobo?: string;
+          totalNetKobo?: string;
           details?: { firstName?: string; lastName?: string; admissionNo?: string };
         };
         const student =
           [row.first_name, row.last_name].filter(Boolean).join(' ') ||
-          [payload.details?.firstName, payload.details?.lastName].filter(Boolean).join(' ');
+          [payload.details?.firstName, payload.details?.lastName].filter(Boolean).join(' ') ||
+          String(row.staff_name ?? '');
         const action = String(row.action);
-        const amountKobo = payload.amountKobo === undefined ? null : BigInt(payload.amountKobo);
+        const shown = payload.amountKobo ?? payload.principalKobo ?? payload.totalNetKobo;
+        const amountKobo = shown == null ? null : BigInt(shown);
         const receiptNo = payload.receiptNo ?? '';
         if (row.status === 'waiting') {
           waiting.push({
@@ -302,7 +324,7 @@ export function SyncStatusPage() {
                 },
                 {
                   key: 'item',
-                  header: 'Receipt or student',
+                  header: 'Receipt or name',
                   cell: (row) =>
                     row.receiptNo !== '' ? (
                       <span className="code">{row.receiptNo}</span>
@@ -361,7 +383,7 @@ export function SyncStatusPage() {
                   header: 'Receipt',
                   cell: (row) => <span className="code">{row.receiptNo}</span>,
                 },
-                { key: 'student', header: 'Student', cell: (row) => row.student },
+                { key: 'student', header: 'Name', cell: (row) => row.student },
                 {
                   key: 'amount',
                   header: 'Amount',

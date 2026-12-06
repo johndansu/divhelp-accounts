@@ -5,6 +5,7 @@ import {
   kobo,
   nairaForSpreadsheet,
   NairaParseError,
+  nairaPlain,
   parseNaira,
 } from './money.js';
 
@@ -77,5 +78,17 @@ describe('formatBalance', () => {
     [-125_050n, 'Credit ₦1,250.50'],
   ])('shows a balance of %s kobo as "%s"', (value, expected) => {
     expect(formatBalance(kobo(value))).toBe(expected);
+  });
+});
+
+describe('nairaPlain', () => {
+  it.each([
+    [17_377_333n, '173773.33'],
+    [5_000_000n, '50000.00'],
+    [5n, '0.05'],
+    [0n, '0.00'],
+    [-150n, '-1.50'],
+  ])('%s kobo is %s', (amount, text) => {
+    expect(nairaPlain(kobo(amount))).toBe(text);
   });
 });

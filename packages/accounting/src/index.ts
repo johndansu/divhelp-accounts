@@ -15,6 +15,7 @@ export * from './ledger.js';
 export * from './money.js';
 export * from './payments.js';
 export * from './payroll.js';
+export * from './payroll-setup.js';
 export * from './reports.js';
 export * from './result.js';
 export * from './reversals.js';

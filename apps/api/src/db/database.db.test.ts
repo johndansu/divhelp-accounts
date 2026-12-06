@@ -15,6 +15,7 @@ const APPEND_ONLY = [
   'stock_movements',
   'audit_log',
   'balance_checks',
+  'payroll_remittances',
 ];
 
 let database: TestDatabase;
@@ -61,8 +62,9 @@ describe('migrations', () => {
        WHERE table_schema = 'public' AND table_type = 'BASE TABLE' ORDER BY table_name`,
     );
     expect(rows.map((row) => row.table_name)).toEqual(expected);
-    // 51 from step 03, sessions (step 04), four sync tables (step 05), field_edits (step 07)
-    expect(expected).toHaveLength(57);
+    // 51 from step 03, sessions (step 04), four sync tables (step 05), field_edits (step 07),
+    // payslip_adjustments and payroll_remittances (step 11)
+    expect(expected).toHaveLength(59);
   });
 
   it('do nothing when run again', async () => {

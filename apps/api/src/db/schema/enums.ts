@@ -111,6 +111,8 @@ export const payCalc = pgEnum('pay_calc', ['fixed', 'percent_of', 'band_table', 
 
 export const loanStatus = pgEnum('loan_status', ['active', 'cleared']);
 
+export const loanKind = pgEnum('loan_kind', ['loan', 'advance']);
+
 export const payrollStatus = pgEnum('payroll_status', ['draft', 'submitted', 'approved', 'paid']);
 
 export const stockMovementType = pgEnum('stock_movement_type', [

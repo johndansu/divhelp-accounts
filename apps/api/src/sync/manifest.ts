@@ -51,6 +51,8 @@ const COPIED = [
   'payroll_runs',
   'payslips',
   'payslip_lines',
+  'payslip_adjustments',
+  'payroll_remittances',
   'inventory_items',
   'stock_movements',
   'stock_counts',

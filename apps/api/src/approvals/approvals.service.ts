@@ -36,6 +36,8 @@ export interface Applier {
   readonly kind: ApprovalKind;
   readonly entityType: string;
   apply(tx: Tx, approval: ApprovalRow, decider: Actor): Promise<void>;
+  /** For a request whose record waits in a state of its own, such as submitted payroll. */
+  reject?(tx: Tx, approval: ApprovalRow, decider: Actor): Promise<void>;
 }
 
 export const APPLIERS = Symbol('APPLIERS');
@@ -148,7 +150,13 @@ export class ApprovalsService {
         throw new ForbiddenException('Your role cannot decide this request.');
       }
 
-      const decided = { ...approval, status, decidedBy: actor.userId, decidedAt: new Date() };
+      const decided = {
+        ...approval,
+        status,
+        decidedBy: actor.userId,
+        decidedAt: new Date(),
+        note: note ?? null,
+      };
       await tx
         .update(approvals)
         .set({
@@ -160,13 +168,16 @@ export class ApprovalsService {
         })
         .where(eq(approvals.id, approvalId));
 
-      // A rejection changes nothing else (docs/03): the request stays in the history.
+      // A rejection changes nothing else (docs/03): the request stays in the history. A
+      // record that waits in a state of its own (submitted payroll) goes back to where it was.
+      const applier = this.appliers.get(`${approval.kind}:${approval.entityType}`);
       if (status === 'approved') {
-        const applier = this.appliers.get(`${approval.kind}:${approval.entityType}`);
         if (applier === undefined) {
           throw new ConflictException('This kind of request cannot be applied yet.');
         }
         await applier.apply(tx, decided, actor);
+      } else {
+        await applier?.reject?.(tx, decided, actor);
       }
 
       await writeAudit(tx, actor, {
