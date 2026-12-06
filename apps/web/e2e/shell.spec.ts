@@ -200,11 +200,11 @@ test.describe('an Admin', () => {
     await expect(
       page.getByRole('link', { name: /Users and office PCs\s*Not planned yet/ }),
     ).toBeVisible();
-    await expect(
-      page.getByRole('link', { name: /Approval thresholds.*Coming in step 13/ }),
-    ).toBeVisible();
     // Built pages say nothing more.
     await expect(page.getByRole('link', { name: 'Sessions and terms', exact: true })).toBeVisible();
+    await expect(
+      page.getByRole('link', { name: 'Approval thresholds', exact: true }),
+    ).toBeVisible();
     await noAxeViolations(page);
     await shot(page, 'office-admin-setup-1366');
     await page.context().close();
