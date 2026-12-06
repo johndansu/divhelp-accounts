@@ -22,6 +22,9 @@ export const schoolSettings = pgTable(
     // Minutes without activity before the app locks (docs/03, DECIDE: confirm the timings).
     lockOfficePcMinutes: integer('lock_office_pc_minutes').notNull().default(15),
     lockOtherMinutes: integer('lock_other_minutes').notNull().default(30),
+    // The bank payment file's columns in order, each { field, header } (John, 6 Dec 2026).
+    // Empty until an Admin changes it: the simple layout is used.
+    bankScheduleLayout: jsonb('bank_schedule_layout'),
   },
   (t) => [
     uniqueIndex('school_settings_one_row').on(sql`(true)`),

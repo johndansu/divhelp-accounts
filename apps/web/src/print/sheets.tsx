@@ -2,6 +2,7 @@ import { sumKobo } from '@divhelp/accounting';
 import { formatBalance, formatNaira, kobo } from '@divhelp/shared';
 import { Fragment } from 'react';
 import type { Debtor } from '../local/debtors.js';
+import { monthName, type RunSlip } from '../local/payroll.js';
 import type { ReceiptData, School } from '../local/receipts.js';
 import type { StudentAccount } from '../local/students.js';
 import { formatDay, formatMoment, todayIso } from '../ui/dates.js';
@@ -323,6 +324,95 @@ export function DebtorsSheet({
         </tfoot>
       </table>
       <p className="sheet__grey">Printed on {formatMoment(new Date().toISOString())}</p>
+    </article>
+  );
+}
+
+/**
+ * One payslip a page (docs/04 A7, John 6 Dec 2026): pay, deductions and net pay. What the
+ * school pays on top, such as the employer's pension, is shown apart in grey.
+ */
+export function PayslipSheet({
+  slip,
+  month,
+  school,
+}: {
+  slip: RunSlip;
+  month: string;
+  school: School;
+}) {
+  const lines = (
+    rows: RunSlip['earnings'],
+    heading: string,
+    totalLabel: string,
+    totalKobo: bigint,
+  ) => (
+    <table className="sheet__table">
+      <thead>
+        <tr>
+          <th scope="col">{heading}</th>
+          <th scope="col" className="money">
+            Amount
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((line) => (
+          <tr key={line.loanId ?? line.componentId}>
+            <td>{line.name}</td>
+            <td className="money">{money(line.amountKobo ?? 0n)}</td>
+          </tr>
+        ))}
+      </tbody>
+      <tfoot>
+        <tr>
+          <th scope="row">{totalLabel}</th>
+          <td className="money">{money(totalKobo)}</td>
+        </tr>
+      </tfoot>
+    </table>
+  );
+  return (
+    <article className="sheet" aria-label={`Payslip for ${slip.fullName}`}>
+      <Letterhead school={school} />
+      <div className="sheet__title">
+        <span>Payslip</span>
+        <span>{monthName(month)}</span>
+      </div>
+      <dl className="sheet__facts">
+        <dt>Staff</dt>
+        <dd>{slip.fullName}</dd>
+        <dt>Staff number</dt>
+        <dd>{slip.staffNo}</dd>
+        {slip.roleTitle && (
+          <>
+            <dt>Role</dt>
+            <dd>{slip.roleTitle}</dd>
+          </>
+        )}
+        {slip.daysEmployed < slip.daysInMonth && (
+          <>
+            <dt>Days paid</dt>
+            <dd>
+              {slip.daysEmployed} of {slip.daysInMonth}
+            </dd>
+          </>
+        )}
+      </dl>
+      {lines(slip.earnings, 'Pay', 'Gross pay', slip.grossKobo)}
+      {slip.deductions.length > 0 &&
+        lines(slip.deductions, 'Deductions', 'Total deductions', slip.totalDeductionsKobo)}
+      <div className="sheet__amount">
+        <span>Net pay</span>
+        <span className="money">{money(slip.netKobo)}</span>
+      </div>
+      {slip.employer.length > 0 && (
+        <p className="sheet__grey">
+          Paid by the school on top of this pay:{' '}
+          {slip.employer.map((line) => `${line.name} ${money(line.amountKobo ?? 0n)}`).join(', ')}.
+        </p>
+      )}
+      <p className="sheet__grey">Printed on {formatDay(todayIso())}</p>
     </article>
   );
 }

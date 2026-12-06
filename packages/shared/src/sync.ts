@@ -182,6 +182,12 @@ export const SYNC_ACTIONS = [
   'student.withdraw',
   'write_off.request',
   'export.record',
+  'payroll.start',
+  'payroll.adjust',
+  'payroll.adjustment_remove',
+  'payroll.submit',
+  'payroll.mark_paid',
+  'staff_loan.add',
 ] as const;
 export type SyncAction = (typeof SYNC_ACTIONS)[number];
 
@@ -209,6 +215,14 @@ export const SYNC_ACTION_PERMISSION: Readonly<Record<SyncAction, Action>> = {
   'write_off.request': 'debt.write_off',
   // "View and export reports": anyone who may export may have the export logged.
   'export.record': 'report.view',
+  // Salaries (John, 6 Dec 2026): everything but setup works offline.
+  'payroll.start': 'payroll.prepare',
+  'payroll.adjust': 'payroll.prepare',
+  'payroll.adjustment_remove': 'payroll.prepare',
+  'payroll.submit': 'payroll.submit',
+  'payroll.mark_paid': 'payroll.mark_paid',
+  // An accountant's is a request the Proprietor decides; an Admin's is done at once.
+  'staff_loan.add': 'staff_loan.add',
 };
 
 export const uploadEntry = z.object({

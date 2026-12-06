@@ -55,6 +55,10 @@ export interface SeedData {
   paymentAllocations: Row<typeof schema.paymentAllocations>[];
   auditLog: Row<typeof schema.auditLog>[];
   staff: Row<typeof schema.staff>[];
+  taxBandTables: Row<typeof schema.taxBandTables>[];
+  payComponents: Row<typeof schema.payComponents>[];
+  staffPayComponents: Row<typeof schema.staffPayComponents>[];
+  staffLoans: Row<typeof schema.staffLoans>[];
   expenseCategories: Row<typeof schema.expenseCategories>[];
   incomeCategories: Row<typeof schema.incomeCategories>[];
   expenses: Row<typeof schema.expenses>[];
@@ -193,6 +197,10 @@ export function buildSeedData(seed = 20262027): SeedData {
     paymentAllocations: [],
     auditLog: [],
     staff: [],
+    taxBandTables: [],
+    payComponents: [],
+    staffPayComponents: [],
+    staffLoans: [],
     expenseCategories: [],
     incomeCategories: [],
     expenses: [],
@@ -940,6 +948,7 @@ export function buildSeedData(seed = 20262027): SeedData {
   );
 
   data.staff.push(...buildStaff(random, setup));
+  buildPay(data, setup);
   return data;
 }
 
@@ -970,6 +979,116 @@ const STAFF_ROLES: readonly [string, 'teaching' | 'non_teaching'][] = [
   ['Security', 'non_teaching'],
   ['Cleaner', 'non_teaching'],
 ];
+
+// Monthly basic pay by role, in naira; housing is 40% of it and transport 20%.
+const BASIC_NAIRA: Record<string, bigint> = {
+  Principal: 350_000n,
+  'Vice Principal (Academics)': 260_000n,
+  Librarian: 110_000n,
+  Bursar: 150_000n,
+  Secretary: 100_000n,
+  Driver: 70_000n,
+  Security: 60_000n,
+  Cleaner: 50_000n,
+};
+const TEACHER_BASIC_NAIRA = 140_000n;
+
+/**
+ * The usual Nigerian pay setup (rules §11). The PAYE table ships empty: the school enters
+ * the current bands, and the payroll cannot be submitted until it does.
+ */
+function buildPay(data: SeedData, setup: { createdBy: string; deviceId: string }): void {
+  const tableId = newId();
+  data.taxBandTables.push({
+    id: tableId,
+    name: 'PAYE',
+    effectiveFrom: '2026-01-01',
+    bands: [],
+    reliefs: [],
+    ...setup,
+  });
+  const component = (
+    name: string,
+    kind: 'earning' | 'deduction' | 'employer_contribution',
+    calc: 'fixed' | 'percent_of' | 'band_table' | 'loan',
+    extra: Partial<Row<typeof schema.payComponents>> = {},
+  ) => {
+    const row = { id: newId(), name, kind, calc, ...extra, ...setup };
+    data.payComponents.push(row);
+    return row.id;
+  };
+  const basic = component('Basic', 'earning', 'fixed');
+  const housing = component('Housing', 'earning', 'fixed');
+  const transport = component('Transport', 'earning', 'fixed');
+  const earnings = [basic, housing, transport];
+  component('Pension', 'deduction', 'percent_of', {
+    percentBp: 800,
+    appliesTo: earnings,
+    isStatutory: true,
+  });
+  component('PAYE', 'deduction', 'band_table', {
+    bandTableId: tableId,
+    appliesTo: earnings,
+    isStatutory: true,
+  });
+  component('Loan repayments', 'deduction', 'loan');
+  const cooperative = component('Cooperative', 'deduction', 'fixed');
+  component('Employer pension', 'employer_contribution', 'percent_of', {
+    percentBp: 1000,
+    appliesTo: earnings,
+    isStatutory: true,
+  });
+
+  const kobo = (naira: bigint) => naira * 100n;
+  data.staff.forEach((person, index) => {
+    const basicNaira = BASIC_NAIRA[person.roleTitle ?? ''] ?? TEACHER_BASIC_NAIRA;
+    const amounts: [string, bigint][] = [
+      [basic, basicNaira],
+      [housing, (basicNaira * 40n) / 100n],
+      [transport, (basicNaira * 20n) / 100n],
+    ];
+    // Teachers belong to the staff cooperative.
+    if (person.staffType === 'teaching') amounts.push([cooperative, 5_000n]);
+    for (const [payComponentId, naira] of amounts) {
+      data.staffPayComponents.push({
+        id: newId(),
+        staffId: person.id,
+        payComponentId,
+        amountKobo: kobo(naira),
+        enabled: true,
+        effectiveFromMonth: '2026-09-01',
+        ...setup,
+      });
+    }
+    // Two people are repaying money the school lent them.
+    if (index === 3) {
+      data.staffLoans.push({
+        id: newId(),
+        staffId: person.id,
+        kind: 'loan',
+        reason: 'Rent',
+        principalKobo: kobo(120_000n),
+        monthlyRepaymentKobo: kobo(20_000n),
+        startMonth: '2026-12-01',
+        balanceKobo: kobo(120_000n),
+        ...setup,
+      });
+    }
+    if (index === 20) {
+      data.staffLoans.push({
+        id: newId(),
+        staffId: person.id,
+        kind: 'advance',
+        reason: 'Hospital bill',
+        principalKobo: kobo(30_000n),
+        monthlyRepaymentKobo: kobo(15_000n),
+        startMonth: '2026-12-01',
+        balanceKobo: kobo(30_000n),
+        ...setup,
+      });
+    }
+  });
+}
 
 /** About 25 staff. Bank account numbers, pension PINs and tax ids stay empty until encryption is built. */
 function buildStaff(

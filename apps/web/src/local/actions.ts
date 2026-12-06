@@ -21,3 +21,13 @@ export const DEBT_ACTIONS: ReadonlySet<string> = new Set(['write_off.request']);
 
 /** An export logged on the server (rule 13): a refused one changed nothing on this PC. */
 export const LOG_ACTIONS: ReadonlySet<string> = new Set(['export.record']);
+
+/** Salaries saved on this PC (step 11): a refused one is taken back here (docs/06 §4). */
+export const PAYROLL_ACTIONS: ReadonlySet<string> = new Set([
+  'payroll.start',
+  'payroll.adjust',
+  'payroll.adjustment_remove',
+  'payroll.submit',
+  'payroll.mark_paid',
+  'staff_loan.add',
+]);

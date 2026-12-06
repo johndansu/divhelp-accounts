@@ -52,6 +52,10 @@ export async function insertSeedData(db: Db, data: SeedData): Promise<void> {
       [schema.reconciliations, data.reconciliations],
       [schema.auditLog, data.auditLog],
       [schema.staff, data.staff],
+      [schema.taxBandTables, data.taxBandTables],
+      [schema.payComponents, data.payComponents],
+      [schema.staffPayComponents, data.staffPayComponents],
+      [schema.staffLoans, data.staffLoans],
     ];
     for (const [table, rows] of steps) {
       for (let start = 0; start < rows.length; start += CHUNK) {

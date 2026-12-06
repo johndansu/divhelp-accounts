@@ -4,6 +4,7 @@ export {
   formatBalance,
   formatNaira,
   nairaForSpreadsheet,
+  nairaPlain,
   parseNaira,
   NairaParseError,
 } from './money.js';
@@ -26,6 +27,7 @@ export {
   type Role,
 } from './permissions.js';
 export * from './billing.js';
+export * from './payroll.js';
 export * from './requests.js';
 export * from './statement-file.js';
 export * from './students.js';

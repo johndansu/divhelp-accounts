@@ -36,6 +36,14 @@ import {
   type PaymentInput,
   type Saver,
 } from './payments.js';
+import {
+  addStaffLoan,
+  adjustPayslip,
+  markPayrollPaid,
+  removeAdjustment,
+  startPayroll,
+  submitPayroll,
+} from './payroll.js';
 import { prepareSchema, readMeta, writeMeta } from './schema.js';
 import { acknowledgeRefusedEdit, addStudent, editStudent, sendStudentAgain } from './students.js';
 import type { WorkerReply, WorkerRequest } from './worker.js';
@@ -158,6 +166,16 @@ export interface LocalData {
   }): Promise<{ approvalId: string }>;
   /** Rule 13: an export made on this PC, logged on the server when it syncs. */
   recordExport(input: Omit<RecordExportPayload, 'exportId'>): Promise<void>;
+  /** docs/04 A7 Salaries, offline (John, 6 Dec 2026). */
+  startPayroll(): Promise<{ runId: string; month: string; copied: number }>;
+  adjustPayslip(input: Parameters<typeof adjustPayslip>[1]): Promise<void>;
+  removeAdjustment(adjustmentId: string): Promise<void>;
+  submitPayroll(runId: string): Promise<{ approvalId: string }>;
+  markPayrollPaid(input: Parameters<typeof markPayrollPaid>[1]): Promise<void>;
+  addStaffLoan(
+    input: Parameters<typeof addStaffLoan>[1],
+    role: Role,
+  ): Promise<{ loanId: string; waitsForApproval: boolean }>;
   /** Who saves work from now on: set when someone unlocks this PC with their PIN. */
   workAs(userId: string): Promise<void>;
   close(): void;
@@ -290,6 +308,20 @@ async function open(): Promise<LocalData> {
     recordExport: async (input) => {
       afterSave(await recordExport(db, input, await saver(), new Date()));
     },
+    startPayroll: async () => afterSave(await startPayroll(db, await saver(), new Date())),
+    adjustPayslip: async (input) => {
+      afterSave(await adjustPayslip(db, input, await saver(), new Date()));
+    },
+    removeAdjustment: async (adjustmentId) => {
+      afterSave(await removeAdjustment(db, adjustmentId, await saver(), new Date()));
+    },
+    submitPayroll: async (runId) =>
+      afterSave(await submitPayroll(db, runId, await saver(), new Date())),
+    markPayrollPaid: async (input) => {
+      afterSave(await markPayrollPaid(db, input, await saver(), new Date()));
+    },
+    addStaffLoan: async (input, role) =>
+      afterSave(await addStaffLoan(db, input, { ...(await saver()), role }, new Date())),
     workAs: (userId) => db.batch([writeMeta('user_id', userId)]),
     close() {
       opened = null;

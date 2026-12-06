@@ -14,9 +14,13 @@ import { AccountPage, BankBalances } from './pages/money/BankBalances.js';
 import { MoneyList } from './pages/money/MoneyLists.js';
 import { MoneyOverview } from './pages/money/MoneyOverview.js';
 import { NotAllowed, NotFound, Placeholder } from './pages/Placeholder.js';
+import { LoansPage } from './pages/salaries/LoansPage.js';
+import { PayrollPage } from './pages/salaries/PayrollPage.js';
+import { StaffPage } from './pages/salaries/StaffPage.js';
 import { SetupPage } from './pages/SetupPage.js';
 import { DiscountTypesPage } from './pages/setup/DiscountTypesPage.js';
 import { FeesSetupPage } from './pages/setup/FeesSetupPage.js';
+import { PaySetupPage } from './pages/setup/PaySetupPage.js';
 import { StartTermPage } from './pages/setup/StartTermPage.js';
 import { TermsSetupPage } from './pages/setup/TermsSetupPage.js';
 import { StudentAccountPage } from './pages/StudentAccountPage.js';
@@ -125,6 +129,9 @@ function Built({ screen }: { screen: Screen }) {
   if (screen.path === '/money/transfers') return <MoneyList kind="transfer" />;
   if (screen.path === '/money/accounts') return <BankBalances />;
   if (screen.path === '/money/accounts/:id') return <AccountPage />;
+  if (screen.path === '/salaries') return <PayrollPage />;
+  if (screen.path === '/salaries/staff') return <StaffPage />;
+  if (screen.path === '/salaries/loans') return <LoansPage />;
   return <Placeholder screen={screen} />;
 }
 
@@ -132,6 +139,7 @@ const SETUP_BUILT: Record<string, () => ReactNode> = {
   '/setup/terms': () => <TermsSetupPage />,
   '/setup/fees': () => <FeesSetupPage />,
   '/setup/discounts': () => <DiscountTypesPage />,
+  '/setup/pay': () => <PaySetupPage />,
 };
 
 function AdminOnly({ children }: { children: ReactNode }) {

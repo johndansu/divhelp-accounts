@@ -83,12 +83,24 @@ function ApprovalsLink() {
       to="/approvals"
       className="approvals-link"
       aria-current={pathname === '/approvals' ? 'page' : undefined}
-      aria-label={waiting ? `Approvals, ${count} waiting` : 'Approvals'}
     >
       <ClipboardCheck className="icon" strokeWidth={1.5} aria-hidden />
       Approvals
-      {waiting && <StatusBadge status="count">{count}</StatusBadge>}
+      {waiting && <WaitingCount count={count} />}
     </Link>
+  );
+}
+
+/**
+ * The badge plus words only a screen reader hears, so the link's name starts with the words
+ * on screen ("Approvals 2 waiting"), as WCAG 2.5.3 asks for voice control users.
+ */
+function WaitingCount({ count }: { count: number }) {
+  return (
+    <>
+      <StatusBadge status="count">{count}</StatusBadge>
+      <span className="visually-hidden"> waiting</span>
+    </>
   );
 }
 
@@ -353,11 +365,10 @@ export function ProprietorLayout({ children }: { children: ReactNode }) {
               key={tab.path}
               to={tab.path}
               aria-current={pathname.startsWith(tab.path) ? 'page' : undefined}
-              aria-label={waiting ? `${tab.label}, ${count} waiting` : undefined}
             >
               <tab.icon className="icon" strokeWidth={1.5} aria-hidden />
               {tab.label}
-              {waiting && <StatusBadge status="count">{count}</StatusBadge>}
+              {waiting && count !== null && <WaitingCount count={count} />}
             </Link>
           );
         })}

@@ -4,6 +4,7 @@ import { APPLIERS, ApprovalsService } from '../approvals/approvals.service.js';
 import { ApprovalsController } from '../approvals/approvals.controller.js';
 import { DiscountApplier, WithdrawalApplier } from '../billing/appliers.js';
 import { WriteOffApplier } from '../debts/write-offs.js';
+import { PayrollApplier, StaffLoanApplier } from '../payroll/appliers.js';
 import { SecretBox } from '../crypto/secret-box.js';
 import { LedgerController } from '../ledger/ledger.controller.js';
 import { LedgerReversals } from '../ledger/ledger-reversals.js';
@@ -37,10 +38,19 @@ import { UsersController } from './users.controller.js';
     DiscountApplier,
     WithdrawalApplier,
     WriteOffApplier,
+    PayrollApplier,
+    StaffLoanApplier,
     {
       provide: APPLIERS,
       useFactory: (...appliers: readonly unknown[]) => appliers,
-      inject: [LedgerReversals, DiscountApplier, WithdrawalApplier, WriteOffApplier],
+      inject: [
+        LedgerReversals,
+        DiscountApplier,
+        WithdrawalApplier,
+        WriteOffApplier,
+        PayrollApplier,
+        StaffLoanApplier,
+      ],
     },
     ApprovalsService,
   ],

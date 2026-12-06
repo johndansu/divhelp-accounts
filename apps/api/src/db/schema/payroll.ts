@@ -12,6 +12,7 @@ import {
 } from 'drizzle-orm/pg-core';
 import { isoDate, kobo } from './columns.js';
 import {
+  loanKind,
   loanStatus,
   payCalc,
   payComponentKind,
@@ -107,6 +108,9 @@ export const staffLoans = pgTable(
     staffId: uuid('staff_id')
       .notNull()
       .references(() => staff.id),
+    // A loan or a salary advance, and why (John, 6 Dec 2026).
+    kind: loanKind('kind').notNull().default('loan'),
+    reason: text('reason'),
     principalKobo: kobo('principal_kobo').notNull(),
     monthlyRepaymentKobo: kobo('monthly_repayment_kobo').notNull(),
     startMonth: isoDate('start_month').notNull(),
@@ -189,4 +193,53 @@ export const payslipLines = pgTable(
     loanId: uuid('loan_id').references(() => staffLoans.id),
   },
   (t) => [index('payslip_lines_payslip').on(t.payslipId)],
+);
+
+/**
+ * This month's changes to one person's payslip (John, 6 Dec 2026): a new amount for a fixed
+ * part, a one-off, or a deduction left off (amount empty). Changed only while the run is a
+ * draft, like payslips; a draft one may be removed.
+ */
+export const payslipAdjustments = pgTable(
+  'payslip_adjustments',
+  {
+    ...shared(),
+    payrollRunId: uuid('payroll_run_id')
+      .notNull()
+      .references(() => payrollRuns.id),
+    staffId: uuid('staff_id')
+      .notNull()
+      .references(() => staff.id),
+    payComponentId: uuid('pay_component_id')
+      .notNull()
+      .references(() => payComponents.id),
+    amountKobo: kobo('amount_kobo'),
+    note: text('note'),
+  },
+  (t) => [
+    unique('payslip_adjustments_one').on(t.payrollRunId, t.staffId, t.payComponentId),
+    check('payslip_adjustments_amount', sql`${t.amountKobo} IS NULL OR ${t.amountKobo} >= 0`),
+  ],
+);
+
+/**
+ * Each deduction's total paid out when a run is marked paid (rules §11, John 6 Dec 2026).
+ * Append-only: its money-out row points to it.
+ */
+export const payrollRemittances = pgTable(
+  'payroll_remittances',
+  {
+    ...shared(),
+    payrollRunId: uuid('payroll_run_id')
+      .notNull()
+      .references(() => payrollRuns.id),
+    payComponentId: uuid('pay_component_id')
+      .notNull()
+      .references(() => payComponents.id),
+    amountKobo: kobo('amount_kobo').notNull(),
+  },
+  (t) => [
+    unique('payroll_remittances_one').on(t.payrollRunId, t.payComponentId),
+    check('payroll_remittances_amount', sql`${t.amountKobo} > 0`),
+  ],
 );
