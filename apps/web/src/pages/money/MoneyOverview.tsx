@@ -1,6 +1,6 @@
 import { previousMonth } from '@divhelp/accounting';
 import { canStart, formatBalance, kobo } from '@divhelp/shared';
-import { FileUp } from 'lucide-react';
+import { FileUp, Printer } from 'lucide-react';
 import { useCallback, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import type { LocalData } from '../../local/browser.js';
@@ -17,6 +17,8 @@ import {
   type ReconciliationRow,
   type StatementLineRow,
 } from '../../local/money.js';
+import { usePrint } from '../../print/PrintArea.js';
+import { ReceiptSheet } from '../../print/sheets.js';
 import { useSession } from '../../session/session.js';
 import { formatDay, formatMoment, todayIso } from '../../ui/dates.js';
 import {
@@ -33,6 +35,7 @@ import {
 } from '../../ui/index.js';
 import { RecordPayment } from '../RecordPayment.js';
 import { ChooseMatchDialog, type NewRecord } from './ChooseMatch.js';
+import { PrintReceiptsDialog } from './PrintReceipts.js';
 import {
   MoneyPage,
   monthName,
@@ -652,6 +655,8 @@ function RecentPart({ local }: { local: LocalData }) {
   const [direction, setDirection] = useState<'in' | 'out' | null>(null);
   const [accountId, setAccountId] = useState('');
   const [limit, setLimit] = useState(25);
+  const [choosingDay, setChoosingDay] = useState(false);
+  const { print, area } = usePrint();
   const read = useCallback(
     async () => ({
       rows: await cashBook(local.db, { direction, accountId, limit }),
@@ -663,9 +668,29 @@ function RecentPart({ local }: { local: LocalData }) {
   const accountList: readonly AccountRow[] = loaded.state === 'ready' ? loaded.data.accounts : [];
   return (
     <section className="money__part" aria-labelledby="recent-heading">
-      <div className="money__part-head">
+      <div className="money__part-head money__part-head--action">
         <h2 id="recent-heading">Recent transactions</h2>
+        <Button variant="quiet" icon={Printer} onClick={() => setChoosingDay(true)}>
+          Print receipts for a day
+        </Button>
       </div>
+      {choosingDay && (
+        <PrintReceiptsDialog
+          local={local}
+          onClose={() => setChoosingDay(false)}
+          onPrint={(receipts) => {
+            setChoosingDay(false);
+            print(
+              <>
+                {receipts.map((receipt) => (
+                  <ReceiptSheet key={receipt.paymentId} receipt={receipt} />
+                ))}
+              </>,
+            );
+          }}
+        />
+      )}
+      {area}
       <div className="row money__filters">
         <fieldset className="choices choices--inline">
           <legend className="visually-hidden">Show</legend>

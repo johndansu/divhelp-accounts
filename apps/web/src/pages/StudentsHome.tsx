@@ -1,18 +1,22 @@
 import { canStart, formatNaira, kobo } from '@divhelp/shared';
-import { UserPlus } from 'lucide-react';
+import { Printer, UserPlus } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import type { LocalData } from '../local/browser.js';
-import { classList, type ClassSummary } from '../local/classes.js';
+import { classList, classView, type ClassSummary } from '../local/classes.js';
+import { schoolDetails } from '../local/receipts.js';
 import { readMeta } from '../local/schema.js';
-import { todaySummary } from '../local/students.js';
+import { studentAccounts, todaySummary } from '../local/students.js';
+import { usePrintMany } from '../print/PrintArea.js';
+import { BillSheet } from '../print/sheets.js';
 import { useSession } from '../session/session.js';
 import { SearchResults, useStudentSearch } from '../shell/search.js';
-import { EmptyState, ErrorState, Skeleton } from '../ui/index.js';
+import { Button, EmptyState, ErrorState, Skeleton } from '../ui/index.js';
 import { OfficeOnly } from './StudentAccountPage.js';
 
 // docs/04 A1: find a student fast. The search box at the top of the screen is the main
-// action; its results fill this page as you type.
+// action; its results fill this page as you type. Under the classes, Print bills for every
+// class prints the whole school's bills, class by class (John, 6 Dec 2026).
 
 interface Today {
   readonly count: number;
@@ -70,6 +74,21 @@ function Home({ local }: { local: LocalData }) {
   }, [inputRef]);
 
   const typed = search.text.trim() !== '';
+  const { area, busy, printMany } = usePrintMany();
+
+  const printAllBills = (classes: readonly ClassSummary[]) =>
+    printMany('bills', async () => {
+      const school = await schoolDetails(local.db);
+      // A student who changed class mid-term shows in both classes; one bill is enough.
+      const ids = new Set<string>();
+      for (const klass of classes) {
+        const view = await classView(local.db, klass.id);
+        for (const row of view?.rows ?? []) if (row.billKobo !== null) ids.add(row.studentId);
+      }
+      return (await studentAccounts(local.db, [...ids])).map((account) => (
+        <BillSheet key={account.id} account={account} school={school} />
+      ));
+    });
 
   return (
     <div className="page">
@@ -118,18 +137,31 @@ function Home({ local }: { local: LocalData }) {
             screen to jump there, the arrow keys to choose, and Enter to open.
           </p>
           {copy.classes.length > 0 && (
-            <nav className="stack" aria-labelledby="classes-heading">
+            <section className="stack" aria-labelledby="classes-heading">
               <h2 id="classes-heading">Classes</h2>
-              <ul className="class-list">
-                {copy.classes.map((klass) => (
-                  <li key={klass.id}>
-                    <Link to={`/classes/${klass.id}`} className="btn btn--secondary">
-                      {klass.name} · {klass.students}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </nav>
+              <nav aria-labelledby="classes-heading">
+                <ul className="class-list">
+                  {copy.classes.map((klass) => (
+                    <li key={klass.id}>
+                      <Link to={`/classes/${klass.id}`} className="btn btn--secondary">
+                        {klass.name} · {klass.students}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </nav>
+              <div>
+                <Button
+                  variant="quiet"
+                  icon={Printer}
+                  busy={busy === 'bills'}
+                  busyLabel="Getting every class's bills ready…"
+                  onClick={() => void printAllBills(copy.classes)}
+                >
+                  Print bills for every class
+                </Button>
+              </div>
+            </section>
           )}
         </>
       )}
@@ -147,6 +179,7 @@ function Home({ local }: { local: LocalData }) {
           )}
         </p>
       )}
+      {area}
     </div>
   );
 }

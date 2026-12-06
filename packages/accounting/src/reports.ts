@@ -1,4 +1,4 @@
-import { allocate } from './allocation.js';
+import { allocate, type AllocationInput } from './allocation.js';
 import { isOnOrBetween, type IsoDate } from './dates.js';
 import { stockValue, type StockState } from './inventory.js';
 import type { EntryType, LedgerEntry } from './ledger.js';
@@ -140,6 +140,54 @@ export function debtorFigures(input: {
     (charge) => (input.termRank.get(charge.termId) as number) < currentRank,
   );
   return { owedKobo, arrearsKobo: sumKobo(older.map((charge) => charge.outstandingKobo)) };
+}
+
+export interface OwedLine {
+  readonly entryId: string;
+  readonly feeItemId: string | null;
+  /** The charge less its own discounts. */
+  readonly netKobo: bigint;
+  readonly paidKobo: bigint;
+  readonly outstandingKobo: bigint;
+}
+
+export interface OwedTerm {
+  readonly termId: string;
+  readonly owedKobo: bigint;
+  readonly lines: readonly OwedLine[];
+}
+
+/**
+ * The breakdown printed for a parent (docs/04 A5, John 6 Dec 2026): each charge still
+ * unpaid after the allocation (rules §6), grouped by term, oldest first, so the paper reads
+ * in the order payments pay. Anything the balance holds that is not an unpaid charge (money
+ * owed back on a refund, or credit) is `otherKobo`, so the parts always add up to the balance.
+ */
+export function owedBreakdown(input: AllocationInput): {
+  owedKobo: bigint;
+  otherKobo: bigint;
+  terms: readonly OwedTerm[];
+} {
+  const owedKobo = sumKobo(input.entries.map((entry) => entry.amountKobo));
+  const terms: { termId: string; lines: OwedLine[] }[] = [];
+  // allocate() returns charges oldest term first, so each term's lines arrive together.
+  for (const charge of allocate(input).charges) {
+    if (charge.outstandingKobo === 0n) continue;
+    const { termId, ...line } = charge;
+    const last = terms[terms.length - 1];
+    if (last?.termId === termId) last.lines.push(line);
+    else terms.push({ termId, lines: [line] });
+  }
+  const withTotals = terms.map((term) => ({
+    termId: term.termId,
+    owedKobo: sumKobo(term.lines.map((line) => line.outstandingKobo)),
+    lines: term.lines,
+  }));
+  return {
+    owedKobo,
+    otherKobo: owedKobo - sumKobo(withTotals.map((term) => term.owedKobo)),
+    terms: withTotals,
+  };
 }
 
 /**

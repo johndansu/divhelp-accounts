@@ -1,5 +1,5 @@
 import { canStart, formatNaira, kobo } from '@divhelp/shared';
-import { Download, Printer } from 'lucide-react';
+import { Download, FileText, Printer } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import type { LocalData } from '../local/browser.js';
@@ -20,9 +20,10 @@ import {
 } from '../local/debtors.js';
 import { SaveRefused } from '../local/payments.js';
 import { schoolDetails } from '../local/receipts.js';
+import { studentAccounts } from '../local/students.js';
 import { downloadDebtors } from '../print/debtors-excel.js';
-import { usePrint } from '../print/PrintArea.js';
-import { DebtorsSheet } from '../print/sheets.js';
+import { usePrintMany } from '../print/PrintArea.js';
+import { BreakdownSheet, DebtorsSheet } from '../print/sheets.js';
 import { useSession } from '../session/session.js';
 import { formatDay, todayIso } from '../ui/dates.js';
 import {
@@ -42,6 +43,7 @@ import { Check, FormProblem } from './setup/common.js';
 import { OfficeOnly } from './StudentAccountPage.js';
 
 // docs/04 A5: who owes and how much, from this PC's copy. Main action: Print list.
+// Print breakdowns: one page per debtor shown, for their parent (John, 6 Dec 2026).
 
 const money = (amount: bigint) => formatNaira(kobo(amount));
 const timeFormat = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' });
@@ -80,7 +82,7 @@ function DebtorsScreen({ local }: { local: LocalData }) {
   const [minProblem, setMinProblem] = useState<string | null>(null);
   const [writingOff, setWritingOff] = useState<Debtor | null>(null);
   const [exporting, setExporting] = useState(false);
-  const { print, area } = usePrint();
+  const { area, busy, printMany } = usePrintMany();
   const { notify } = useMessages();
 
   const load = useCallback(async () => {
@@ -141,10 +143,29 @@ function DebtorsScreen({ local }: { local: LocalData }) {
     setFilters({ minKobo: read.kobo });
   }
 
-  async function printList() {
-    const school = await schoolDetails(local.db);
-    print(<DebtorsSheet rows={shown} school={school} filters={words} totals={totals} />);
-  }
+  const printList = () =>
+    printMany('list', async () => [
+      <DebtorsSheet
+        key="list"
+        rows={shown}
+        school={await schoolDetails(local.db)}
+        filters={words}
+        totals={totals}
+      />,
+    ]);
+
+  // In the order shown, so the pages come out as the list reads.
+  const printBreakdowns = () =>
+    printMany('breakdowns', async () => {
+      const school = await schoolDetails(local.db);
+      const accounts = await studentAccounts(
+        local.db,
+        shown.map((row) => row.studentId),
+      );
+      return accounts.map((account) => (
+        <BreakdownSheet key={account.id} account={account} school={school} />
+      ));
+    });
 
   async function exportList() {
     setExporting(true);
@@ -193,9 +214,20 @@ function DebtorsScreen({ local }: { local: LocalData }) {
             Export to Excel
           </Button>
           <Button
+            icon={FileText}
+            disabled={shown.length === 0 || busy !== null}
+            busy={busy === 'breakdowns'}
+            busyLabel="Getting the breakdowns ready…"
+            onClick={() => void printBreakdowns()}
+          >
+            Print breakdowns
+          </Button>
+          <Button
             variant="primary"
             icon={Printer}
-            disabled={shown.length === 0}
+            disabled={shown.length === 0 || busy !== null}
+            busy={busy === 'list'}
+            busyLabel="Getting the list ready…"
             onClick={() => void printList()}
           >
             Print list
@@ -292,7 +324,7 @@ function DebtorsScreen({ local }: { local: LocalData }) {
               header: 'Student',
               sortable: true,
               cell: (row) => (
-                <span className="row debtor-name">
+                <span className="row name-cell">
                   <Link to={`/students/${row.studentId}`}>{row.name}</Link>
                   {row.left && <StatusBadge status="left">Left school</StatusBadge>}
                   {row.writeOffWaiting && (

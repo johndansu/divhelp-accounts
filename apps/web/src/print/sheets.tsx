@@ -141,6 +141,120 @@ export function BillSheet({ account, school }: { account: StudentAccount; school
   );
 }
 
+/**
+ * The breakdown for parents (docs/04 A5, John 6 Dec 2026): what is still unpaid, item by
+ * item, oldest term first, and this session's payments, so a parent can check it.
+ */
+export function BreakdownSheet({ account, school }: { account: StudentAccount; school: School }) {
+  const { owed } = account;
+  return (
+    <article className="sheet" aria-label={`Breakdown for ${account.name}`}>
+      <Letterhead school={school} />
+      <div className="sheet__title">
+        <span>Breakdown of fees owed</span>
+        <span>{formatDay(todayIso())}</span>
+      </div>
+      <dl className="sheet__facts">
+        {account.guardian && (
+          <>
+            <dt>To</dt>
+            <dd>{account.guardian.fullName}</dd>
+          </>
+        )}
+        <dt>Student</dt>
+        <dd>{account.name}</dd>
+        <dt>Admission number</dt>
+        <dd>{account.details.admissionNo}</dd>
+        {account.className && (
+          <>
+            <dt>Class</dt>
+            <dd>{account.className}</dd>
+          </>
+        )}
+      </dl>
+      <table className="sheet__table">
+        <thead>
+          <tr>
+            <th scope="col">Item</th>
+            <th scope="col" className="money">
+              Billed
+            </th>
+            <th scope="col" className="money">
+              Paid
+            </th>
+            <th scope="col" className="money">
+              Still owed
+            </th>
+          </tr>
+        </thead>
+        {owed.terms.map((term) => (
+          <tbody key={term.termId}>
+            <tr className="sheet__group">
+              <th scope="colgroup" colSpan={4}>
+                {term.label}
+              </th>
+            </tr>
+            {term.lines.map((line) => (
+              <tr key={line.entryId}>
+                <td>{line.description}</td>
+                <td className="money">{money(line.netKobo)}</td>
+                <td className="money">{money(line.paidKobo)}</td>
+                <td className="money">{money(line.outstandingKobo)}</td>
+              </tr>
+            ))}
+          </tbody>
+        ))}
+        {owed.otherKobo !== 0n && (
+          <tbody>
+            <tr>
+              <td colSpan={3}>{owed.otherKobo > 0n ? 'Other amounts owed' : 'Less credit held'}</td>
+              <td className="money">{money(owed.otherKobo)}</td>
+            </tr>
+          </tbody>
+        )}
+        <tfoot>
+          <tr>
+            <th scope="row" colSpan={3}>
+              Total owed
+            </th>
+            <td className="money">{money(owed.owedKobo)}</td>
+          </tr>
+        </tfoot>
+      </table>
+      <p className="sheet__grey">Billed amounts are after any discount.</p>
+      {account.sessionPayments.length === 0 ? (
+        <p>No payments received this session.</p>
+      ) : (
+        <table className="sheet__table">
+          <caption className="sheet__caption">Payments received this session</caption>
+          <thead>
+            <tr>
+              <th scope="col">Date paid</th>
+              <th scope="col">Receipt</th>
+              <th scope="col">Method</th>
+              <th scope="col" className="money">
+                Amount
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {account.sessionPayments.map((payment) => (
+              <tr key={payment.id}>
+                <td>{formatDay(payment.postedOn)}</td>
+                <td className="code">{payment.receiptNo ?? ''}</td>
+                <td>{payment.method}</td>
+                <td className="money">{money(payment.amountKobo)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      <p>Please pay into the school&apos;s bank account. Thank you.</p>
+      <p className="sheet__grey">Printed on {formatMoment(new Date().toISOString())}</p>
+    </article>
+  );
+}
+
 /** docs/04 A5 Print list: the filters at the top, so the paper says which debtors it lists. */
 export function DebtorsSheet({
   rows,

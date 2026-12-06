@@ -9,6 +9,7 @@ import {
   debtorFigures,
   discountsGiven,
   expectedFees,
+  owedBreakdown,
   priorTermAdjustments,
   stockValueTotal,
 } from './reports.js';
@@ -159,6 +160,65 @@ describe('debtorFigures (docs/04 A5)', () => {
     const unpaid = studentA.slice(0, -1);
     expect(figures(unpaid, null)).toEqual({ owedKobo: 198_000n * N, arrearsKobo: 0n });
     expect(figures(unpaid, 'gone').arrearsKobo).toBe(0n);
+  });
+});
+
+describe('owedBreakdown (the breakdown for parents)', () => {
+  const breakdown = (entries: LedgerEntry[]) =>
+    owedBreakdown({ entries, termRank, feeItemPriority });
+  const line = (entryId: string, net: bigint, paid: bigint, feeItemId: string) => ({
+    entryId,
+    feeItemId,
+    netKobo: net * N,
+    paidKobo: paid * N,
+    outstandingKobo: (net - paid) * N,
+  });
+
+  it('lists only what is still unpaid, item by item, and adds up to the balance', () => {
+    expect(breakdown(studentA)).toEqual({
+      owedKobo: 98_000n * N,
+      otherKobo: 0n,
+      terms: [
+        {
+          termId: 't1',
+          owedKobo: 98_000n * N,
+          lines: [
+            line('tuition', 108_000n, 80_000n, 'tuition'),
+            line('books', 25_000n, 0n, 'levy'),
+            line('bus', 30_000n, 0n, 'levy'),
+            line('levy', 15_000n, 0n, 'levy'),
+          ],
+        },
+      ],
+    });
+  });
+
+  it('puts an earlier term first, as payments pay it first', () => {
+    const paidLittle = [...studentA.slice(0, -1), e('pay', 'payment', -5_000n)];
+    const result = breakdown(paidLittle);
+    expect(result.terms.map((term) => term.termId)).toEqual(['t0', 't1']);
+    expect(result.terms[0]).toEqual({
+      termId: 't0',
+      owedKobo: 15_000n * N,
+      lines: [line('arrears', 20_000n, 5_000n, 'old')],
+    });
+    expect(result.owedKobo).toBe(193_000n * N);
+    expect(result.otherKobo).toBe(0n);
+  });
+
+  it('leaves out a reversed charge', () => {
+    const reversed = [...studentA, e('undo-bus', 'reversal', -30_000n, { reversesEntryId: 'bus' })];
+    const lines = breakdown(reversed).terms.flatMap((term) => term.lines);
+    expect(lines.map((item) => item.entryId)).toEqual(['tuition', 'books', 'levy']);
+  });
+
+  it('shows money owed back on a refund, and credit, as other amounts', () => {
+    expect(breakdown([e('refund', 'refund', 3_000n)])).toEqual({
+      owedKobo: 3_000n * N,
+      otherKobo: 3_000n * N,
+      terms: [],
+    });
+    expect(breakdown([e('pay', 'payment', -5_000n)]).otherKobo).toBe(-5_000n * N);
   });
 });
 

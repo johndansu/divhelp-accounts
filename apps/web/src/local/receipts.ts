@@ -1,6 +1,6 @@
 import { normalizeReference, sumKobo } from '@divhelp/accounting';
 import { wholeNumber, type LocalDb, type SqlValue } from './db.js';
-import { readMeta, writeMeta } from './schema.js';
+import { readMeta, utcText, writeMeta } from './schema.js';
 import { className, fullName, methodName, termLabel } from './students.js';
 
 // What the payment panel (docs/04 A3) and the receipt need, from this PC's copy.
@@ -173,6 +173,31 @@ export async function receiptData(db: LocalDb, paymentId: string): Promise<Recei
     recordedAt: text(row.created_at),
     void: Number(row.reversed ?? 0) === 1,
   };
+}
+
+/**
+ * Print receipts for a day (docs/04 A6, John 6 Dec 2026): every receipt recorded on that
+ * day on this PC's clock, from any PC, in receipt number order, for the office file.
+ * Reversed ones are included and print with VOID, so the file has no gaps.
+ */
+export async function receiptsRecordedOn(db: LocalDb, isoDate: string): Promise<ReceiptData[]> {
+  // created_at is UTC; the day is the office's own, so its edges are local midnights.
+  const start = new Date(`${isoDate}T00:00:00`);
+  const end = new Date(start);
+  end.setDate(end.getDate() + 1);
+  const edge = (date: Date) => utcText(date).slice(0, 19);
+  const rows = await db.all(
+    `SELECT id FROM payments
+      WHERE substr(created_at, 1, 19) >= ? AND substr(created_at, 1, 19) < ?
+      ORDER BY receipt_no, id`,
+    [edge(start), edge(end)],
+  );
+  const receipts: ReceiptData[] = [];
+  for (const row of rows) {
+    const receipt = await receiptData(db, String(row.id));
+    if (receipt !== null) receipts.push(receipt);
+  }
+  return receipts;
 }
 
 /** The student's most recent payment, for Print receipt on A2. */

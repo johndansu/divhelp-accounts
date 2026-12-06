@@ -1,6 +1,6 @@
 import { sumKobo } from '@divhelp/accounting';
 import { canStart, formatBalance, formatNaira, kobo } from '@divhelp/shared';
-import { ChevronDown, Pencil, Printer, ReceiptText, Wallet } from 'lucide-react';
+import { ChevronDown, FileText, Pencil, Printer, ReceiptText, Wallet } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import type { LocalData } from '../local/browser.js';
@@ -9,7 +9,7 @@ import { hasBillThisTerm, waitingRequests, type WaitingRequest } from '../local/
 import { studentAccount, type HistoryRow, type StudentAccount } from '../local/students.js';
 import { usePrint } from '../print/PrintArea.js';
 import { ReceiptActions } from '../print/ReceiptActions.js';
-import { BillSheet } from '../print/sheets.js';
+import { BillSheet, BreakdownSheet } from '../print/sheets.js';
 import { useSession } from '../session/session.js';
 import { formatDay } from '../ui/dates.js';
 import {
@@ -208,6 +208,14 @@ function AccountView({ local, paying }: { local: LocalData; paying: boolean }) {
           onClick={() => print(<BillSheet account={account} school={school} />)}
         >
           Print bill
+        </Button>
+        <Button
+          variant="secondary"
+          icon={FileText}
+          disabled={account.owed.owedKobo <= 0n}
+          onClick={() => print(<BreakdownSheet account={account} school={school} />)}
+        >
+          Print breakdown
         </Button>
         <Button
           variant="secondary"
