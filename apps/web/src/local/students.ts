@@ -16,7 +16,14 @@ import {
   type StudentDetailsInput,
   type StudentField,
 } from '@divhelp/shared';
-import { BILL_ACTIONS, DEBT_ACTIONS, LOG_ACTIONS, MONEY_ACTIONS } from './actions.js';
+import {
+  BILL_ACTIONS,
+  DEBT_ACTIONS,
+  LOG_ACTIONS,
+  MONEY_ACTIONS,
+  PAYROLL_ACTIONS,
+  STOCK_ACTIONS,
+} from './actions.js';
 import { wholeNumber, type LocalDb, type Row, type SqlValue, type Statement } from './db.js';
 import { queueEntry, SaveRefused, type Saver } from './payments.js';
 import { insertRow, readMeta, utcText } from './schema.js';
@@ -891,14 +898,17 @@ export async function sendStudentAgain(
  */
 export async function acknowledgeRefusedEdit(db: LocalDb, queueId: string): Promise<void> {
   const [row] = await db.all(`SELECT action, status, resolved FROM _queue WHERE id = ?`, [queueId]);
-  // A refused edit, money record, bill change or write-off request: each was already undone.
+  // A refused edit, money record, bill change, write-off request, payroll or stock change:
+  // each was already undone.
   // A refused export log changed nothing here.
   const undone =
     row?.action === 'student.edit' ||
     MONEY_ACTIONS.has(String(row?.action)) ||
     BILL_ACTIONS.has(String(row?.action)) ||
     DEBT_ACTIONS.has(String(row?.action)) ||
-    LOG_ACTIONS.has(String(row?.action));
+    LOG_ACTIONS.has(String(row?.action)) ||
+    PAYROLL_ACTIONS.has(String(row?.action)) ||
+    STOCK_ACTIONS.has(String(row?.action));
   if (!undone || row?.status !== 'refused' || row.resolved !== 0) {
     throw new SaveRefused('not_refused', 'Only an edit the server refused can be marked as seen.');
   }

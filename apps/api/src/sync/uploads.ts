@@ -30,6 +30,18 @@ import {
   startPayroll,
   submitPayroll,
 } from '../payroll/payroll-uploads.js';
+import {
+  addAsset,
+  adjustStockItem,
+  disposeAsset,
+  editAsset,
+  issueStockTo,
+  postStockCount,
+  purchaseStock,
+  saveStockCount,
+  sellStock,
+  startStockCount,
+} from '../stock/stock-uploads.js';
 import { addOptionalItem, applyDiscount, withdraw } from './bill-uploads.js';
 import { cancelRefusedPayment, recordPayment, seeReceiptNumber } from './payment-uploads.js';
 import { addStudent, editStudent } from './student-uploads.js';
@@ -59,6 +71,16 @@ const HANDLERS: Record<SyncAction, Handler> = {
   'payroll.submit': submitPayroll,
   'payroll.mark_paid': markPayrollPaid,
   'staff_loan.add': addStaffLoan,
+  'stock.purchase': purchaseStock,
+  'stock.issue': issueStockTo,
+  'stock.sell': sellStock,
+  'stock.adjust': adjustStockItem,
+  'stock_count.start': startStockCount,
+  'stock_count.save': saveStockCount,
+  'stock_count.post': postStockCount,
+  'asset.add': addAsset,
+  'asset.edit': editAsset,
+  'asset.dispose': disposeAsset,
 };
 
 /** PostgreSQL's integrity errors (class 23) are the same every time: refuse, do not retry. */

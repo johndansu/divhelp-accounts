@@ -14,6 +14,7 @@ import { isoDate, kobo } from './columns.js';
 import { stockCountStatus, stockMovementType } from './enums.js';
 import { feeItems } from './fees.js';
 import { ledgerEntries } from './ledger.js';
+import { moneyAccounts } from './money.js';
 import { shared, users } from './people.js';
 import { students } from './school.js';
 
@@ -40,10 +41,9 @@ export const inventoryItems = pgTable(
     feeItemId: uuid('fee_item_id').references(() => feeItems.id),
     isActive: boolean('is_active').notNull().default(true),
   },
-  (t) => [
-    check('inventory_items_price', sql`${t.sellingPriceKobo} >= 0`),
-    check('inventory_items_qty', sql`${t.qtyOnHand} >= 0`),
-  ],
+  // No check that qty_on_hand stays at or above zero: two PCs can sell the last items
+  // offline, and the server keeps both sales and flags it (rules §13, John, 6 Dec 2026).
+  (t) => [check('inventory_items_price', sql`${t.sellingPriceKobo} >= 0`)],
 );
 
 /** Append-only. qty is signed: positive in, negative out. */
@@ -64,6 +64,8 @@ export const stockMovements = pgTable(
     ledgerEntryId: uuid('ledger_entry_id').references(() => ledgerEntries.id),
     issuedTo: text('issued_to'),
     reason: text('reason'),
+    // A purchase: the account the supplier was paid from (John, 6 Dec 2026).
+    moneyAccountId: uuid('money_account_id').references(() => moneyAccounts.id),
     avgCostAfter: avgCost('avg_cost_after'),
     qtyAfter: integer('qty_after'),
   },

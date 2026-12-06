@@ -80,6 +80,9 @@ export const cashSource = pgEnum('cash_source', [
   'refund',
   'transfer',
   'asset_purchase',
+  // A stock purchase paid from an account, and money from an asset sold (John, 6 Dec 2026).
+  'stock_purchase',
+  'asset_disposal',
 ]);
 
 export const statementLineStatus = pgEnum('statement_line_status', [

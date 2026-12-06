@@ -1,0 +1,138 @@
+/* Stock & assets (docs/04 A8): ruled tables like Money, a stock count to type into, and an
+   asset's value as one line. Only tokens from tokens.css. */
+
+/* "Low" sits beside the quantity, never instead of it. */
+.stock__qty {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+/* An item's history needs room for its four columns. */
+.dialog:has(.stock__item) {
+  width: min(calc(var(--space-16) * 11), calc(100vw - var(--space-8)));
+}
+
+.stock__item .table-wrap,
+.stock__item table {
+  max-height: calc(var(--control-height) * 8);
+  overflow-y: auto;
+}
+
+/* The stock count: a number box in each row, right-aligned like the figures beside it. */
+.count-box {
+  display: inline-grid;
+  justify-items: end;
+  gap: var(--space-1);
+}
+
+.count-box__input {
+  width: calc(var(--space-16) + var(--space-8));
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.asset__facts {
+  max-width: calc(var(--space-16) * 9);
+}
+
+/* Value over time: one line in the brand green, labelled at both ends, no gridlines. */
+.value-chart {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  max-width: calc(var(--space-16) * 11);
+}
+
+.value-chart__plot {
+  position: relative;
+}
+
+.value-chart__svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.value-chart__axis {
+  stroke: var(--line-strong);
+  stroke-width: 1;
+}
+
+.value-chart__line {
+  fill: none;
+  stroke: var(--primary-700);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.value-chart__dot {
+  fill: var(--primary-700);
+  stroke: var(--bg);
+  stroke-width: 2;
+}
+
+.value-chart__label {
+  fill: var(--ink);
+  font-family: var(--font-body);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.value-chart__date {
+  fill: var(--ink-2);
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+}
+
+.value-chart__cross {
+  stroke: var(--line-strong);
+  stroke-width: 1;
+  stroke-dasharray: 2 3;
+}
+
+.value-chart__hit {
+  fill: transparent;
+  cursor: crosshair;
+}
+
+.value-chart__tip {
+  position: absolute;
+  top: 0;
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  transform: translateX(-50%);
+  background: var(--bg);
+  border: var(--rule) solid var(--line);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-float);
+  font-size: var(--text-sm);
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.value-chart__table summary {
+  cursor: pointer;
+  color: var(--primary-700);
+  min-height: var(--space-6);
+}
+
+/* "This is an asset" on Record expense: the asset's own fields, grouped under a rule. */
+.expense-asset {
+  margin: 0;
+  padding: var(--space-4);
+  border: var(--rule) solid var(--line);
+  border-radius: var(--radius-md);
+}
+
+.expense-asset legend {
+  padding: 0 var(--space-1);
+  font-weight: 600;
+}

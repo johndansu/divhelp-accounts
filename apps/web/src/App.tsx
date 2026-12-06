@@ -23,6 +23,12 @@ import { FeesSetupPage } from './pages/setup/FeesSetupPage.js';
 import { PaySetupPage } from './pages/setup/PaySetupPage.js';
 import { StartTermPage } from './pages/setup/StartTermPage.js';
 import { TermsSetupPage } from './pages/setup/TermsSetupPage.js';
+import { AssetCategoriesSetupPage } from './pages/setup/AssetCategoriesSetupPage.js';
+import { StockItemsSetupPage } from './pages/setup/StockItemsSetupPage.js';
+import { AssetPage } from './pages/stock/AssetPage.js';
+import { AssetsPage } from './pages/stock/AssetsPage.js';
+import { StockCountPage } from './pages/stock/StockCountPage.js';
+import { StockPage } from './pages/stock/StockPage.js';
 import { StudentAccountPage } from './pages/StudentAccountPage.js';
 import { StudentFormPage } from './pages/StudentFormPage.js';
 import { StudentsHome } from './pages/StudentsHome.js';
@@ -132,6 +138,10 @@ function Built({ screen }: { screen: Screen }) {
   if (screen.path === '/salaries') return <PayrollPage />;
   if (screen.path === '/salaries/staff') return <StaffPage />;
   if (screen.path === '/salaries/loans') return <LoansPage />;
+  if (screen.path === '/stock') return <StockPage />;
+  if (screen.path === '/stock/count') return <StockCountPage />;
+  if (screen.path === '/stock/assets') return <AssetsPage />;
+  if (screen.path === '/stock/assets/:id') return <AssetPage />;
   return <Placeholder screen={screen} />;
 }
 
@@ -140,6 +150,8 @@ const SETUP_BUILT: Record<string, () => ReactNode> = {
   '/setup/fees': () => <FeesSetupPage />,
   '/setup/discounts': () => <DiscountTypesPage />,
   '/setup/pay': () => <PaySetupPage />,
+  '/setup/stock-items': () => <StockItemsSetupPage />,
+  '/setup/asset-categories': () => <AssetCategoriesSetupPage />,
 };
 
 function AdminOnly({ children }: { children: ReactNode }) {

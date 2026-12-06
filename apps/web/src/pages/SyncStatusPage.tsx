@@ -11,6 +11,7 @@ import {
   LOG_ACTIONS,
   MONEY_ACTIONS,
   PAYROLL_ACTIONS,
+  STOCK_ACTIONS,
 } from '../local/actions.js';
 import { useSession } from '../session/session.js';
 import { syncWords } from '../session/sync-words.js';
@@ -77,6 +78,16 @@ const WHAT: Record<string, string> = {
   'payroll.submit': 'Payroll sent for approval',
   'payroll.mark_paid': 'Payroll marked paid',
   'staff_loan.add': 'Loan or advance',
+  'stock.purchase': 'Stock bought',
+  'stock.issue': 'Stock issued',
+  'stock.sell': 'Stock sold',
+  'stock.adjust': 'Stock adjusted',
+  'stock_count.start': 'Stock count started',
+  'stock_count.save': 'Stock count saved',
+  'stock_count.post': 'Stock count posted',
+  'asset.add': 'Asset added',
+  'asset.edit': 'Asset details',
+  'asset.dispose': 'Asset disposal',
 };
 
 /** A refused item already undone on this PC, or one that changed nothing here: only seen. */
@@ -86,7 +97,8 @@ const onlySeen = (action: string) =>
   BILL_ACTIONS.has(action) ||
   DEBT_ACTIONS.has(action) ||
   LOG_ACTIONS.has(action) ||
-  PAYROLL_ACTIONS.has(action);
+  PAYROLL_ACTIONS.has(action) ||
+  STOCK_ACTIONS.has(action);
 
 /** What a refused item left on this PC, after the server's reason. */
 function refusedReason(action: string, reason: string): string {
@@ -96,7 +108,9 @@ function refusedReason(action: string, reason: string): string {
     return `${reason} It was taken off this PC.`;
   }
   if (LOG_ACTIONS.has(action)) return `${reason} The file was made but the export is not logged.`;
-  if (PAYROLL_ACTIONS.has(action)) return `${reason} It was taken back on this PC.`;
+  if (PAYROLL_ACTIONS.has(action) || STOCK_ACTIONS.has(action)) {
+    return `${reason} It was taken back on this PC.`;
+  }
   return reason;
 }
 
@@ -116,6 +130,9 @@ function seenWords(action: string): string {
   }
   if (PAYROLL_ACTIONS.has(action)) {
     return 'Marked as seen. Check Salaries after the next sync and do it again if it is still needed.';
+  }
+  if (STOCK_ACTIONS.has(action)) {
+    return 'Marked as seen. Check Stock & assets after the next sync and do it again if it is still needed.';
   }
   return 'Marked as seen.';
 }
@@ -171,6 +188,9 @@ export function SyncStatusPage() {
           amountKobo?: string;
           principalKobo?: string;
           totalNetKobo?: string;
+          totalCostKobo?: string;
+          chargeKobo?: string;
+          costKobo?: string;
           details?: { firstName?: string; lastName?: string; admissionNo?: string };
         };
         const student =
@@ -178,7 +198,13 @@ export function SyncStatusPage() {
           [payload.details?.firstName, payload.details?.lastName].filter(Boolean).join(' ') ||
           String(row.staff_name ?? '');
         const action = String(row.action);
-        const shown = payload.amountKobo ?? payload.principalKobo ?? payload.totalNetKobo;
+        const shown =
+          payload.amountKobo ??
+          payload.principalKobo ??
+          payload.totalNetKobo ??
+          payload.totalCostKobo ??
+          payload.chargeKobo ??
+          payload.costKobo;
         const amountKobo = shown == null ? null : BigInt(shown);
         const receiptNo = payload.receiptNo ?? '';
         if (row.status === 'waiting') {

@@ -71,7 +71,7 @@ async function pc(prefix) {
 }
 
 const debtors = (
-  await pool.query('SELECT id FROM students ORDER BY balance_kobo DESC, admission_no LIMIT 8')
+  await pool.query('SELECT id FROM students ORDER BY balance_kobo DESC, admission_no LIMIT 12')
 ).rows.map((row) => row.id);
 const fixtures = {
   ada: await person('Ada'),

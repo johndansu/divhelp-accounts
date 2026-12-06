@@ -5,6 +5,7 @@ import { ApprovalsController } from '../approvals/approvals.controller.js';
 import { DiscountApplier, WithdrawalApplier } from '../billing/appliers.js';
 import { WriteOffApplier } from '../debts/write-offs.js';
 import { PayrollApplier, StaffLoanApplier } from '../payroll/appliers.js';
+import { AssetDisposalApplier, StockAdjustmentApplier } from '../stock/appliers.js';
 import { SecretBox } from '../crypto/secret-box.js';
 import { LedgerController } from '../ledger/ledger.controller.js';
 import { LedgerReversals } from '../ledger/ledger-reversals.js';
@@ -40,6 +41,8 @@ import { UsersController } from './users.controller.js';
     WriteOffApplier,
     PayrollApplier,
     StaffLoanApplier,
+    StockAdjustmentApplier,
+    AssetDisposalApplier,
     {
       provide: APPLIERS,
       useFactory: (...appliers: readonly unknown[]) => appliers,
@@ -50,6 +53,8 @@ import { UsersController } from './users.controller.js';
         WriteOffApplier,
         PayrollApplier,
         StaffLoanApplier,
+        StockAdjustmentApplier,
+        AssetDisposalApplier,
       ],
     },
     ApprovalsService,

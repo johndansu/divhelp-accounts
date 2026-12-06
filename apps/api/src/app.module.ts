@@ -5,6 +5,7 @@ import { BillingModule } from './billing/billing.module.js';
 import { DatabaseModule } from './db/database.module.js';
 import { HealthController } from './health/health.controller.js';
 import { PayrollModule } from './payroll/payroll.module.js';
+import { StockModule } from './stock/stock.module.js';
 import { SyncModule } from './sync/sync.module.js';
 
 @Module({
@@ -14,6 +15,7 @@ import { SyncModule } from './sync/sync.module.js';
     AuthModule,
     BillingModule,
     PayrollModule,
+    StockModule,
     SyncModule,
   ],
   controllers: [HealthController],

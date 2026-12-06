@@ -40,8 +40,8 @@ test.describe('an accountant on an office PC', () => {
     await expect(page.getByRole('link', { name: /^(Synced|Setting up|Syncing)/ })).toBeVisible();
     await expect(page.getByRole('link', { name: /^Approvals/ })).toBeVisible();
     // Each placeholder says which step builds it.
-    await sections.getByRole('link', { name: 'Stock & assets' }).click();
-    await expect(page.getByText(/This screen is built in step 12, /)).toBeVisible();
+    await sections.getByRole('link', { name: 'Reports' }).click();
+    await expect(page.getByText(/This screen is built in step 14, /)).toBeVisible();
     await page.goto('/setup');
     await expect(page.getByText('Only Admins can open Setup.')).toBeVisible();
     await fitsWidth(page);
@@ -200,7 +200,9 @@ test.describe('an Admin', () => {
     await expect(
       page.getByRole('link', { name: /Users and office PCs\s*Not planned yet/ }),
     ).toBeVisible();
-    await expect(page.getByRole('link', { name: /Stock items.*Coming in step 12/ })).toBeVisible();
+    await expect(
+      page.getByRole('link', { name: /Approval thresholds.*Coming in step 13/ }),
+    ).toBeVisible();
     // Built pages say nothing more.
     await expect(page.getByRole('link', { name: 'Sessions and terms', exact: true })).toBeVisible();
     await noAxeViolations(page);

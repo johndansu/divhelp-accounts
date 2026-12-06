@@ -45,6 +45,18 @@ import {
   submitPayroll,
 } from './payroll.js';
 import { prepareSchema, readMeta, writeMeta } from './schema.js';
+import {
+  addAsset,
+  adjustStock,
+  disposeAsset,
+  editAsset,
+  issueStock,
+  postStockCount,
+  purchaseStock,
+  saveStockCount,
+  sellStock,
+  startStockCount,
+} from './stock.js';
 import { acknowledgeRefusedEdit, addStudent, editStudent, sendStudentAgain } from './students.js';
 import type { WorkerReply, WorkerRequest } from './worker.js';
 
@@ -127,7 +139,7 @@ export interface LocalData {
   sendStudentAgain(queueId: string, admissionNo: string | null): Promise<string>;
   /** An edit the server refused, already undone here: marked as seen by an Admin. */
   acknowledgeRefusedEdit(queueId: string): Promise<void>;
-  recordExpense(input: ExpenseInput): Promise<{ expenseId: string }>;
+  recordExpense(input: ExpenseInput): Promise<{ expenseId: string; tagCode: string | null }>;
   recordIncome(input: IncomeInput): Promise<{ incomeId: string }>;
   recordTransfer(
     input: TransferInput,
@@ -176,6 +188,26 @@ export interface LocalData {
     input: Parameters<typeof addStaffLoan>[1],
     role: Role,
   ): Promise<{ loanId: string; waitsForApproval: boolean }>;
+  /** docs/04 A8 Stock & assets, offline (John, 6 Dec 2026). */
+  purchaseStock(input: Parameters<typeof purchaseStock>[1]): Promise<{ movementId: string }>;
+  issueStock(
+    input: Parameters<typeof issueStock>[1],
+  ): Promise<{ movementId: string; costKobo: bigint }>;
+  sellStock(
+    input: Parameters<typeof sellStock>[1],
+  ): Promise<{ movementId: string; chargeKobo: bigint; itemName: string }>;
+  adjustStock(
+    input: Parameters<typeof adjustStock>[1],
+  ): Promise<{ movementId: string; waitsForApproval: boolean; valueKobo: bigint }>;
+  startStockCount(countedOn: string): Promise<{ countId: string }>;
+  saveStockCount(countId: string, lines: Parameters<typeof saveStockCount>[2]): Promise<void>;
+  postStockCount(countId: string, postedOn: string): Promise<{ adjusted: number; waiting: number }>;
+  addAsset(input: Parameters<typeof addAsset>[1]): Promise<{ assetId: string; tagCode: string }>;
+  editAsset(
+    assetId: string,
+    changes: Parameters<typeof editAsset>[2],
+  ): Promise<{ changed: number }>;
+  disposeAsset(input: Parameters<typeof disposeAsset>[1]): Promise<{ approvalId: string }>;
   /** Who saves work from now on: set when someone unlocks this PC with their PIN. */
   workAs(userId: string): Promise<void>;
   close(): void;
@@ -322,6 +354,24 @@ async function open(): Promise<LocalData> {
     },
     addStaffLoan: async (input, role) =>
       afterSave(await addStaffLoan(db, input, { ...(await saver()), role }, new Date())),
+    purchaseStock: async (input) =>
+      afterSave(await purchaseStock(db, input, await saver(), new Date())),
+    issueStock: async (input) => afterSave(await issueStock(db, input, await saver(), new Date())),
+    sellStock: async (input) => afterSave(await sellStock(db, input, await saver(), new Date())),
+    adjustStock: async (input) =>
+      afterSave(await adjustStock(db, input, await saver(), new Date())),
+    startStockCount: async (countedOn) =>
+      afterSave(await startStockCount(db, countedOn, await saver(), new Date())),
+    saveStockCount: async (countId, lines) => {
+      afterSave(await saveStockCount(db, countId, lines, await saver(), new Date()));
+    },
+    postStockCount: async (countId, postedOn) =>
+      afterSave(await postStockCount(db, countId, postedOn, await saver(), new Date())),
+    addAsset: async (input) => afterSave(await addAsset(db, input, await saver(), new Date())),
+    editAsset: async (assetId, changes) =>
+      afterSave(await editAsset(db, assetId, changes, await saver(), new Date())),
+    disposeAsset: async (input) =>
+      afterSave(await disposeAsset(db, input, await saver(), new Date())),
     workAs: (userId) => db.batch([writeMeta('user_id', userId)]),
     close() {
       opened = null;

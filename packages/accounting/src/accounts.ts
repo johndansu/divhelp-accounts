@@ -5,7 +5,15 @@ import { sumKobo } from './money.js';
 
 export type MovementDirection = 'in' | 'out';
 export type MovementSource =
-  'payment' | 'other_income' | 'expense' | 'payroll' | 'refund' | 'transfer' | 'asset_purchase';
+  | 'payment'
+  | 'other_income'
+  | 'expense'
+  | 'payroll'
+  | 'refund'
+  | 'transfer'
+  | 'asset_purchase'
+  | 'stock_purchase'
+  | 'asset_disposal';
 
 /** One row of cash_movements. amountKobo is always positive; direction gives the sign. */
 export interface CashMovement {
