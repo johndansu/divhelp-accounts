@@ -5,8 +5,15 @@ import {
   type DiscountInputForm,
 } from './bills.js';
 import { requestWriteOff } from './debtors.js';
+import { recordExport } from './exports.js';
 import type { MatchSource } from '@divhelp/accounting';
-import type { ReadLine, Role, StudentDetailsInput, StudentField } from '@divhelp/shared';
+import type {
+  ReadLine,
+  RecordExportPayload,
+  Role,
+  StudentDetailsInput,
+  StudentField,
+} from '@divhelp/shared';
 import type { LocalDb, Row, SqlValue, Statement } from './db.js';
 import { Offline, SyncEngine, type Transport } from './engine.js';
 import {
@@ -149,6 +156,8 @@ export interface LocalData {
     amountKobo: bigint;
     reason: string;
   }): Promise<{ approvalId: string }>;
+  /** Rule 13: an export made on this PC, logged on the server when it syncs. */
+  recordExport(input: Omit<RecordExportPayload, 'exportId'>): Promise<void>;
   /** Who saves work from now on: set when someone unlocks this PC with their PIN. */
   workAs(userId: string): Promise<void>;
   close(): void;
@@ -278,6 +287,9 @@ async function open(): Promise<LocalData> {
       afterSave(await withdrawStudent(db, input, { ...(await saver()), role }, new Date())),
     requestWriteOff: async (input) =>
       afterSave(await requestWriteOff(db, input, await saver(), new Date())),
+    recordExport: async (input) => {
+      afterSave(await recordExport(db, input, await saver(), new Date()));
+    },
     workAs: (userId) => db.batch([writeMeta('user_id', userId)]),
     close() {
       opened = null;
