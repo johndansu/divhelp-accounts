@@ -1,4 +1,5 @@
 import { normalizeReference, sumKobo } from '@divhelp/accounting';
+import { logoPath } from '@divhelp/shared';
 import { wholeNumber, type LocalDb, type SqlValue } from './db.js';
 import { readMeta, utcText, writeMeta } from './schema.js';
 import { className, fullName, methodName, termLabel } from './students.js';
@@ -95,20 +96,76 @@ export async function likelyRepeats(
   }));
 }
 
+/** A letterhead: whose papers these are, where to find them, and their crest if any. */
 export interface School {
   readonly name: string;
-  readonly address: string;
+  readonly motto: string;
+  /** One line each: the College has two sites, Div-Help Schools four (John, 7 Dec 2026). */
+  readonly addresses: readonly string[];
   readonly phone: string;
+  /** The crest's address in the app, or null for papers that are the whole office's. */
+  readonly logoUrl: string | null;
 }
 
-/** The letterhead, from Setup > School details. */
+function addressLines(value: unknown): string[] {
+  if (typeof value !== 'string' || value === '') return [];
+  try {
+    const parsed: unknown = JSON.parse(value);
+    return Array.isArray(parsed) ? parsed.filter((line) => typeof line === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+/** The office's own letterhead, from Setup > School details: school-wide papers use it. */
 export async function schoolDetails(db: LocalDb): Promise<School> {
   const [school] = await db.all(`SELECT school_name, address, phone FROM school_settings LIMIT 1`);
+  const address = text(school?.address);
   return {
     name: text(school?.school_name) || 'Divhelp',
-    address: text(school?.address),
+    motto: '',
+    addresses: address === '' ? [] : [address],
     phone: text(school?.phone),
+    logoUrl: null,
   };
+}
+
+/**
+ * Each student's papers carry their class's school: its crest, name, motto and addresses,
+ * with the office's phone (John, 7 Dec 2026). A student whose class has no school, or whose
+ * school is missing from this PC's copy, gets the office's letterhead.
+ */
+export async function studentSchools(
+  db: LocalDb,
+  studentIds: readonly string[],
+): Promise<Map<string, School>> {
+  const office = await schoolDetails(db);
+  const found = new Map<string, School>();
+  if (studentIds.length === 0) return found;
+  const rows = await db.all(
+    `SELECT st.id AS student_id, sc.name, sc.motto, sc.logo_key, sc.addresses
+       FROM students st
+       JOIN classes c ON c.id = st.class_id
+       JOIN schools sc ON sc.id = c.school_id
+      WHERE st.id IN (${studentIds.map(() => '?').join(', ')})`,
+    [...studentIds],
+  );
+  for (const row of rows) {
+    const addresses = addressLines(row.addresses);
+    found.set(text(row.student_id), {
+      name: text(row.name) || office.name,
+      motto: text(row.motto),
+      addresses: addresses.length > 0 ? addresses : office.addresses,
+      phone: office.phone,
+      logoUrl: text(row.logo_key) === '' ? null : logoPath(text(row.logo_key)),
+    });
+  }
+  for (const id of studentIds) if (!found.has(id)) found.set(id, office);
+  return found;
+}
+
+export async function studentSchool(db: LocalDb, studentId: string): Promise<School> {
+  return (await studentSchools(db, [studentId])).get(studentId) ?? schoolDetails(db);
 }
 
 export interface ReceiptData {
@@ -157,7 +214,7 @@ export async function receiptData(db: LocalDb, paymentId: string): Promise<Recei
   return {
     paymentId,
     receiptNo: text(row.receipt_no),
-    school: await schoolDetails(db),
+    school: await studentSchool(db, text(row.student_id)),
     studentId: text(row.student_id),
     student: fullName(row),
     admissionNo: text(row.admission_no),

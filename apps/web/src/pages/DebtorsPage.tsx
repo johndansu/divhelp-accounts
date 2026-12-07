@@ -19,7 +19,7 @@ import {
   type DebtorSortKey,
 } from '../local/debtors.js';
 import { SaveRefused } from '../local/payments.js';
-import { schoolDetails } from '../local/receipts.js';
+import { schoolDetails, studentSchools } from '../local/receipts.js';
 import { studentAccounts } from '../local/students.js';
 import { downloadDebtors } from '../print/debtors-excel.js';
 import { usePrintMany } from '../print/PrintArea.js';
@@ -157,13 +157,13 @@ function DebtorsScreen({ local }: { local: LocalData }) {
   // In the order shown, so the pages come out as the list reads.
   const printBreakdowns = () =>
     printMany('breakdowns', async () => {
-      const school = await schoolDetails(local.db);
-      const accounts = await studentAccounts(
-        local.db,
-        shown.map((row) => row.studentId),
-      );
+      const ids = shown.map((row) => row.studentId);
+      const [accounts, schools] = await Promise.all([
+        studentAccounts(local.db, ids),
+        studentSchools(local.db, ids),
+      ]);
       return accounts.map((account) => (
-        <BreakdownSheet key={account.id} account={account} school={school} />
+        <BreakdownSheet key={account.id} account={account} school={schools.get(account.id)!} />
       ));
     });
 

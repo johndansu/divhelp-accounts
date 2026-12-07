@@ -16,6 +16,7 @@ const COPIED = [
   'approvals',
   'academic_sessions',
   'terms',
+  'schools',
   'classes',
   'sibling_groups',
   'guardians',

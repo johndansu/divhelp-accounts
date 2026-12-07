@@ -110,6 +110,9 @@ test.describe('an accountant on an office PC', () => {
     await expect(page.getByRole('heading', { name: 'This PC is locked' })).toBeVisible({
       timeout: 20_000,
     });
+    // Every screen before the shell has help beside the form, like Sign in.
+    await expect(page.getByRole('heading', { name: 'If something stops you' })).toBeVisible();
+    await shot(page, 'lock-pin-1366');
     await page.getByLabel('PIN').fill('000000');
     await page.getByLabel('PIN').press('Enter');
     await expect(page.getByText('Wrong PIN. 4 tries left.')).toBeVisible();
@@ -129,6 +132,8 @@ test.describe('an accountant on an office PC', () => {
     await page.route('**/api/**', (route) => route.abort('internetdisconnected'));
     await page.reload();
     await expect(page.getByRole('heading', { name: 'Unlock this PC' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'If something stops you' })).toBeVisible();
+    await shot(page, 'unlock-1366');
     await page.getByLabel('PIN').fill(PIN);
     await page.getByLabel('PIN').press('Enter');
     await expect(page.getByRole('link', { name: /^Offline/ })).toContainText('saved on this PC');
@@ -224,6 +229,8 @@ test.describe('an Admin', () => {
       timeout: 20_000,
     });
     await expect(page.getByLabel('Email')).toHaveValue(f.admin.email);
+    await expect(page.getByRole('heading', { name: 'If something stops you' })).toBeVisible();
+    await shot(page, 'lock-password-1366');
     await page.getByLabel('Password').fill(f.admin.password);
     await page.getByLabel('Password').press('Enter');
     await expect(page.getByRole('link', { name: 'Setup' })).toBeVisible();
@@ -288,6 +295,7 @@ test.describe('the sign-in screens', () => {
     await expect(page.getByText('That PIN is easy to guess. Choose another.')).toBeVisible();
     // The cursor goes back to the field that needs changing.
     await expect(page.getByLabel('PIN', { exact: true })).toBeFocused();
+    await expect(page.getByRole('heading', { name: 'About your PIN' })).toBeVisible();
     await noAxeViolations(page);
     await shot(page, 'set-pin-error-1366');
     await page.context().close();

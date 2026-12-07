@@ -18,10 +18,19 @@ export function usePrint(): {
     let cancelled = false;
     const done = () => setPage(null);
     window.addEventListener('afterprint', done, { once: true });
-    // The page has been drawn; the fonts must be ready too or the print falls back to Arial.
-    void document.fonts.ready.then(() => {
-      if (!cancelled) window.print();
-    });
+    // The page has been drawn; the fonts must be ready too or the print falls back to Arial,
+    // and the school crests decoded or the printer gets a blank space.
+    void document.fonts.ready
+      .then(() =>
+        Promise.all(
+          [...document.querySelectorAll<HTMLImageElement>('.print-area img')].map((image) =>
+            image.decode().catch(() => undefined),
+          ),
+        ),
+      )
+      .then(() => {
+        if (!cancelled) window.print();
+      });
     return () => {
       cancelled = true;
       window.removeEventListener('afterprint', done);

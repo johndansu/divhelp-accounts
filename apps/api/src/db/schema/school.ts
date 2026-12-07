@@ -4,6 +4,7 @@ import {
   check,
   index,
   integer,
+  jsonb,
   pgTable,
   text,
   unique,
@@ -51,11 +52,34 @@ export const terms = pgTable(
   ],
 );
 
+/**
+ * The schools the office serves (John, 7 Dec 2026): Div-Help Schools (Creche to Grade 6) and
+ * Div-Help College (JSS 1 to SS 3). Migration 0009 writes both. logo_key names the crest the
+ * web app serves (packages/shared schools.ts); phone and bank details stay in school_settings.
+ */
+export const schools = pgTable(
+  'schools',
+  {
+    ...shared(),
+    name: text('name').notNull().unique(),
+    motto: text('motto'),
+    logoKey: text('logo_key').notNull(),
+    // Each school has several sites; all of them print under the name, one per line.
+    addresses: jsonb('addresses').$type<string[]>().notNull().default([]),
+    isActive: boolean('is_active').notNull().default(true),
+  },
+  (t) => [check('schools_logo_key', sql`${t.logoKey} ~ '^[a-z0-9]+(-[a-z0-9]+)*$'`)],
+);
+
 export const classes = pgTable(
   'classes',
   {
     ...shared(),
     name: text('name').notNull(),
+    // Which school's crest and name its students' bills and receipts carry.
+    schoolId: uuid('school_id')
+      .notNull()
+      .references(() => schools.id),
     levelOrder: integer('level_order').notNull(),
     arm: text('arm'),
     // Empty for the final year: promotion graduates the student instead.

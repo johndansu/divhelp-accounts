@@ -13,6 +13,8 @@ import semiBoldUrl from './fonts/IBMPlexSans-SemiBold.woff2?url';
 const A4 = { width: 595.28, height: 841.89 };
 const MARGIN = 56;
 const BODY = 11;
+/** The crest's largest side in points: 25 mm, as on the printed sheets. */
+const CREST = 71;
 const BLACK = grayscale(0);
 const GREY = grayscale(0.4);
 
@@ -23,7 +25,7 @@ interface Fonts {
 
 async function bytes(url: string): Promise<ArrayBuffer> {
   const response = await fetch(url);
-  if (!response.ok) throw new Error('The receipt font could not be loaded.');
+  if (!response.ok) throw new Error('A file for the receipt could not be loaded.');
   return response.arrayBuffer();
 }
 
@@ -42,14 +44,26 @@ export async function receiptPdf(receipt: ReceiptData): Promise<Blob> {
   doc.setCreator('Divhelp Accounts');
 
   const page = doc.addPage([A4.width, A4.height]);
-  let y = A4.height - MARGIN - 16;
+  const top = A4.height - MARGIN;
+  const school = receipt.school;
 
-  page.drawText(receipt.school.name, { x: MARGIN, y, size: 16, font: fonts.bold, color: BLACK });
-  for (const line of [receipt.school.address, receipt.school.phone].filter(Boolean)) {
-    y -= 15;
-    page.drawText(line, { x: MARGIN, y, size: 10, font: fonts.regular, color: GREY });
+  // The school's crest at the left of the letterhead, as on the printed receipt.
+  let textX = MARGIN;
+  let crestBottom = top;
+  if (school.logoUrl !== null) {
+    const crest = await doc.embedPng(await bytes(school.logoUrl));
+    const size = crest.scaleToFit(CREST, CREST);
+    crestBottom = top - size.height;
+    page.drawImage(crest, { x: MARGIN, y: crestBottom, width: size.width, height: size.height });
+    textX = MARGIN + size.width + 14;
   }
-  y -= 18;
+  let y = top - 16;
+  page.drawText(school.name, { x: textX, y, size: 16, font: fonts.bold, color: BLACK });
+  for (const line of [school.motto, ...school.addresses, school.phone].filter(Boolean)) {
+    y -= 15;
+    page.drawText(line, { x: textX, y, size: 10, font: fonts.regular, color: GREY });
+  }
+  y = Math.min(y, crestBottom) - 18;
   page.drawLine({
     start: { x: MARGIN, y },
     end: { x: A4.width - MARGIN, y },

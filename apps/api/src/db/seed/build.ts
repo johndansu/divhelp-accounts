@@ -19,7 +19,7 @@ import {
   type Result,
   type TermStatus,
 } from '@divhelp/accounting';
-import { newId } from '@divhelp/shared';
+import { newId, schoolForClassName } from '@divhelp/shared';
 import type * as schema from '../schema/index.js';
 import { buildMoneyRecords } from './money.js';
 import { BOYS, GIRLS, MIDDLE_NAMES, SURNAMES } from './names.js';
@@ -268,6 +268,7 @@ export function buildSeedData(seed = 20262027): SeedData {
     data.classes.push({
       id: classIds[level] as string,
       name,
+      schoolId: schoolForClassName(name).id,
       levelOrder: level + 1,
       arm: null,
       // SS 3 is the final year: promotion graduates the student instead.

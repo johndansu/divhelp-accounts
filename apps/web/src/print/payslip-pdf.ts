@@ -47,7 +47,7 @@ function rule(page: PDFPage, y: number, thickness = 1) {
 function drawPayslip(page: PDFPage, fonts: Fonts, slip: RunSlip, month: string, school: School) {
   let y = A4.height - MARGIN - 16;
   page.drawText(school.name, { x: MARGIN, y, size: 16, font: fonts.bold, color: BLACK });
-  for (const line of [school.address, school.phone].filter(Boolean)) {
+  for (const line of [...school.addresses, school.phone].filter(Boolean)) {
     y -= 15;
     page.drawText(line, { x: MARGIN, y, size: 10, font: fonts.regular, color: GREY });
   }

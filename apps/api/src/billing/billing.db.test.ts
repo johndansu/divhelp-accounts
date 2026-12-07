@@ -1,4 +1,4 @@
-import { BILL_CHANGED_MESSAGE, newId, type UploadEntry } from '@divhelp/shared';
+import { BILL_CHANGED_MESSAGE, newId, PRIMARY_SCHOOL, type UploadEntry } from '@divhelp/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildSeedData, type SeedData } from '../db/seed/build.js';
 import { insertSeedData } from '../db/seed/insert.js';
@@ -51,8 +51,8 @@ beforeAll(async () => {
   // A class of its own, so its bills hold only the worked examples' lines.
   classId = newId();
   await database.owner.query(
-    `INSERT INTO classes (id, name, level_order) VALUES ($1, 'Example class', 99)`,
-    [classId],
+    `INSERT INTO classes (id, name, school_id, level_order) VALUES ($1, 'Example class', $2, 99)`,
+    [classId, PRIMARY_SCHOOL.id],
   );
   // Last term, closed, where Example A's ₦20,000 brought forward was charged.
   const sessionId = newId();
