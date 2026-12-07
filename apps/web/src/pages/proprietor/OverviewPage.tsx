@@ -33,6 +33,14 @@ const MONTHS = [
 const monthWords = (month: string) =>
   `${MONTHS[Number(month.slice(5, 7)) - 1] ?? ''} ${month.slice(0, 4)}`;
 
+/** By the phone's own clock: he reads it where he is. */
+export function greeting(now = new Date()): string {
+  const hour = now.getHours();
+  if (hour < 12) return 'Good morning';
+  if (hour < 17) return 'Good afternoon';
+  return 'Good evening';
+}
+
 /** One tappable line: what it is, a quieter detail, the amount, and where it leads. */
 export function FigureRow({
   to,
@@ -80,6 +88,32 @@ function Section({ id, title, children }: { id: string; title: string; children:
   );
 }
 
+/** Today and This week: two tiles side by side, each opening its payments. */
+function Tile({
+  to,
+  label,
+  amount,
+  detail,
+}: {
+  to: string;
+  label: string;
+  amount: string;
+  detail: string;
+}) {
+  return (
+    <li>
+      <Link to={to} className="dash__tile">
+        <span className="dash__tile-label">
+          {label}
+          <ChevronRight className="icon dash__go" strokeWidth={1.5} aria-hidden />
+        </span>
+        <span className="dash__tile-amount money">{amount}</span>
+        <span className="dash__detail">{detail}</span>
+      </Link>
+    </li>
+  );
+}
+
 /** docs/04 B1: everything at a glance, each figure opening what makes it up. */
 export function OverviewPage() {
   const { data, problem, reload } = useApi<DashboardOverview>('/dashboard/overview');
@@ -105,12 +139,12 @@ export function OverviewPage() {
   const salaries = data.thisMonth.salaries;
   return (
     <div className="page dash">
-      <div className="dash__head">
-        <h1>{term?.label ?? 'Overview'}</h1>
-        <p className="muted">As of {whenWords(data.asOf)}</p>
-      </div>
-
-      <Section id="dash-term" title="This term">
+      <div className="dash__card">
+        <div className="dash__head">
+          <p className="dash__greeting">{greeting()}</p>
+          <h1>{term?.label ?? 'Overview'}</h1>
+          <p className="dash__asof">As of {whenWords(data.asOf)}</p>
+        </div>
         {term === null ? (
           <p>No term is open, so there is nothing to collect yet.</p>
         ) : (
@@ -127,29 +161,31 @@ export function OverviewPage() {
             />
           </div>
         )}
-        <ul className="dash__list">
-          <FigureRow
-            to="/overview/figures/owed"
-            label="Still owed"
-            detail={`${data.owed.owingCount} ${data.owed.owingCount === 1 ? 'student' : 'students'}`}
-            amount={naira(data.owed.totalOwedKobo)}
-          />
-        </ul>
-      </Section>
+        <Link to="/overview/figures/owed" className="dash__row dash__owed">
+          <span className="dash__label">
+            Still owed
+            <span className="dash__detail">
+              {`${data.owed.owingCount} ${data.owed.owingCount === 1 ? 'student' : 'students'}`}
+            </span>
+          </span>
+          <span className="dash__amount money">{naira(data.owed.totalOwedKobo)}</span>
+          <ChevronRight className="icon dash__go" strokeWidth={1.5} aria-hidden />
+        </Link>
+      </div>
 
       <Section id="dash-collections" title="Collections">
-        <ul className="dash__list">
-          <FigureRow
+        <ul className="dash__tiles">
+          <Tile
             to="/overview/figures/today"
             label="Today"
-            detail={`${data.collectedToday.payments} ${data.collectedToday.payments === 1 ? 'payment' : 'payments'}`}
             amount={naira(data.collectedToday.kobo)}
+            detail={`${data.collectedToday.payments} ${data.collectedToday.payments === 1 ? 'payment' : 'payments'}`}
           />
-          <FigureRow
+          <Tile
             to="/overview/figures/week"
             label="This week"
-            detail={`Since Monday ${formatDay(data.weekFrom)}`}
             amount={naira(data.collectedThisWeek.kobo)}
+            detail={`Since Monday ${formatDay(data.weekFrom)}`}
           />
         </ul>
       </Section>
