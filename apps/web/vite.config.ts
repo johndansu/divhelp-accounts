@@ -7,6 +7,8 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
+      // src/offline-worker.ts registers sw.js on office PCs and sw-phone.js elsewhere.
+      injectRegister: false,
       manifest: {
         name: 'Divhelp Accounts',
         short_name: 'Divhelp',
@@ -33,6 +35,11 @@ export default defineConfig({
         // Fonts are self-hosted and precached so the app looks the same offline, and so is
         // sqlite3.wasm: the PC's database must open with no connection (docs/06).
         globPatterns: ['**/*.{js,css,html,woff2,wasm,png}'],
+        // A new version takes over at once, as before. With injectRegister off the plugin no
+        // longer adds this by itself, and an office PC would wait for a message nobody sends.
+        skipWaiting: true,
+        clientsClaim: true,
+        cleanupOutdatedCaches: true,
       },
     }),
   ],

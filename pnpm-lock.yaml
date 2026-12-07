@@ -346,6 +346,9 @@ importers:
       vitest:
         specifier: ^5.1.2
         version: 5.1.2(@types/node@22.20.7)(@vitest/coverage-v8@5.1.2)(vite@8.4.1(@types/node@22.20.7)(esbuild@0.28.2)(terser@5.51.4)(tsx@4.23.15))
+      workbox-build:
+        specifier: 7.4.1
+        version: 7.4.1
 
   packages/accounting:
     devDependencies:

@@ -5,29 +5,10 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
+import { dist, proprietorFiles } from './proprietor-files.mjs';
 
 const BUDGET = 200 * 1024;
-const dist = join(import.meta.dirname, '..', 'dist');
-const manifest = JSON.parse(readFileSync(join(dist, '.vite', 'manifest.json'), 'utf8'));
-
-const PROPRIETOR_PAGES = [
-  'index.html',
-  'src/pages/proprietor/OverviewPage.tsx',
-  'src/pages/proprietor/DrillPages.tsx',
-  'src/pages/proprietor/SearchPages.tsx',
-  'src/pages/proprietor/ThresholdsScreen.tsx',
-  'src/pages/ApprovalsPage.tsx',
-];
-
-const files = new Set();
-const visit = (key) => {
-  const chunk = manifest[key];
-  if (chunk === undefined) throw new Error(`${key} is not in the build manifest.`);
-  if (files.has(chunk.file)) return;
-  files.add(chunk.file);
-  for (const imported of chunk.imports ?? []) visit(imported);
-};
-PROPRIETOR_PAGES.forEach(visit);
+const files = proprietorFiles();
 
 let total = 0;
 const rows = [...files]
