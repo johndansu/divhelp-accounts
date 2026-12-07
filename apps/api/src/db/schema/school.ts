@@ -66,6 +66,9 @@ export const schools = pgTable(
     logoKey: text('logo_key').notNull(),
     // Each school has several sites; all of them print under the name, one per line.
     addresses: jsonb('addresses').$type<string[]>().notNull().default([]),
+    // Each school's own, printed on its papers (John, 7 Dec 2026).
+    phone: text('phone'),
+    email: text('email'),
     isActive: boolean('is_active').notNull().default(true),
   },
   (t) => [check('schools_logo_key', sql`${t.logoKey} ~ '^[a-z0-9]+(-[a-z0-9]+)*$'`)],

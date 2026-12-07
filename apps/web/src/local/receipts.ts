@@ -103,6 +103,7 @@ export interface School {
   /** One line each: the College has two sites, Div-Help Schools four (John, 7 Dec 2026). */
   readonly addresses: readonly string[];
   readonly phone: string;
+  readonly email: string;
   /** The crest's address in the app, or null for papers that are the whole office's. */
   readonly logoUrl: string | null;
 }
@@ -119,20 +120,28 @@ function addressLines(value: unknown): string[] {
 
 /** The office's own letterhead, from Setup > School details: school-wide papers use it. */
 export async function schoolDetails(db: LocalDb): Promise<School> {
-  const [school] = await db.all(`SELECT school_name, address, phone FROM school_settings LIMIT 1`);
+  const [school] = await db.all(
+    `SELECT school_name, address, phone, email FROM school_settings LIMIT 1`,
+  );
   const address = text(school?.address);
   return {
     name: text(school?.school_name) || 'Divhelp',
     motto: '',
     addresses: address === '' ? [] : [address],
     phone: text(school?.phone),
+    email: text(school?.email),
     logoUrl: null,
   };
 }
 
+/** The phone and email on one line, as the letterhead prints them. */
+export function contactLine(school: School): string {
+  return [school.phone, school.email].filter(Boolean).join(' · ');
+}
+
 /**
- * Each student's papers carry their class's school: its crest, name, motto and addresses,
- * with the office's phone (John, 7 Dec 2026). A student whose class has no school, or whose
+ * Each student's papers carry their class's school: its crest, name, motto, addresses, phone
+ * and email (John, 7 Dec 2026). A student whose class has no school, or whose
  * school is missing from this PC's copy, gets the office's letterhead.
  */
 export async function studentSchools(
@@ -143,7 +152,7 @@ export async function studentSchools(
   const found = new Map<string, School>();
   if (studentIds.length === 0) return found;
   const rows = await db.all(
-    `SELECT st.id AS student_id, sc.name, sc.motto, sc.logo_key, sc.addresses
+    `SELECT st.id AS student_id, sc.name, sc.motto, sc.logo_key, sc.addresses, sc.phone, sc.email
        FROM students st
        JOIN classes c ON c.id = st.class_id
        JOIN schools sc ON sc.id = c.school_id
@@ -156,7 +165,8 @@ export async function studentSchools(
       name: text(row.name) || office.name,
       motto: text(row.motto),
       addresses: addresses.length > 0 ? addresses : office.addresses,
-      phone: office.phone,
+      phone: text(row.phone) || office.phone,
+      email: text(row.email) || office.email,
       logoUrl: text(row.logo_key) === '' ? null : logoPath(text(row.logo_key)),
     });
   }

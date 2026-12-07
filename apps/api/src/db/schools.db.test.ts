@@ -19,9 +19,9 @@ afterAll(async () => {
 });
 
 describe('the two schools', () => {
-  it('the migration writes exactly the schools the app knows: crest, motto, addresses', async () => {
+  it('the migrations write exactly the schools the app knows: crest, motto, addresses, phone, email', async () => {
     const { rows } = await database.owner.query(
-      'SELECT id, name, motto, logo_key, addresses FROM schools ORDER BY name',
+      'SELECT id, name, motto, logo_key, addresses, phone, email FROM schools ORDER BY name',
     );
     expect(rows).toEqual(
       [...SCHOOLS]
@@ -32,6 +32,8 @@ describe('the two schools', () => {
           motto: school.motto,
           logo_key: school.logoKey,
           addresses: [...school.addresses],
+          phone: school.phone,
+          email: school.email,
         })),
     );
   });
