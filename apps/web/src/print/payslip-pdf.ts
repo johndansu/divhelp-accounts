@@ -2,7 +2,7 @@ import fontkit from '@pdf-lib/fontkit';
 import { formatNaira, kobo } from '@divhelp/shared';
 import { grayscale, PDFDocument, type PDFFont, type PDFPage } from 'pdf-lib';
 import { monthName, type RunSlip } from '../local/payroll.js';
-import type { School } from '../local/receipts.js';
+import { contactLine, type School } from '../local/receipts.js';
 import { formatDay, todayIso } from '../ui/dates.js';
 import regularUrl from './fonts/IBMPlexSans-Regular.woff2?url';
 import semiBoldUrl from './fonts/IBMPlexSans-SemiBold.woff2?url';
@@ -47,7 +47,7 @@ function rule(page: PDFPage, y: number, thickness = 1) {
 function drawPayslip(page: PDFPage, fonts: Fonts, slip: RunSlip, month: string, school: School) {
   let y = A4.height - MARGIN - 16;
   page.drawText(school.name, { x: MARGIN, y, size: 16, font: fonts.bold, color: BLACK });
-  for (const line of [...school.addresses, school.phone].filter(Boolean)) {
+  for (const line of [...school.addresses, contactLine(school)].filter(Boolean)) {
     y -= 15;
     page.drawText(line, { x: MARGIN, y, size: 10, font: fonts.regular, color: GREY });
   }

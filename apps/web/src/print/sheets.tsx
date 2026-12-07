@@ -3,7 +3,7 @@ import { formatBalance, formatNaira, kobo } from '@divhelp/shared';
 import { Fragment } from 'react';
 import type { Debtor } from '../local/debtors.js';
 import { monthName, type RunSlip } from '../local/payroll.js';
-import type { ReceiptData, School } from '../local/receipts.js';
+import { contactLine, type ReceiptData, type School } from '../local/receipts.js';
 import type { CountLine } from '../local/stock.js';
 import type { StudentAccount } from '../local/students.js';
 import { formatDay, formatMoment, todayIso } from '../ui/dates.js';
@@ -29,7 +29,7 @@ function Letterhead({ school }: { school: School }) {
             {line}
           </div>
         ))}
-        {school.phone && <div className="sheet__grey">{school.phone}</div>}
+        {contactLine(school) && <div className="sheet__grey">{contactLine(school)}</div>}
       </div>
     </header>
   );

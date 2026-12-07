@@ -1,7 +1,7 @@
 import fontkit from '@pdf-lib/fontkit';
 import { formatBalance, formatNaira, kobo } from '@divhelp/shared';
 import { degrees, grayscale, PDFDocument, type PDFFont, type PDFPage } from 'pdf-lib';
-import type { ReceiptData } from '../local/receipts.js';
+import { contactLine, type ReceiptData } from '../local/receipts.js';
 import { formatDay, formatMoment } from '../ui/dates.js';
 import regularUrl from './fonts/IBMPlexSans-Regular.woff2?url';
 import semiBoldUrl from './fonts/IBMPlexSans-SemiBold.woff2?url';
@@ -59,7 +59,7 @@ export async function receiptPdf(receipt: ReceiptData): Promise<Blob> {
   }
   let y = top - 16;
   page.drawText(school.name, { x: textX, y, size: 16, font: fonts.bold, color: BLACK });
-  for (const line of [school.motto, ...school.addresses, school.phone].filter(Boolean)) {
+  for (const line of [school.motto, ...school.addresses, contactLine(school)].filter(Boolean)) {
     y -= 15;
     page.drawText(line, { x: textX, y, size: 10, font: fonts.regular, color: GREY });
   }

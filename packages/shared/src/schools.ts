@@ -1,7 +1,7 @@
 /**
  * The two schools the accounts office serves (John, 7 Dec 2026). Every class belongs to one,
  * and a student's bill, receipt and breakdown print under that school's crest, name, motto
- * and addresses (each school has several sites).
+ * and addresses (each school has several sites), with its own phone and email.
  * Migration 0009 writes these two rows with these ids; the sign-in screen shows them before
  * anyone has signed in, so it reads them from here.
  */
@@ -12,6 +12,8 @@ export const SCHOOLS = [
     motto: 'God Our Helper.',
     logoKey: 'div-help-schools',
     admissionPrefix: 'DHS',
+    phone: '0701 631 1728',
+    email: 'divhelpschools@gmail.com',
     addresses: [
       '16 Orobiyi Street, off Arowojobe Street, Oshodi, Lagos',
       '10 Adeyinka Allen Street, Mafoluku, Oshodi, Lagos',
@@ -25,6 +27,8 @@ export const SCHOOLS = [
     motto: 'Leadership per Excellence',
     logoKey: 'div-help-college',
     admissionPrefix: 'DHC',
+    phone: '0907 279 7985',
+    email: 'divhelpcollege@gmail.com',
     addresses: [
       '9 Orobiyi Street, off Arowojobe Street, Mafoluku/Oshodi, Lagos',
       '21 Orona Street, off Owoseni Street, Oshodi, Lagos',
