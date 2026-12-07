@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { fixtures } from './office-pc.js';
 import {
+  animationsDone,
   fitsWidth,
   localRows,
   openDevice,
@@ -23,6 +24,7 @@ const PHONES = [
 ] as const;
 
 async function noAxeViolations(page: Page) {
+  await animationsDone(page);
   const results = await new AxeBuilder({ page }).analyze();
   expect(
     results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`),

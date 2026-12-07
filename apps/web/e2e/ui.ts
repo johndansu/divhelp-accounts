@@ -58,6 +58,16 @@ export async function accountantAtPc(
   return page;
 }
 
+/**
+ * Waits for fades and slides to finish. A message fading in is part see-through, so a contrast
+ * check run mid-fade fails on colours that pass once it is shown (seen on CI, 7 Dec 2026).
+ */
+export async function animationsDone(page: Page): Promise<void> {
+  await page.evaluate(() =>
+    Promise.all(document.getAnimations().map((animation) => animation.finished.catch(() => null))),
+  );
+}
+
 /** No sideways scrolling at this size: everything fits the width. */
 export async function fitsWidth(page: Page): Promise<void> {
   const overflow = await page.evaluate(

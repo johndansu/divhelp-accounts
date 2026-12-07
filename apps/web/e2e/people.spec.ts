@@ -1,7 +1,14 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import { fixtures } from './office-pc.js';
-import { openDevice, setPinWithScreen, shot, signInWithScreen, targetsAreBigEnough } from './ui.js';
+import {
+  animationsDone,
+  openDevice,
+  setPinWithScreen,
+  shot,
+  signInWithScreen,
+  targetsAreBigEnough,
+} from './ui.js';
 
 // Setup, Users and office PCs (docs/04 A11): an Admin adds an accountant, who signs in with the
 // temporary password on an office PC and changes it; a new browser becomes an office PC, and is
@@ -22,6 +29,7 @@ test('an Admin adds an accountant, registers a new PC and removes it', async ({ 
   const people = office.getByRole('region', { name: 'People' });
   await expect(people.getByText(f.admin.email)).toBeVisible();
   await expect(office.getByText(/^You are on /)).toBeVisible();
+  await animationsDone(office);
   const axe = await new AxeBuilder({ page: office }).analyze();
   expect(axe.violations.map((v) => v.id)).toEqual([]);
   await targetsAreBigEnough(office);

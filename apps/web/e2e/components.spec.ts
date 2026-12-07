@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
-import { fitsWidth, shot, SIZES, tabThrough, targetsAreBigEnough } from './ui.js';
+import { animationsDone, fitsWidth, shot, SIZES, tabThrough, targetsAreBigEnough } from './ui.js';
 
 // Prompt 17 (design review) on the /components page, as build step 06's "Done when" asks:
 // axe-core (which includes the contrast of every rendered text pair), 44 × 44 px targets,
@@ -13,6 +13,7 @@ for (const size of ['office', 'phone'] as const) {
     test('passes axe-core, fits the width, and every target is big enough', async ({ page }) => {
       await page.goto('/components');
       await expect(page.getByRole('heading', { name: 'Components', level: 1 })).toBeVisible();
+      await animationsDone(page);
       const results = await new AxeBuilder({ page }).analyze();
       expect(
         results.violations.map(
@@ -32,6 +33,7 @@ for (const size of ['office', 'phone'] as const) {
       await expect(dialog.getByLabel('Reason')).toBeFocused();
       await dialog.getByRole('button', { name: 'Cancel payment' }).click();
       await expect(dialog.getByText('Enter reason.')).toBeVisible();
+      await animationsDone(page);
       const results = await new AxeBuilder({ page }).include('dialog[open]').analyze();
       expect(results.violations.map((v) => v.id)).toEqual([]);
       await targetsAreBigEnough(page);
