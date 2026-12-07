@@ -74,6 +74,25 @@ export function runningCosts(
   );
 }
 
+/**
+ * Rules §15 "Expenses (month)" on the Proprietor's phone (John, 6 Dec 2026): every naira paid
+ * out through Expenses in the period, including assets bought there. Running costs and asset
+ * purchases stay apart, as rules §12 keeps them in reports. Stock purchases and salaries are
+ * not expenses (§13, §11).
+ */
+export function monthSpending(
+  expenses: readonly ExpenseInput[],
+  from: IsoDate,
+  to: IsoDate,
+): { runningCostsKobo: bigint; assetPurchasesKobo: bigint; totalKobo: bigint } {
+  const inPeriod = expenses.filter((expense) => isOnOrBetween(expense.postedOn, from, to));
+  const runningCostsKobo = runningCosts(inPeriod, from, to);
+  const assetPurchasesKobo = sumKobo(
+    inPeriod.filter((expense) => expense.assetId !== null).map((expense) => expense.amountKobo),
+  );
+  return { runningCostsKobo, assetPurchasesKobo, totalKobo: runningCostsKobo + assetPurchasesKobo };
+}
+
 export type SalariesState = 'none' | 'draft' | 'waiting' | 'approved' | 'paid';
 
 const SALARIES_STATE: Record<PayrollStatus, SalariesState> = {

@@ -4,6 +4,7 @@ import {
   dashboardPeriods,
   monthSalaries,
   paymentsCountInPeriod,
+  monthSpending,
   runningCosts,
   SYNC_BEHIND_AFTER_MS,
   syncFreshness,
@@ -79,6 +80,28 @@ describe('runningCosts', () => {
     ];
     expect(runningCosts(expenses, '2026-12-01', '2026-12-31')).toBe(42_500n * N);
     expect(runningCosts([], '2026-12-01', '2026-12-31')).toBe(0n);
+  });
+});
+
+describe('monthSpending', () => {
+  it("the phone's Expenses: running costs and assets bought through Expenses (John, 6 Dec 2026)", () => {
+    const expenses = [
+      { amountKobo: 30_000n * N, postedOn: '2026-12-02', assetId: null },
+      { amountKobo: 12_500n * N, postedOn: '2026-12-31', assetId: null },
+      { amountKobo: 900_000n * N, postedOn: '2026-12-03', assetId: 'generator' },
+      { amountKobo: 4_000n * N, postedOn: '2026-11-30', assetId: null },
+      { amountKobo: 250_000n * N, postedOn: '2027-01-01', assetId: 'laptop' },
+    ];
+    expect(monthSpending(expenses, '2026-12-01', '2026-12-31')).toEqual({
+      runningCostsKobo: 42_500n * N,
+      assetPurchasesKobo: 900_000n * N,
+      totalKobo: 942_500n * N,
+    });
+    expect(monthSpending([], '2026-12-01', '2026-12-31')).toEqual({
+      runningCostsKobo: 0n,
+      assetPurchasesKobo: 0n,
+      totalKobo: 0n,
+    });
   });
 });
 
