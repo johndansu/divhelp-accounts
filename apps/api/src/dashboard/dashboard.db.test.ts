@@ -38,6 +38,7 @@ let overview: DashboardOverview;
 
 // The seed's last payments are on Friday 27 November 2026: the week runs from Monday the 23rd.
 const NOW = new Date('2026-11-27T11:00:00Z');
+const GENERATOR = newId();
 
 async function one<T>(query: string): Promise<T> {
   const result = await database.owner.query(query);
@@ -68,6 +69,21 @@ beforeAll(async () => {
     })),
   );
   await database.owner.query(`UPDATE payroll_runs SET status = 'submitted' WHERE id = $1`, [runId]);
+
+  // A generator bought through Expenses in November: the phone's Expenses counts it (John,
+  // 6 Dec 2026). The seed's own assets were added straight to the register.
+  const generators = seed.assetCategories.find((row) => row.name === 'Generators')!;
+  const capital = seed.expenseCategories.find((row) => row.assetCategoryId === generators.id)!;
+  await database.owner.query(
+    `INSERT INTO assets (id, tag_code, name, category_id, purchased_on, cost_kobo, useful_life_years)
+       VALUES ($1, 'DHC-GEN-T901', 'Standby generator', $2, '2026-11-20', 150000000, 10)`,
+    [GENERATOR, generators.id],
+  );
+  await database.owner.query(
+    `INSERT INTO expenses (id, category_id, amount_kobo, posted_on, money_account_id, payee, asset_id)
+       VALUES ($1, $2, 150000000, '2026-11-20', $3, 'Power Ltd', $4)`,
+    [newId(), capital.id, seed.moneyAccounts[0]!.id, GENERATOR],
+  );
 
   api = await startApi(database);
   service = new DashboardService({ db: database.appDb } as Database);
@@ -187,10 +203,11 @@ describe('each dashboard figure equals the total of its report (rules §15)', ()
     expect(overview.thisMonth.salaries).toEqual({ state: 'waiting', grossKobo: '37500000' });
   });
 
-  it('this month: expenses without asset purchases, and money in and out without transfers', async () => {
+  it('this month: expenses with assets bought through Expenses, and money in and out without transfers', async () => {
+    // John, 6 Dec 2026: the phone's Expenses is every naira paid through Expenses, assets too.
     const expenses = await one<string>(
       `SELECT coalesce(sum(amount_kobo), 0) FROM expenses
-        WHERE asset_id IS NULL AND posted_on BETWEEN '2026-11-01' AND '2026-11-30'`,
+        WHERE posted_on BETWEEN '2026-11-01' AND '2026-11-30'`,
     );
     const money = await database.owner.query(
       `SELECT coalesce(sum(amount_kobo) FILTER (WHERE direction = 'in'), 0) AS money_in,
@@ -199,7 +216,19 @@ describe('each dashboard figure equals the total of its report (rules §15)', ()
         WHERE source_type <> 'transfer' AND posted_on BETWEEN '2026-11-01' AND '2026-11-30'`,
     );
     expect(overview.thisMonth.expensesKobo).toBe(text(expenses));
-    expect(BigInt(overview.thisMonth.expensesKobo)).toBeGreaterThan(0n);
+    const runningCosts = await one<string>(
+      `SELECT coalesce(sum(amount_kobo), 0) FROM expenses
+        WHERE asset_id IS NULL AND posted_on BETWEEN '2026-11-01' AND '2026-11-30'`,
+    );
+    expect(BigInt(overview.thisMonth.expensesKobo) - BigInt(text(runningCosts))).toBe(150000000n);
+    const breakdown = await service.breakdown('expenses', NOW);
+    expect(breakdown.lines).toContainEqual(
+      expect.objectContaining({
+        label: 'Generators',
+        detail: '1 asset bought',
+        amountKobo: '150000000',
+      }),
+    );
     expect(overview.thisMonth.moneyInKobo).toBe(text(money.rows[0].money_in));
     expect(overview.thisMonth.moneyOutKobo).toBe(text(money.rows[0].money_out));
   });

@@ -207,6 +207,7 @@ export function OverviewPage() {
           <FigureRow
             to="/overview/figures/expenses"
             label="Expenses"
+            detail="Includes assets bought"
             amount={naira(data.thisMonth.expensesKobo)}
           />
           <FigureRow

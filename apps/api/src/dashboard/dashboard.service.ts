@@ -14,7 +14,7 @@ import {
   monthSalaries,
   parseAvgCost,
   paymentsCountInPeriod,
-  runningCosts,
+  monthSpending,
   stockValue,
   stockValueTotal,
   syncFreshness,
@@ -299,7 +299,11 @@ export class DashboardService {
           state: salaries.figure.state,
           grossKobo: salaries.figure.grossKobo?.toString() ?? null,
         },
-        expensesKobo: runningCosts(monthExpenses, periods.monthFrom, periods.monthTo).toString(),
+        expensesKobo: monthSpending(
+          monthExpenses,
+          periods.monthFrom,
+          periods.monthTo,
+        ).totalKobo.toString(),
         moneyInKobo: money.inKobo.toString(),
         moneyOutKobo: money.outKobo.toString(),
       },
@@ -421,18 +425,29 @@ export class DashboardService {
         for (const row of rows) {
           categories.set(row.category, [...(categories.get(row.category) ?? []), row]);
         }
+        // Assets bought through Expenses count too (John, 6 Dec 2026), each under its asset
+        // category, so the lines still add up to the figure.
         const lines = [...categories]
-          .map(([category, list]) => ({
-            label: category,
-            detail: `${list.filter((row) => row.assetId === null).length} paid`,
-            amountKobo: runningCosts(list, periods.monthFrom, periods.monthTo),
-            studentId: null,
-          }))
+          .map(([category, list]) => {
+            const bought = list.filter((row) => row.assetId !== null).length;
+            const paid = list.length - bought;
+            return {
+              label: category,
+              detail: [
+                paid > 0 ? `${paid} paid` : '',
+                bought > 0 ? `${bought} ${bought === 1 ? 'asset' : 'assets'} bought` : '',
+              ]
+                .filter(Boolean)
+                .join(', '),
+              amountKobo: monthSpending(list, periods.monthFrom, periods.monthTo).totalKobo,
+              studentId: null,
+            };
+          })
           .filter((line) => line.amountKobo !== 0n)
           .sort((a, b) => (a.amountKobo > b.amountKobo ? -1 : 1));
         return result(
           monthWords(month),
-          runningCosts(rows, periods.monthFrom, periods.monthTo),
+          monthSpending(rows, periods.monthFrom, periods.monthTo).totalKobo,
           lines.map((line) => ({ ...line, amountKobo: line.amountKobo.toString() })),
         );
       }
