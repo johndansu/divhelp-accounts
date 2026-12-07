@@ -11,6 +11,7 @@ export const SCHOOLS = [
     name: 'Div-Help Schools',
     motto: 'God Our Helper.',
     logoKey: 'div-help-schools',
+    admissionPrefix: 'DHS',
     addresses: [
       '16 Orobiyi Street, off Arowojobe Street, Oshodi, Lagos',
       '10 Adeyinka Allen Street, Mafoluku, Oshodi, Lagos',
@@ -23,6 +24,7 @@ export const SCHOOLS = [
     name: 'Div-Help College',
     motto: 'Leadership per Excellence',
     logoKey: 'div-help-college',
+    admissionPrefix: 'DHC',
     addresses: [
       '9 Orobiyi Street, off Arowojobe Street, Mafoluku/Oshodi, Lagos',
       '21 Orona Street, off Owoseni Street, Oshodi, Lagos',
@@ -35,6 +37,11 @@ export const [PRIMARY_SCHOOL, COLLEGE] = SCHOOLS;
 /** JSS 1 to SS 3 are the College; Creche to Grade 6 are Div-Help Schools (John, 7 Dec 2026). */
 export function schoolForClassName(className: string): (typeof SCHOOLS)[number] {
   return /^(JSS|SS)\s*\d/i.test(className.trim()) ? COLLEGE : PRIMARY_SCHOOL;
+}
+
+/** The school's admission number prefix (John, 7 Dec 2026); null for a school the app does not know. */
+export function admissionPrefixOf(schoolId: string): string | null {
+  return SCHOOLS.find((school) => school.id === schoolId)?.admissionPrefix ?? null;
 }
 
 /** Where the web app serves a school's crest: PNG with the background removed. */

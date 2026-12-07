@@ -424,6 +424,7 @@ export function buildSeedData(seed = 20262027): SeedData {
     LEVELS.flatMap((_, level) => Array.from({ length: STUDENTS_PER_CLASS }, () => ({ level }))),
   );
   const admissionSeq = new Map<number, number>();
+  const FIRST_COLLEGE_LEVEL = LEVELS.indexOf('JSS 1');
   interface SeedStudent {
     id: string;
     admissionNo: string;
@@ -466,10 +467,16 @@ export function buildSeedData(seed = 20262027): SeedData {
       const girl = random.next() < 0.5;
       const studentId = newId();
       const classId = classIds[level] as string;
-      const admittedYear = 2026 - level;
-      const seq = (admissionSeq.get(admittedYear) ?? 0) + 1;
-      admissionSeq.set(admittedYear, seq);
-      const admissionNo = `DHC/${admittedYear}/${String(seq).padStart(3, '0')}`;
+      // John, 7 Dec 2026: DHS or DHC by school, the year joined, and each school's own count,
+      // oldest first. College students got their DHC number when they started JSS 1.
+      const school = schoolForClassName(LEVELS[level] as string);
+      const college = level >= FIRST_COLLEGE_LEVEL;
+      const admittedYear = 2026 - (college ? level - FIRST_COLLEGE_LEVEL : level);
+      const seq = (admissionSeq.get(level) ?? 0) + 1;
+      admissionSeq.set(level, seq);
+      const lastLevel = college ? LEVELS.length - 1 : FIRST_COLLEGE_LEVEL - 1;
+      const count = (lastLevel - level) * STUDENTS_PER_CLASS + seq;
+      const admissionNo = `${school.admissionPrefix}/${admittedYear}/${String(count).padStart(4, '0')}`;
       // About two years old in Creche.
       const birthYear = 2026 - (2 + level);
       data.students.push({

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   addStudentPayload,
+  admissionNumbersFrom,
   editStudentPayload,
   formatPhone,
   nextAdmissionNo,
@@ -71,7 +72,7 @@ describe('studentDetails', () => {
       (result.error?.issues ?? []).map((issue) => [issue.path.join('.'), issue.message]),
     );
     expect(messages).toEqual({
-      admissionNo: 'Enter the admission number, like DHC/2026/015.',
+      admissionNo: 'Enter the admission number, like DHC/2026/0015.',
       firstName: 'Enter the first name.',
       classId: 'Choose the class.',
       guardianName: "Enter the parent's or guardian's name.",
@@ -82,23 +83,41 @@ describe('studentDetails', () => {
 });
 
 describe('nextAdmissionNo', () => {
-  it("carries on the school's own pattern for the year", () => {
-    expect(nextAdmissionNo(['DHC/2026/014', 'DHC/2026/009', 'DHC/2025/120'], 2026)).toBe(
-      'DHC/2026/015',
-    );
+  // John, 7 Dec 2026: the school's prefix, the year the student joined, and a count that never
+  // starts again. Each school keeps its own count.
+  it('keeps counting into a new year: after DHC/2026/3833 comes DHC/2027/3834', () => {
+    expect(nextAdmissionNo(['DHC/2026/3833', 'DHC/2025/3790'], 'DHC', 2027)).toBe('DHC/2027/3834');
+    expect(nextAdmissionNo(['DHC/2026/3832', 'DHC/2026/3833'], 'DHC', 2026)).toBe('DHC/2026/3834');
   });
 
-  it('starts a new year at 001, keeping the width the school uses', () => {
-    expect(nextAdmissionNo(['DHC/2025/120', 'DHC/2025/121'], 2026)).toBe('DHC/2026/001');
-    expect(nextAdmissionNo(['DHC/2026/0007'], 2026)).toBe('DHC/2026/0008');
+  it('counts each school on its own', () => {
+    const numbers = ['DHS/2026/1519', 'DHC/2026/3833', 'DHS/2025/1488'];
+    expect(nextAdmissionNo(numbers, 'DHS', 2027)).toBe('DHS/2027/1520');
+    expect(nextAdmissionNo(numbers, 'DHC', 2027)).toBe('DHC/2027/3834');
   });
 
-  it('follows the code most students have, and suggests nothing when there is no pattern', () => {
-    expect(nextAdmissionNo(['DHC/2026/003', 'DHC/2026/004', 'OLD/2026/090'], 2026)).toBe(
-      'DHC/2026/005',
+  it('writes at least four digits, and starts a school with no numbers yet at 0001', () => {
+    expect(nextAdmissionNo(['DHC/2026/015'], 'DHC', 2026)).toBe('DHC/2026/0016');
+    expect(nextAdmissionNo(['DHC/2026/3833'], 'DHS', 2026)).toBe('DHS/2026/0001');
+    expect(nextAdmissionNo([], 'DHC', 2026)).toBe('DHC/2026/0001');
+    expect(nextAdmissionNo(['DHC/2026/12345'], 'DHC', 2026)).toBe('DHC/2026/12346');
+  });
+
+  it('ignores numbers in any other pattern', () => {
+    expect(nextAdmissionNo(['114', 'A-7', 'DHC/26/9000', 'XDHC/2026/9000'], 'DHC', 2026)).toBe(
+      'DHC/2026/0001',
     );
-    expect(nextAdmissionNo(['114', 'A-7'], 2026)).toBe('');
-    expect(nextAdmissionNo([], 2026)).toBe('');
+  });
+});
+
+describe('admissionNumbersFrom', () => {
+  it('gives a run of numbers for pupils moving up to the College, in the year they join it', () => {
+    expect(admissionNumbersFrom(['DHC/2026/3833', 'DHS/2019/1402'], 'DHC', 2027, 3)).toEqual([
+      'DHC/2027/3834',
+      'DHC/2027/3835',
+      'DHC/2027/3836',
+    ]);
+    expect(admissionNumbersFrom(['DHC/2026/3833'], 'DHC', 2027, 0)).toEqual([]);
   });
 });
 

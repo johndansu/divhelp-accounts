@@ -158,6 +158,25 @@ export const studentGuardians = pgTable(
   ],
 );
 
+/**
+ * Numbers a student had before (John, 7 Dec 2026): a pupil moving from Grade 6 to JSS 1 gets a
+ * new College number at Start new term, and the old one still finds them. No number here may
+ * be anyone's current number; a trigger in migration 0010 checks both ways.
+ */
+export const previousAdmissionNumbers = pgTable(
+  'previous_admission_numbers',
+  {
+    ...shared(),
+    studentId: uuid('student_id')
+      .notNull()
+      .references(() => students.id),
+    admissionNo: text('admission_no').notNull().unique(),
+    replacedOn: isoDate('replaced_on').notNull(),
+    termId: uuid('term_id').references(() => terms.id),
+  },
+  (t) => [index('previous_admission_numbers_student').on(t.studentId)],
+);
+
 export const studentClassHistory = pgTable(
   'student_class_history',
   {

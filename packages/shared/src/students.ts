@@ -42,9 +42,9 @@ const phone = z
 /** What the Add student and Edit details forms collect (docs/04 A1 and A2). */
 export const studentDetails = z.object({
   admissionNo: z
-    .string({ message: 'Enter the admission number, like DHC/2026/015.' })
+    .string({ message: 'Enter the admission number, like DHC/2026/0015.' })
     .trim()
-    .min(1, 'Enter the admission number, like DHC/2026/015.')
+    .min(1, 'Enter the admission number, like DHC/2026/0015.')
     .max(30, 'An admission number has at most 30 characters.')
     .transform((value) => value.toUpperCase()),
   firstName: requiredText(60, 'Enter the first name.'),
@@ -90,29 +90,37 @@ export const STUDENT_COLUMNS: Readonly<
   guardianPhone: { table: 'guardians', column: 'phone' },
 };
 
-const ADMISSION = /^([A-Z]+)\/(\d{4})\/(\d+)$/;
+const ADMISSION = /^([A-Z]+)\/\d{4}\/(\d+)$/;
 
 /**
- * The next admission number in the school's own pattern ("DHC/2026/015"), from the numbers
- * on this PC. A suggestion only: the accountant may change it. Empty when there is no pattern.
+ * The next admission numbers for a school (John, 7 Dec 2026): its prefix, the year the student
+ * joined, and the school's own count, which never starts again. After DHC/2026/3833 comes
+ * DHC/2027/3834. At least four digits. `existing` includes numbers students had before, so an
+ * old number is never given again.
  */
-export function nextAdmissionNo(existing: readonly string[], year: number): string {
-  const codes = new Map<string, number>();
-  const parsed = existing.flatMap((text) => {
-    const match = ADMISSION.exec(text);
-    if (match === null) return [];
-    const code = match[1] as string;
-    codes.set(code, (codes.get(code) ?? 0) + 1);
-    return [{ code, year: Number.parseInt(match[2] as string, 10), digits: match[3] as string }];
-  });
-  if (parsed.length === 0) return '';
-  const code = [...codes.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] as string;
-  const ours = parsed.filter((number) => number.code === code);
-  const thisYear = ours.filter((number) => number.year === year);
-  const width = Math.max(3, ...(thisYear.length > 0 ? thisYear : ours).map((n) => n.digits.length));
-  const next =
-    thisYear.reduce((high, number) => Math.max(high, Number.parseInt(number.digits, 10)), 0) + 1;
-  return `${code}/${year}/${String(next).padStart(width, '0')}`;
+export function admissionNumbersFrom(
+  existing: readonly string[],
+  prefix: string,
+  year: number,
+  count: number,
+): string[] {
+  let high = 0;
+  let width = 4;
+  for (const number of existing) {
+    const [, code, digits] = ADMISSION.exec(number) ?? [];
+    if (code !== prefix || digits === undefined) continue;
+    high = Math.max(high, Number.parseInt(digits, 10));
+    width = Math.max(width, digits.length);
+  }
+  return Array.from(
+    { length: count },
+    (_, index) => `${prefix}/${year}/${String(high + 1 + index).padStart(width, '0')}`,
+  );
+}
+
+/** The next number for one new student. A suggestion only: the accountant may change it. */
+export function nextAdmissionNo(existing: readonly string[], prefix: string, year: number): string {
+  return admissionNumbersFrom(existing, prefix, year, 1)[0] as string;
 }
 
 /** Add student, saved on the PC (docs/06 §3): every id chosen there. */

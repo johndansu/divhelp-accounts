@@ -180,6 +180,11 @@ function AccountView({ local, paying }: { local: LocalData; paying: boolean }) {
           <h1>{account.name}</h1>
           <p className="account-head__facts">
             <span className="code">{account.details.admissionNo}</span>
+            {account.previousNumbers.length > 0 && (
+              <span>
+                Was <span className="code">{account.previousNumbers.join(', ')}</span>
+              </span>
+            )}
             {account.className && <span>{account.className}</span>}
             {guardian && (
               <span>

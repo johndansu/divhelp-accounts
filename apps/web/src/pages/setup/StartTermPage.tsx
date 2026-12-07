@@ -13,7 +13,16 @@ import { FormProblem, problemText, SetupHead, termTitle, useLoad, type TermRow }
 
 interface Preview {
   readonly closes: { readonly id: string } | null;
-  readonly promotion: { readonly moving: number; readonly graduating: number };
+  readonly promotion: {
+    readonly moving: number;
+    readonly graduating: number;
+    /** Pupils moving up into the College get College numbers (John, 7 Dec 2026). */
+    readonly newNumbers: {
+      readonly count: number;
+      readonly first: string;
+      readonly last: string;
+    } | null;
+  };
   readonly classesWithoutFees: readonly string[];
   readonly byClass: readonly {
     readonly classId: string;
@@ -239,6 +248,7 @@ function Wizard({
             class.{' '}
             {preview.promotion.graduating > 0 &&
               `${plural(preview.promotion.graduating, 'student', 'students')} in the final class will be marked graduated and leave the school roll. `}
+            {newNumbers(preview)}
             This happens when you confirm, using the order in Classes and promotion order.
           </p>
         )}
@@ -305,6 +315,9 @@ function Wizard({
                   .
                 </li>
               )}
+              {term.name === 'first' && preview.promotion.newNumbers !== null && (
+                <li>{newNumbers(preview)}</li>
+              )}
               <li>
                 {plural(preview.billCount, 'bill', 'bills')} totalling{' '}
                 {money(preview.expectedTotalKobo)} are made for {title}.
@@ -370,4 +383,12 @@ function Wizard({
       )}
     </div>
   );
+}
+
+/** "20 students moving up to the College get new numbers, DHC/2027/3834 to DHC/2027/3853." */
+function newNumbers(preview: Preview): string {
+  const given = preview.promotion.newNumbers;
+  if (given === null) return '';
+  const range = given.count === 1 ? given.first : `${given.first} to ${given.last}`;
+  return `${plural(given.count, 'student moving up to the College gets a new number', 'students moving up to the College get new numbers')}, ${range}. Their old numbers still find them. `;
 }

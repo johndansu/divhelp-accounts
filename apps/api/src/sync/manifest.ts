@@ -23,6 +23,7 @@ const COPIED = [
   'students',
   'student_guardians',
   'student_class_history',
+  'previous_admission_numbers',
   'fee_items',
   'fee_schedules',
   'student_optional_items',

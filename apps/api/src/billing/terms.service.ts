@@ -9,7 +9,12 @@ import {
   type BillSources,
   type Promotion,
 } from '@divhelp/accounting';
-import { newId, type StartTermRequest } from '@divhelp/shared';
+import {
+  admissionNumbersFrom,
+  admissionPrefixOf,
+  newId,
+  type StartTermRequest,
+} from '@divhelp/shared';
 import { and, asc, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
 import type { Actor } from '../auth/actor.js';
 import { writeAudit } from '../audit/audit.js';
@@ -21,6 +26,7 @@ import {
   discountTypes,
   feeSchedules,
   ledgerEntries,
+  previousAdmissionNumbers,
   schoolSettings,
   studentDiscounts,
   studentOptionalItems,
@@ -48,10 +54,18 @@ interface ToBill {
   readonly classId: string;
 }
 
+/** A pupil moving up into another school, such as Grade 6 to JSS 1, and their new number. */
+interface NewNumber {
+  readonly studentId: string;
+  readonly from: string;
+  readonly to: string;
+}
+
 interface Plan {
   readonly term: TermInfo;
   readonly closes: { id: string; name: string; endsOn: string } | null;
   readonly promotions: readonly Promotion[];
+  readonly newNumbers: readonly NewNumber[];
   readonly toBill: readonly (ToBill & { sources: BillSources; netKobo: bigint })[];
   readonly existing: { count: number; totalKobo: bigint };
   readonly classesWithoutFees: readonly string[];
@@ -263,6 +277,36 @@ export class TermsService {
           .where(inArray(students.id, ids));
       }
 
+      // John, 7 Dec 2026: a pupil moving up into the College gets a College number; the old
+      // one is kept so it still finds them. Same account, balance and history.
+      for (const renumber of planned.newNumbers) {
+        await tx
+          .update(students)
+          .set({
+            admissionNo: renumber.to,
+            updatedAt: new Date(),
+            version: sql`${students.version} + 1`,
+          })
+          .where(eq(students.id, renumber.studentId));
+        const previousId = newId();
+        await tx.insert(previousAdmissionNumbers).values({
+          id: previousId,
+          studentId: renumber.studentId,
+          admissionNo: renumber.from,
+          replacedOn: planned.term.startsOn,
+          termId,
+          createdBy: actor.userId,
+          deviceId: actor.deviceId,
+        });
+        await writeAudit(tx, actor, {
+          action: 'update_setup',
+          entityType: 'students',
+          entityId: renumber.studentId,
+          before: { admissionNo: renumber.from },
+          after: { admissionNo: renumber.to, previousAdmissionNumberId: previousId },
+        });
+      }
+
       let sequence = await nextBillSequence(tx, termId);
       for (const pupil of planned.toBill) {
         await makeBill(tx, who(actor), {
@@ -306,6 +350,7 @@ export class TermsService {
         closedTermId: opening.value.close,
         promoted: planned.promotions.length - graduates.length,
         graduated: graduates.length,
+        newNumbers: planned.newNumbers.length,
         billsMade: planned.toBill.length,
         expectedTotalKobo: planned.expectedTotalKobo.toString(),
       };
@@ -473,6 +518,7 @@ async function plan(tx: Tx, termId: string): Promise<Plan> {
       arm: classes.arm,
       levelOrder: classes.levelOrder,
       nextClassId: classes.nextClassId,
+      schoolId: classes.schoolId,
     })
     .from(classes);
   const classOrder = new Map(
@@ -507,6 +553,8 @@ async function plan(tx: Tx, termId: string): Promise<Plan> {
     }
   }
   const moveOf = new Map(promotions.map((move) => [move.studentId, move]));
+  const newNumbers = await newNumbersFor(tx, term, promotions, active, classRows);
+  const numberOf = new Map(newNumbers.map((renumber) => [renumber.studentId, renumber.to]));
 
   const billed = await tx
     .select({ studentId: bills.studentId, netKobo: bills.netKobo })
@@ -519,7 +567,7 @@ async function plan(tx: Tx, termId: string): Promise<Plan> {
     .map((student) => ({
       studentId: student.id,
       name: `${student.firstName} ${student.lastName}`,
-      admissionNo: student.admissionNo,
+      admissionNo: numberOf.get(student.id) ?? student.admissionNo,
       classId: moveOf.get(student.id)?.toClassId ?? student.classId,
     }))
     .sort(
@@ -552,6 +600,7 @@ async function plan(tx: Tx, termId: string): Promise<Plan> {
     term,
     closes: current ?? null,
     promotions,
+    newNumbers,
     toBill,
     existing: { count: billed.length, totalKobo: existingTotal },
     classesWithoutFees,
@@ -567,6 +616,45 @@ async function plan(tx: Tx, termId: string): Promise<Plan> {
   };
 }
 
+/**
+ * John, 7 Dec 2026: pupils moving up into another school (Grade 6 to JSS 1) get that school's
+ * next numbers, in the year they join it (the new term's year), oldest number first. Numbers
+ * students had before count too, so none is given twice.
+ */
+async function newNumbersFor(
+  tx: Tx,
+  term: TermInfo,
+  promotions: readonly Promotion[],
+  active: readonly { id: string; admissionNo: string }[],
+  classRows: readonly { id: string; schoolId: string }[],
+): Promise<NewNumber[]> {
+  const schoolOf = new Map(classRows.map((row) => [row.id, row.schoolId]));
+  const numberOf = new Map(active.map((student) => [student.id, student.admissionNo]));
+  const movers = new Map<string, { studentId: string; from: string }[]>();
+  for (const move of promotions) {
+    if (move.toClassId === null) continue;
+    const to = schoolOf.get(move.toClassId);
+    if (to === undefined || to === schoolOf.get(move.fromClassId)) continue;
+    const prefix = admissionPrefixOf(to);
+    if (prefix === null) continue;
+    const from = numberOf.get(move.studentId) as string;
+    if (from.startsWith(`${prefix}/`)) continue;
+    movers.set(prefix, [...(movers.get(prefix) ?? []), { studentId: move.studentId, from }]);
+  }
+  if (movers.size === 0) return [];
+  const [current, previous] = await Promise.all([
+    tx.select({ admissionNo: students.admissionNo }).from(students),
+    tx.select({ admissionNo: previousAdmissionNumbers.admissionNo }).from(previousAdmissionNumbers),
+  ]);
+  const existing = [...current, ...previous].map((row) => row.admissionNo);
+  const year = Number.parseInt(term.startsOn.slice(0, 4), 10);
+  return [...movers].flatMap(([prefix, pupils]) => {
+    const ordered = [...pupils].sort((a, b) => a.from.localeCompare(b.from));
+    const numbers = admissionNumbersFrom(existing, prefix, year, ordered.length);
+    return ordered.map((pupil, index) => ({ ...pupil, to: numbers[index] as string }));
+  });
+}
+
 /** The plan as the wizard shows it: counts and totals, kobo as text. */
 function present(planned: Plan) {
   return {
@@ -575,6 +663,14 @@ function present(planned: Plan) {
     promotion: {
       moving: planned.promotions.filter((move) => !move.graduates).length,
       graduating: planned.promotions.filter((move) => move.graduates).length,
+      newNumbers:
+        planned.newNumbers.length === 0
+          ? null
+          : {
+              count: planned.newNumbers.length,
+              first: planned.newNumbers[0]?.to as string,
+              last: planned.newNumbers.at(-1)?.to as string,
+            },
     },
     classesWithoutFees: planned.classesWithoutFees,
     byClass: planned.byClass.map((row) => ({ ...row, totalKobo: row.totalKobo.toString() })),

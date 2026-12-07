@@ -2,7 +2,7 @@ import { formatNaira, kobo } from '@divhelp/shared';
 import { RefreshCw } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import type { LocalDb } from '../local/db.js';
-import { FormProblems, suggestAdmissionNo } from '../local/students.js';
+import { FormProblems, suggestAdmissionNoAgain } from '../local/students.js';
 import { useSyncStatus } from '../shell/hooks.js';
 import { api, NoConnection } from '../session/api.js';
 import {
@@ -551,7 +551,7 @@ function AdmissionNoDialog({
   useEffect(() => {
     setError(null);
     setValue('');
-    if (item !== null) void suggestAdmissionNo(db, new Date()).then(setValue);
+    if (item !== null) void suggestAdmissionNoAgain(db, item.id, new Date()).then(setValue);
   }, [item, db]);
 
   return (
@@ -561,7 +561,7 @@ function AdmissionNoDialog({
         onSubmit={(event) => {
           event.preventDefault();
           if (value.trim() === '') {
-            setError('Enter the new admission number, like DHC/2026/016.');
+            setError('Enter the new admission number, like DHC/2026/0016.');
             return;
           }
           setBusy(true);
