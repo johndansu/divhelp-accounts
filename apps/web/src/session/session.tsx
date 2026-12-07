@@ -19,6 +19,7 @@ import {
 } from '../auth/offline-pin.js';
 import type { LocalData } from '../local/browser.js';
 import { localPinStore, peopleWithPins } from '../local/pins.js';
+import { OFFICE_PC_KEY, registerOfflineWorker } from '../offline-worker.js';
 import { api, ApiError, NoConnection, type Me, type SignInAnswer } from './api.js';
 
 // docs/03 Sign-in and sessions, docs/04 S1 to S4. The server decides who is signed in; this
@@ -68,7 +69,7 @@ export interface Session {
 }
 
 const KEY = {
-  officePc: 'divhelp.office_pc',
+  officePc: OFFICE_PC_KEY,
   lastActivity: 'divhelp.last_activity',
   lockMinutes: 'divhelp.lock_minutes',
   endSession: 'divhelp.end_session',
@@ -149,6 +150,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       let copy: LocalData | null = null;
       if (who.device.officePc) {
         localStorage.setItem(KEY.officePc, who.device.id);
+        registerOfflineWorker();
         copy = await openOfficeCopy();
         if (copy === null) return;
       }

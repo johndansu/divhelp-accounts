@@ -12,6 +12,7 @@ import './styles/debtors.css';
 import './styles/stock.css';
 import './styles/dashboard.css';
 import { App } from './App';
+import { registerOfflineWorker } from './offline-worker';
 
 // For the sync browser tests (e2e/sync.spec.ts): the PC's copy, the same one the app opens.
 if (import.meta.env.DEV) {
@@ -22,6 +23,8 @@ if (import.meta.env.DEV) {
 
 const root = document.getElementById('root');
 if (!root) throw new Error('Missing #root element in index.html');
+
+window.addEventListener('load', registerOfflineWorker);
 
 createRoot(root).render(
   <StrictMode>
