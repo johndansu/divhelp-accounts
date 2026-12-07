@@ -5,6 +5,7 @@ import {
   accountantAtPc,
   fitsWidth,
   localRows,
+  animationsDone,
   openDevice,
   PIN,
   shot,
@@ -20,6 +21,7 @@ const f = fixtures();
 const SECTIONS = ['Students', 'Debtors', 'Money', 'Salaries', 'Stock & assets', 'Reports'];
 
 async function noAxeViolations(page: Page) {
+  await animationsDone(page);
   const results = await new AxeBuilder({ page }).analyze();
   expect(
     results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`),

@@ -3,6 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { fixtures } from './office-pc.js';
 import {
   accountantAtPc,
+  animationsDone,
   fitsWidth,
   localRows,
   openDevice,
@@ -22,6 +23,7 @@ async function readyPc(page: Page) {
 }
 
 async function noAxeViolations(page: Page) {
+  await animationsDone(page);
   const results = await new AxeBuilder({ page }).analyze();
   expect(
     results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`),
