@@ -274,7 +274,8 @@ test('adds a student with messages that say how to fix each field, then edits th
   await page.getByRole('link', { name: 'Add student' }).click();
   await expect(page.getByRole('heading', { name: 'Add student', level: 1 })).toBeVisible();
   const admission = page.getByRole('textbox', { name: 'Admission number' });
-  await expect(admission).not.toHaveValue('');
+  // Empty until the class is chosen: the class's school picks DHS or DHC (John, 7 Dec 2026).
+  await expect(admission).toHaveValue('');
   await page.getByRole('button', { name: 'Add student' }).click();
   await expect(page.getByText('Enter the first name.')).toBeVisible();
   await expect(page.getByText('Enter the surname.')).toBeVisible();
@@ -289,6 +290,7 @@ test('adds a student with messages that say how to fix each field, then edits th
   await page.getByLabel('First name').fill('Ifeoma');
   await page.getByLabel('Surname').fill(surname);
   await page.getByLabel('Class', { exact: true }).selectOption({ index: 1 });
+  await expect(admission).toHaveValue(/^DH[SC]\/\d{4}\/\d{4,}$/);
   await page.getByLabel('Full name').fill('Chika Testa');
   await page.getByLabel('Phone').fill('+2348031234567');
   await page.getByLabel('Phone').press('Enter');

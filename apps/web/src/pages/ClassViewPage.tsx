@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import type { LocalData } from '../local/browser.js';
 import { classView, type ClassView } from '../local/classes.js';
-import { schoolDetails } from '../local/receipts.js';
+import { studentSchools } from '../local/receipts.js';
 import { studentAccounts } from '../local/students.js';
 import { usePrintMany } from '../print/PrintArea.js';
 import { BillSheet, BreakdownSheet } from '../print/sheets.js';
@@ -46,19 +46,19 @@ function ClassScreen({ local }: { local: LocalData }) {
 
   const printBills = (current: ClassView) =>
     printMany('bills', async () => {
-      const school = await schoolDetails(local.db);
       const ids = current.rows.filter((row) => row.billKobo !== null).map((row) => row.studentId);
+      const schools = await studentSchools(local.db, ids);
       return (await studentAccounts(local.db, ids)).map((account) => (
-        <BillSheet key={account.id} account={account} school={school} />
+        <BillSheet key={account.id} account={account} school={schools.get(account.id)!} />
       ));
     });
 
   const printBreakdowns = (current: ClassView) =>
     printMany('breakdowns', async () => {
-      const school = await schoolDetails(local.db);
       const ids = current.rows.filter((row) => row.balanceKobo > 0n).map((row) => row.studentId);
+      const schools = await studentSchools(local.db, ids);
       return (await studentAccounts(local.db, ids)).map((account) => (
-        <BreakdownSheet key={account.id} account={account} school={school} />
+        <BreakdownSheet key={account.id} account={account} school={schools.get(account.id)!} />
       ));
     });
 

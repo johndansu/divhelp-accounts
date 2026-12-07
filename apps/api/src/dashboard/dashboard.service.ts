@@ -54,6 +54,7 @@ import {
   inventoryItems,
   ledgerEntries,
   payments,
+  previousAdmissionNumbers,
   payrollRuns,
   payslips,
   staff,
@@ -532,6 +533,8 @@ export class DashboardService {
         ilike(students.lastName, like),
         ilike(students.middleName, like),
         ilike(students.admissionNo, like),
+        // A number the student had before Grade 6 to JSS 1 still finds them (John, 7 Dec 2026).
+        sql`exists (select 1 from ${previousAdmissionNumbers} where ${previousAdmissionNumbers.studentId} = ${students.id} and ${previousAdmissionNumbers.admissionNo} ilike ${like})`,
       );
     });
     const rows = await this.db

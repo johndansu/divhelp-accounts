@@ -7,6 +7,7 @@ import {
 } from '@divhelp/accounting';
 import {
   addStudentPayload,
+  admissionPrefixOf,
   editStudentPayload,
   newId,
   nextAdmissionNo,
@@ -83,7 +84,9 @@ export async function searchStudents(
 ): Promise<StudentHit[]> {
   const words = typed.trim().toLowerCase().split(/\s+/).filter(Boolean).slice(0, 5);
   if (words.length === 0) return [];
-  const haystack = `lower(s.first_name || ' ' || coalesce(s.middle_name, '') || ' ' || s.last_name || ' ' || s.admission_no)`;
+  // A number the student had before Grade 6 to JSS 1 still finds them (John, 7 Dec 2026).
+  const before = `coalesce((SELECT group_concat(p.admission_no, ' ') FROM previous_admission_numbers p WHERE p.student_id = s.id), '')`;
+  const haystack = `lower(s.first_name || ' ' || coalesce(s.middle_name, '') || ' ' || s.last_name || ' ' || s.admission_no || ' ' || ${before})`;
   const whole = typed.trim().toUpperCase();
   const first = likeEscape(words[0] as string);
   const rows = await db.all(
@@ -93,7 +96,7 @@ export async function searchStudents(
        LEFT JOIN classes c ON c.id = s.class_id
       WHERE ${words.map(() => `${haystack} LIKE ? ESCAPE '\\'`).join(' AND ')}
       ORDER BY CASE
-                 WHEN upper(s.admission_no) = ? THEN 0
+                 WHEN upper(s.admission_no) = ? OR upper(${before}) = ? THEN 0
                  WHEN upper(s.admission_no) LIKE ? ESCAPE '\\' THEN 1
                  WHEN lower(s.first_name) LIKE ? ESCAPE '\\' OR lower(s.last_name) LIKE ? ESCAPE '\\' THEN 2
                  ELSE 3
@@ -102,6 +105,7 @@ export async function searchStudents(
       LIMIT ?`,
     [
       ...words.map((word) => `%${likeEscape(word)}%`),
+      whole,
       whole,
       `${likeEscape(whole)}%`,
       `${first}%`,
@@ -192,6 +196,8 @@ export interface StudentAccount {
   readonly id: string;
   readonly name: string;
   readonly details: StudentDetailsInput & { readonly admissionNo: string };
+  /** Numbers the student had before, oldest first (Grade 6 to JSS 1, John, 7 Dec 2026). */
+  readonly previousNumbers: readonly string[];
   readonly className: string;
   readonly status: string;
   readonly guardian: Guardian | null;
@@ -401,9 +407,15 @@ export async function studentAccount(
     });
   }
 
+  const previous = await db.all(
+    `SELECT admission_no FROM previous_admission_numbers WHERE student_id = ? ORDER BY replaced_on`,
+    [studentId],
+  );
+
   return {
     id: studentId,
     name: fullName(student),
+    previousNumbers: previous.map((row) => text(row.admission_no)),
     details: {
       admissionNo: text(student.admission_no),
       firstName: text(student.first_name),
@@ -490,12 +502,51 @@ export async function activeClasses(db: LocalDb): Promise<{ id: string; name: st
   return rows.map((row) => ({ id: String(row.id), name: className(row.name, row.arm) }));
 }
 
-export async function suggestAdmissionNo(db: LocalDb, now: Date): Promise<string> {
-  const rows = await db.all(`SELECT admission_no FROM students`);
+/** What a student's next admission number depends on: their class's school, and when they joined. */
+export interface AdmissionFor {
+  readonly classId?: string | null | undefined;
+  readonly admittedOn?: string | null | undefined;
+}
+
+/**
+ * The next admission number for this student (John, 7 Dec 2026): DHS or DHC by their class's
+ * school, the year they joined, then that school's count, which never starts again. From the
+ * numbers on this PC. Empty until the class is chosen.
+ */
+export async function suggestAdmissionNo(
+  db: LocalDb,
+  student: AdmissionFor,
+  now: Date,
+): Promise<string> {
+  if (!student.classId) return '';
+  const [klass] = await db.all(`SELECT school_id FROM classes WHERE id = ?`, [student.classId]);
+  const prefix = admissionPrefixOf(text(klass?.school_id));
+  if (prefix === null) return '';
+  const joined = /^(\d{4})-/.exec(student.admittedOn ?? '')?.[1];
+  const year = joined === undefined ? now.getFullYear() : Number.parseInt(joined, 10);
+  // Old numbers count too, so none is given twice.
+  const rows = await db.all(
+    `SELECT admission_no FROM students WHERE admission_no LIKE ?
+     UNION ALL SELECT admission_no FROM previous_admission_numbers WHERE admission_no LIKE ?`,
+    [`${prefix}/%`, `${prefix}/%`],
+  );
   return nextAdmissionNo(
     rows.map((row) => text(row.admission_no)),
-    now.getFullYear(),
+    prefix,
+    year,
   );
+}
+
+/** For Sync status: the next free number for a new student the server refused. */
+export async function suggestAdmissionNoAgain(
+  db: LocalDb,
+  queueId: string,
+  now: Date,
+): Promise<string> {
+  const [row] = await db.all(`SELECT payload FROM _queue WHERE id = ?`, [queueId]);
+  if (row === undefined) return '';
+  const parsed = addStudentPayload.safeParse(JSON.parse(text(row.payload)));
+  return parsed.success ? suggestAdmissionNo(db, parsed.data.details, now) : '';
 }
 
 // ── Add student and Edit details, offline (docs/06 §3, §8) ───────────────────
@@ -513,16 +564,30 @@ async function checkAdmissionNo(
   db: LocalDb,
   admissionNo: string,
   studentId: string | null,
+  student: AdmissionFor,
   now: Date,
 ): Promise<void> {
   const [taken] = await db.all(
     `SELECT first_name, middle_name, last_name FROM students WHERE admission_no = ? AND id <> ?`,
     [admissionNo, studentId ?? ''],
   );
-  if (taken !== undefined) {
-    const free = await suggestAdmissionNo(db, now);
+  const [before] =
+    taken === undefined
+      ? await db.all(
+          `SELECT s.first_name, s.middle_name, s.last_name FROM previous_admission_numbers p
+             JOIN students s ON s.id = p.student_id
+            WHERE p.admission_no = ? AND p.student_id <> ?`,
+          [admissionNo, studentId ?? ''],
+        )
+      : [];
+  if (taken !== undefined || before !== undefined) {
+    const free = await suggestAdmissionNo(db, student, now);
+    const why =
+      taken !== undefined
+        ? `${admissionNo} is already used by ${fullName(taken)}.`
+        : `${admissionNo} was ${fullName(before as Row)}'s number before.`;
     throw new FormProblems({
-      admissionNo: `${admissionNo} is already used by ${fullName(taken)}.${free === '' ? '' : ` The next free number is ${free}.`}`,
+      admissionNo: `${why}${free === '' ? '' : ` The next free number is ${free}.`}`,
     });
   }
 }
@@ -561,7 +626,7 @@ export async function addStudent(
   const parsed = studentDetails.safeParse(form);
   if (!parsed.success) throw problemsOf(parsed.error.issues);
   const details = parsed.data;
-  await checkAdmissionNo(db, details.admissionNo, null, now);
+  await checkAdmissionNo(db, details.admissionNo, null, details, now);
   const payload = addStudentPayload.parse({
     studentId: newId(),
     guardianId: newId(),
@@ -759,7 +824,7 @@ export async function editStudent(
   const changed = Object.keys(changes) as StudentField[];
   if (changed.length === 0) throw new SaveRefused('no_changes', 'Nothing was changed.');
   if (changes.admissionNo !== undefined) {
-    await checkAdmissionNo(db, changes.admissionNo as string, studentId, now);
+    await checkAdmissionNo(db, changes.admissionNo as string, studentId, parsed.data, now);
   }
   const guardianChanged = changed.some((field) => STUDENT_COLUMNS[field].table === 'guardians');
   const newGuardian = guardianChanged && account.guardian === null;
@@ -845,7 +910,7 @@ export async function sendStudentAgain(
   if (admissionNo !== null) {
     const parsed = studentDetails.safeParse({ ...details, admissionNo });
     if (!parsed.success) throw problemsOf(parsed.error.issues);
-    await checkAdmissionNo(db, parsed.data.admissionNo, payload.studentId, now);
+    await checkAdmissionNo(db, parsed.data.admissionNo, payload.studentId, parsed.data, now);
     details = parsed.data;
   }
   const resent = { ...payload, details };

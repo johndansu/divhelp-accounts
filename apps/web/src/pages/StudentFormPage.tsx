@@ -70,6 +70,7 @@ function StudentForm({ local, mode }: { local: LocalData; mode: 'add' | 'edit' }
   const [name, setName] = useState('');
   const [classes, setClasses] = useState<readonly { id: string; name: string }[]>([]);
   const [suggested, setSuggested] = useState('');
+  const suggestedRef = useRef('');
   const [state, setState] = useState<'loading' | 'ready' | 'missing' | 'failed'>('loading');
   const [problems, setProblems] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
@@ -82,11 +83,9 @@ function StudentForm({ local, mode }: { local: LocalData; mode: 'add' | 'edit' }
       try {
         const found = await activeClasses(local.db);
         if (mode === 'add') {
-          const next = await suggestAdmissionNo(local.db, new Date());
           if (!current) return;
           setClasses(found);
-          setSuggested(next);
-          setForm({ ...EMPTY, admissionNo: next, admittedOn: todayIso() });
+          setForm({ ...EMPTY, admittedOn: todayIso() });
           setState('ready');
           return;
         }
@@ -114,6 +113,32 @@ function StudentForm({ local, mode }: { local: LocalData; mode: 'add' | 'edit' }
       current = false;
     };
   }, [local, mode, id]);
+
+  // The number follows the class's school and the year joined (John, 7 Dec 2026). It is
+  // replaced only while it is still the app's own suggestion, never over a typed number.
+  const classId = form?.classId ?? '';
+  const admittedOn = form?.admittedOn ?? '';
+  useEffect(() => {
+    if (mode !== 'add') return;
+    let current = true;
+    void suggestAdmissionNo(local.db, { classId, admittedOn }, new Date()).then(
+      (next) => {
+        if (!current) return;
+        const before = suggestedRef.current;
+        suggestedRef.current = next;
+        setSuggested(next);
+        setForm((shown) =>
+          shown !== null && (shown.admissionNo === before || shown.admissionNo === '')
+            ? { ...shown, admissionNo: next }
+            : shown,
+        );
+      },
+      () => undefined,
+    );
+    return () => {
+      current = false;
+    };
+  }, [local, mode, classId, admittedOn]);
 
   useEffect(() => {
     if (Object.keys(problems).length === 0) return;
@@ -212,26 +237,12 @@ function StudentForm({ local, mode }: { local: LocalData; mode: 'add' | 'edit' }
         <fieldset className="student-form__group">
           <legend>Student</legend>
           <Input
-            label="Admission number"
-            value={form.admissionNo}
-            error={problems.admissionNo}
-            help={
-              mode === 'add' && suggested !== ''
-                ? `The next number in the school's pattern is ${suggested}. Change it if you need to.`
-                : undefined
-            }
-            onChange={(event) => set('admissionNo')(event.target.value)}
-            autoComplete="off"
-            spellCheck={false}
-            autoFocus={mode === 'edit'}
-          />
-          <Input
             label="First name"
             value={form.firstName}
             error={problems.firstName}
             onChange={(event) => set('firstName')(event.target.value)}
             autoComplete="off"
-            autoFocus={mode === 'add'}
+            autoFocus
           />
           <Input
             label="Middle name (optional)"
@@ -282,6 +293,21 @@ function StudentForm({ local, mode }: { local: LocalData; mode: 'add' | 'edit' }
             value={form.admittedOn}
             error={problems.admittedOn}
             onChange={(event) => set('admittedOn')(event.target.value)}
+          />
+          <Input
+            label="Admission number"
+            value={form.admissionNo}
+            error={problems.admissionNo}
+            help={
+              mode !== 'add'
+                ? undefined
+                : suggested === ''
+                  ? 'Choose the class first, and the next number for its school is filled in.'
+                  : `The next number for this school is ${suggested}. Change it if you need to.`
+            }
+            onChange={(event) => set('admissionNo')(event.target.value)}
+            autoComplete="off"
+            spellCheck={false}
           />
         </fieldset>
 

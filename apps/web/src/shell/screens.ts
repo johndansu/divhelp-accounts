@@ -260,6 +260,7 @@ export const SETUP_PAGES: readonly (Screen & { readonly note?: string })[] = [
     'pay',
     'stock-items',
     'asset-categories',
+    'people',
     'thresholds',
   ].includes(String(slug)),
   ...(slug === 'thresholds'

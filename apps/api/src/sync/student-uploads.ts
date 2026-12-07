@@ -14,6 +14,7 @@ import {
   classes,
   fieldEdits,
   guardians,
+  previousAdmissionNumbers,
   studentClassHistory,
   studentGuardians,
   students,
@@ -42,6 +43,23 @@ async function admissionNoFree(tx: Tx, admissionNo: string, studentId: string): 
   if (taken !== undefined) {
     throw new Refusal(
       `Admission number ${admissionNo} is already used by ${taken.firstName} ${taken.lastName}. An Admin can give this student another number in Sync status.`,
+    );
+  }
+  // An old number (Grade 6 to JSS 1, John, 7 Dec 2026) still finds its student, so it is
+  // never given to anyone else.
+  const [before] = await tx
+    .select({ firstName: students.firstName, lastName: students.lastName })
+    .from(previousAdmissionNumbers)
+    .innerJoin(students, eq(students.id, previousAdmissionNumbers.studentId))
+    .where(
+      and(
+        eq(previousAdmissionNumbers.admissionNo, admissionNo),
+        ne(previousAdmissionNumbers.studentId, studentId),
+      ),
+    );
+  if (before !== undefined) {
+    throw new Refusal(
+      `Admission number ${admissionNo} was ${before.firstName} ${before.lastName}'s number before. An Admin can give this student another number in Sync status.`,
     );
   }
 }

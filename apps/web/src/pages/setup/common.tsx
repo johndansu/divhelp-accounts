@@ -73,7 +73,7 @@ export function SetupHead({
   return (
     <div className="page-head">
       <div className="stack">
-        <Link to="/setup" className="row muted">
+        <Link to="/setup" className="row muted back-link">
           <ChevronLeft className="icon" strokeWidth={1.5} aria-hidden />
           Setup
         </Link>

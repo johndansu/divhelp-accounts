@@ -86,6 +86,7 @@ const AssetCategoriesSetupPage = page(
   () => import('./pages/setup/AssetCategoriesSetupPage.js'),
   'AssetCategoriesSetupPage',
 );
+const PeopleSetupPage = page(() => import('./pages/setup/PeopleSetupPage.js'), 'PeopleSetupPage');
 const ThresholdsSetupPage = page(
   () => import('./pages/setup/ThresholdsSetupPage.js'),
   'ThresholdsSetupPage',
@@ -222,6 +223,7 @@ const SETUP_BUILT: Record<string, () => ReactNode> = {
   '/setup/pay': () => <PaySetupPage />,
   '/setup/stock-items': () => <StockItemsSetupPage />,
   '/setup/asset-categories': () => <AssetCategoriesSetupPage />,
+  '/setup/people': () => <PeopleSetupPage />,
   '/setup/thresholds': () => <ThresholdsSetupPage />,
 };
 

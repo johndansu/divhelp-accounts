@@ -1,5 +1,6 @@
 /* The Proprietor's screens (docs/04 B1 to B4) and Approvals (A10, B2): a ledger on a phone.
-   Ruled lists of figures, tabular numbers, one progress bar labelled in words. No cards.
+   Ruled lists of figures, tabular numbers, one progress bar labelled in words. On the
+   Overview, one green headline card and two tiles (John, 7 Dec 2026); no other cards.
    Only tokens from tokens.css. */
 
 /* The way back above a title: a full-size target on a phone. */
@@ -129,10 +130,107 @@ a.dash__row:hover .dash__label {
   color: var(--ink-3);
 }
 
-/* A class line carries a thin bar of its own under the words. */
+/* A class line carries a bar of its own under the words. */
 .dash__row--class .dash__bar--small {
   grid-column: 1 / -1;
-  height: var(--space-2);
+  height: var(--space-3);
+}
+
+/* The headline card (docs/04 B1, docs/05): the only filled card in the app. White and
+   accent-100 text on ledger green, 9.6:1 and 8.0:1. */
+.dash__card {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-6) var(--space-4) var(--space-2);
+  background: var(--primary-700);
+  color: var(--bg);
+  border-radius: var(--radius-md);
+}
+
+.dash__card h1 {
+  color: var(--bg);
+}
+
+.dash__greeting,
+.dash__asof {
+  margin: 0;
+  color: var(--accent-100);
+}
+
+.dash__card .dash__big {
+  color: var(--bg);
+  font-size: var(--text-3xl);
+  overflow-wrap: anywhere;
+}
+
+.dash__card .dash__of,
+.dash__card .dash__detail,
+.dash__card .dash__go {
+  color: var(--accent-100);
+}
+
+/* Thick, outlined so the unfilled part shows on the green; the words carry the figure. */
+.dash__card .dash__bar {
+  height: var(--space-4);
+  background: var(--primary-600);
+  border-color: var(--accent-100);
+}
+
+.dash__card .dash__bar-fill {
+  background: var(--bg);
+}
+
+.dash__card :focus-visible {
+  outline-color: var(--bg);
+}
+
+.dash__owed {
+  color: var(--bg);
+  border-top: var(--rule) solid var(--accent-100);
+}
+
+/* Today and This week side by side; stacked when the text is large. */
+.dash__tiles {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: var(--space-3);
+}
+
+.dash__tile {
+  display: grid;
+  align-content: start;
+  gap: var(--space-1);
+  height: 100%;
+  padding: var(--space-4);
+  background: var(--bg);
+  border: var(--rule) solid var(--line);
+  border-radius: var(--radius-md);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.dash__tile:hover .dash__tile-label {
+  text-decoration: underline;
+}
+
+.dash__tile-label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-2);
+  font-weight: 600;
+}
+
+.dash__tile-amount {
+  font-family: var(--font-heading);
+  font-weight: 700;
+  font-size: var(--text-xl);
+  color: var(--primary-900);
+  text-align: left;
+  overflow-wrap: anywhere;
 }
 
 .dash__foot {

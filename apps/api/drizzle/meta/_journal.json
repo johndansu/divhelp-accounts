@@ -64,6 +64,20 @@
       "when": 1796564642175,
       "tag": "0008_stock_assets",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796635548785,
+      "tag": "0009_schools",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796645411608,
+      "tag": "0010_previous_admission_numbers",
+      "breakpoints": true
     }
   ]
 }

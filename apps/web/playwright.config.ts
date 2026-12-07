@@ -27,7 +27,8 @@ export default defineConfig({
       timeout: 180_000,
     },
     {
-      command: `npx vite --port ${WEB_PORT} --strictPort`,
+      // --bypass-lock: the tests run their own Vite on another port while `pnpm dev` may be open.
+      command: `npx vite --port ${WEB_PORT} --strictPort --bypass-lock`,
       url: `http://localhost:${WEB_PORT}`,
       env: { DIVHELP_API_URL: `http://localhost:${API_PORT}` },
       reuseExistingServer: false,

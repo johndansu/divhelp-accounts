@@ -1,6 +1,15 @@
+import { logoPath, SCHOOLS } from '@divhelp/shared';
 import { KeyRound, LockKeyhole, LogIn, WifiOff } from 'lucide-react';
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { MAX_WRONG_PINS, type PinUser } from '../auth/offline-pin.js';
+import {
+  Fragment,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from 'react';
+import { MAX_WRONG_PINS, OFFLINE_DAYS, type PinUser } from '../auth/offline-pin.js';
 import { Button, Input, Skeleton } from '../ui/index.js';
 import { ApiError, NoConnection } from './api.js';
 import { useSession } from './session.js';
@@ -15,6 +24,21 @@ function Brand() {
       </span>
       Divhelp Accounts
     </div>
+  );
+}
+
+/** Both schools the office serves, each crest with its name under it (John, 7 Dec 2026). */
+function SchoolCrests() {
+  return (
+    <ul className="gate__schools">
+      {SCHOOLS.map((school) => (
+        <li key={school.id}>
+          {/* The name is right under it, so the crest needs no words of its own. */}
+          <img src={logoPath(school.logoKey)} alt="" />
+          {school.name}
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -45,32 +69,94 @@ export function GatePanel({
           {children}
         </section>
       </div>
-      {aside && <aside className="gate__aside">{aside}</aside>}
+      {aside && (
+        <aside className="gate__aside">
+          <SchoolCrests />
+          {aside}
+        </aside>
+      )}
     </main>
   );
 }
 
-/** What people ask at the sign-in screen, answered before they have to ask. */
-function SignInHelp() {
+/**
+ * The paper column beside every form on a wide screen: what people ask at that screen,
+ * answered before they have to ask, so the page is never half empty.
+ */
+function GateHelp({
+  title = 'If something stops you',
+  items,
+}: {
+  title?: string;
+  items: readonly (readonly [string, ReactNode])[];
+}) {
   return (
     <>
-      <h2>If something stops you</h2>
+      <h2>{title}</h2>
       <dl className="gate__help">
-        <dt>Forgotten your password</dt>
-        <dd>Ask an Admin to set a new one. They give it to you in person.</dd>
-        <dt>No internet</dt>
-        <dd>
-          On an office PC, an accountant who has signed in there before unlocks it with their PIN.
-          Everything still saves, and sends when the internet is back.
-        </dd>
-        <dt>Too many wrong tries</dt>
-        <dd>After 5 wrong passwords in a row, sign-in pauses. The screen says until when.</dd>
-        <dt>A new PC</dt>
-        <dd>
-          An Admin registers each office PC once. Until then, accountants cannot sign in on it.
-        </dd>
+        {items.map(([term, answer]) => (
+          <Fragment key={term}>
+            <dt>{term}</dt>
+            <dd>{answer}</dd>
+          </Fragment>
+        ))}
       </dl>
     </>
+  );
+}
+
+const FORGOTTEN_PASSWORD = [
+  'Forgotten your password',
+  'Ask an Admin to set a new one. They give it to you in person.',
+] as const;
+
+const TOO_MANY_PASSWORDS = [
+  'Too many wrong tries',
+  'After 5 wrong passwords in a row, sign-in pauses. The screen says until when.',
+] as const;
+
+function SignInHelp() {
+  return (
+    <GateHelp
+      items={[
+        FORGOTTEN_PASSWORD,
+        [
+          'No internet',
+          'On an office PC, an accountant who has signed in there before unlocks it with their PIN. Everything still saves, and sends when the internet is back.',
+        ],
+        TOO_MANY_PASSWORDS,
+        [
+          'A new PC',
+          'An Admin registers each office PC once. Until then, accountants cannot sign in on it.',
+        ],
+      ]}
+    />
+  );
+}
+
+/** S4 and the PIN lock: what to do when the PIN does not get you in. */
+function UnlockHelp() {
+  return (
+    <GateHelp
+      items={[
+        [
+          'Forgotten your PIN',
+          'Choose Sign in with password instead. It needs the internet. You then set a new PIN.',
+        ],
+        [
+          'Your name is not listed',
+          'Only people who have set a PIN on this PC are listed. Sign in with your password instead.',
+        ],
+        [
+          'Wrong PIN',
+          `After ${MAX_WRONG_PINS} wrong tries the PIN is cleared, and you sign in with your password.`,
+        ],
+        [
+          'No internet for a long time',
+          `The PIN works for ${OFFLINE_DAYS} days after you last signed in online on this PC. After that, connect and sign in with your password.`,
+        ],
+      ]}
+    />
   );
 }
 
@@ -205,6 +291,29 @@ export function SetPinScreen() {
     <GatePanel
       title="Set a PIN for this PC"
       intro="Set a 6-digit PIN. You will use it to unlock this PC, even without internet."
+      aside={
+        <GateHelp
+          title="About your PIN"
+          items={[
+            [
+              'Only for this PC',
+              'Each office PC has its own PIN. On another PC, you set one there after you first sign in.',
+            ],
+            [
+              'Without internet',
+              `It unlocks this PC for ${OFFLINE_DAYS} days after you last signed in online here. After that, sign in with your password again.`,
+            ],
+            [
+              'Wrong tries',
+              `After ${MAX_WRONG_PINS} wrong PINs it is cleared, and you sign in with your password.`,
+            ],
+            [
+              'Keep it to yourself',
+              'Everything you record carries your name, so do not share your PIN.',
+            ],
+          ]}
+        />
+      }
     >
       <form ref={form} onSubmit={(event) => void submit(event)} noValidate>
         <PinInput
@@ -384,6 +493,7 @@ export function UnlockScreen({ people }: { people: readonly PinUser[] }) {
     <GatePanel
       title="Unlock this PC"
       intro={`Unlock with your PIN. Everything you do is saved on this PC, with or without internet. After ${MAX_WRONG_PINS} wrong tries the PIN is cleared.`}
+      aside={<UnlockHelp />}
     >
       <UnlockForm people={people} />
     </GatePanel>
@@ -405,6 +515,7 @@ export function LockScreen({ onOtherPerson }: { onOtherPerson: () => void }) {
         <GatePanel
           title="This PC is locked"
           intro="Unlock with your PIN. Your work is as you left it."
+          aside={<UnlockHelp />}
         >
           {people === null ? (
             <Skeleton label="Loading" lines={1} />
@@ -422,6 +533,18 @@ export function LockScreen({ onOtherPerson }: { onOtherPerson: () => void }) {
         <GatePanel
           title="Divhelp is locked"
           intro="Type your password to carry on where you left off."
+          aside={
+            <GateHelp
+              items={[
+                [
+                  'Why it locked',
+                  'Nobody used it for a while, so it locked to keep the accounts private. Your page is kept as you left it.',
+                ],
+                FORGOTTEN_PASSWORD,
+                TOO_MANY_PASSWORDS,
+              ]}
+            />
+          }
         >
           <SignInForm email={session.email} />
         </GatePanel>
@@ -435,6 +558,21 @@ export function OtherTabScreen() {
     <GatePanel
       title="Divhelp is open in another tab"
       intro="Divhelp is already open in another tab on this PC. Use that tab, or close it and reload this one."
+      aside={
+        <GateHelp
+          title="Why only one tab"
+          items={[
+            [
+              'One copy of the records',
+              'Divhelp keeps this PC’s records in the browser, and only one tab can use them at a time.',
+            ],
+            [
+              'Cannot find the other tab',
+              'Look along the top of each browser window. Closing every Divhelp tab, then opening it again, also works.',
+            ],
+          ]}
+        />
+      }
     >
       <div className="gate__actions">
         <Button variant="secondary" onClick={() => window.location.reload()}>
@@ -447,7 +585,21 @@ export function OtherTabScreen() {
 
 export function BrokenScreen({ message }: { message: string }) {
   return (
-    <GatePanel title="Divhelp could not start" intro={message}>
+    <GatePanel
+      title="Divhelp could not start"
+      intro={message}
+      aside={
+        <GateHelp
+          items={[
+            ['Reload once', 'Reloading deletes nothing. It often clears the problem.'],
+            [
+              'If it comes back',
+              'Tell an Admin, and give them the words on this screen, or a photo of it.',
+            ],
+          ]}
+        />
+      }
+    >
       <div className="gate__actions">
         <Button variant="primary" onClick={() => window.location.reload()}>
           Reload
@@ -465,6 +617,24 @@ export function NoConnectionScreen({ officePc }: { officePc: boolean }) {
         officePc
           ? 'Nobody has set a PIN on this PC yet, so it cannot be unlocked without internet. Connect to the internet and sign in.'
           : 'Divhelp needs the internet on this device to sign in. Connect, then try again.'
+      }
+      aside={
+        <GateHelp
+          items={[
+            [
+              'Check the connection',
+              'Check the cable or the Wi-Fi, or that mobile data is on. Then press Try again.',
+            ],
+            ...(officePc
+              ? ([
+                  [
+                    'Working without internet',
+                    'Once an accountant has signed in here and set a PIN, this PC opens without internet.',
+                  ],
+                ] as const)
+              : []),
+          ]}
+        />
       }
     >
       <div className="gate__actions">

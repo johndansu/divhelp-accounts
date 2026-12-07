@@ -13,12 +13,24 @@ import { formatDay, formatMoment, todayIso } from '../ui/dates.js';
 
 const money = (amount: bigint) => formatNaira(kobo(amount));
 
+/** The school's crest beside its name, motto, sites and phone (docs/05 §8, docs/10). */
 function Letterhead({ school }: { school: School }) {
   return (
     <header className="sheet__head">
-      <div className="sheet__school">{school.name}</div>
-      {school.address && <div className="sheet__grey">{school.address}</div>}
-      {school.phone && <div className="sheet__grey">{school.phone}</div>}
+      {school.logoUrl !== null && (
+        // The name sits beside it, so the crest needs no words of its own.
+        <img className="sheet__crest" src={school.logoUrl} alt="" />
+      )}
+      <div className="sheet__lines">
+        <div className="sheet__school">{school.name}</div>
+        {school.motto !== '' && <div className="sheet__motto">{school.motto}</div>}
+        {school.addresses.map((line) => (
+          <div key={line} className="sheet__grey">
+            {line}
+          </div>
+        ))}
+        {school.phone && <div className="sheet__grey">{school.phone}</div>}
+      </div>
     </header>
   );
 }

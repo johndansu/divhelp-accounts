@@ -4,7 +4,7 @@ import { ChevronDown, FileText, Pencil, Printer, ReceiptText, Wallet } from 'luc
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import type { LocalData } from '../local/browser.js';
-import { lastPaymentId, schoolDetails, type School } from '../local/receipts.js';
+import { lastPaymentId, studentSchool, type School } from '../local/receipts.js';
 import { hasBillThisTerm, waitingRequests, type WaitingRequest } from '../local/bills.js';
 import { studentAccount, type HistoryRow, type StudentAccount } from '../local/students.js';
 import { usePrint } from '../print/PrintArea.js';
@@ -95,7 +95,7 @@ function AccountView({ local, paying }: { local: LocalData; paying: boolean }) {
         return;
       }
       const [school, lastPayment, waiting, hasBill] = await Promise.all([
-        schoolDetails(local.db),
+        studentSchool(local.db, id),
         lastPaymentId(local.db, id),
         waitingRequests(local.db, id),
         hasBillThisTerm(local.db, id),
@@ -180,6 +180,11 @@ function AccountView({ local, paying }: { local: LocalData; paying: boolean }) {
           <h1>{account.name}</h1>
           <p className="account-head__facts">
             <span className="code">{account.details.admissionNo}</span>
+            {account.previousNumbers.length > 0 && (
+              <span>
+                Was <span className="code">{account.previousNumbers.join(', ')}</span>
+              </span>
+            )}
             {account.className && <span>{account.className}</span>}
             {guardian && (
               <span>

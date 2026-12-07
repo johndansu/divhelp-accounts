@@ -4,6 +4,7 @@ import {
   check,
   index,
   integer,
+  jsonb,
   pgTable,
   text,
   unique,
@@ -51,11 +52,34 @@ export const terms = pgTable(
   ],
 );
 
+/**
+ * The schools the office serves (John, 7 Dec 2026): Div-Help Schools (Creche to Grade 6) and
+ * Div-Help College (JSS 1 to SS 3). Migration 0009 writes both. logo_key names the crest the
+ * web app serves (packages/shared schools.ts); phone and bank details stay in school_settings.
+ */
+export const schools = pgTable(
+  'schools',
+  {
+    ...shared(),
+    name: text('name').notNull().unique(),
+    motto: text('motto'),
+    logoKey: text('logo_key').notNull(),
+    // Each school has several sites; all of them print under the name, one per line.
+    addresses: jsonb('addresses').$type<string[]>().notNull().default([]),
+    isActive: boolean('is_active').notNull().default(true),
+  },
+  (t) => [check('schools_logo_key', sql`${t.logoKey} ~ '^[a-z0-9]+(-[a-z0-9]+)*$'`)],
+);
+
 export const classes = pgTable(
   'classes',
   {
     ...shared(),
     name: text('name').notNull(),
+    // Which school's crest and name its students' bills and receipts carry.
+    schoolId: uuid('school_id')
+      .notNull()
+      .references(() => schools.id),
     levelOrder: integer('level_order').notNull(),
     arm: text('arm'),
     // Empty for the final year: promotion graduates the student instead.
@@ -132,6 +156,25 @@ export const studentGuardians = pgTable(
       .where(sql`${t.isPrimary}`),
     index('student_guardians_guardian').on(t.guardianId),
   ],
+);
+
+/**
+ * Numbers a student had before (John, 7 Dec 2026): a pupil moving from Grade 6 to JSS 1 gets a
+ * new College number at Start new term, and the old one still finds them. No number here may
+ * be anyone's current number; a trigger in migration 0010 checks both ways.
+ */
+export const previousAdmissionNumbers = pgTable(
+  'previous_admission_numbers',
+  {
+    ...shared(),
+    studentId: uuid('student_id')
+      .notNull()
+      .references(() => students.id),
+    admissionNo: text('admission_no').notNull().unique(),
+    replacedOn: isoDate('replaced_on').notNull(),
+    termId: uuid('term_id').references(() => terms.id),
+  },
+  (t) => [index('previous_admission_numbers_student').on(t.studentId)],
 );
 
 export const studentClassHistory = pgTable(

@@ -1,4 +1,4 @@
-import type { StudentDetailsInput } from '@divhelp/shared';
+import { COLLEGE, type StudentDetailsInput } from '@divhelp/shared';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { LocalDb } from './db.js';
 import { SyncEngine } from './engine.js';
@@ -53,6 +53,7 @@ function billPage() {
           serverRow('classes', {
             id: CLASS,
             name: 'JSS 2',
+            school_id: COLLEGE.id,
             arm: 'A',
             level_order: '2',
             is_active: 'true',
@@ -361,8 +362,15 @@ describe('Add student, offline', () => {
     });
   });
 
-  it('suggests the next admission number in the school pattern', async () => {
-    expect(await suggestAdmissionNo(db, clock)).toBe('DHC/2026/002');
+  it("suggests the next number for the class's school, in the year the student joined", async () => {
+    // John, 7 Dec 2026: the College's count carries on from DHC/2026/001, four digits.
+    expect(await suggestAdmissionNo(db, { classId: CLASS, admittedOn: '2026-11-30' }, clock)).toBe(
+      'DHC/2026/0002',
+    );
+    expect(await suggestAdmissionNo(db, { classId: CLASS, admittedOn: '2027-01-12' }, clock)).toBe(
+      'DHC/2027/0002',
+    );
+    expect(await suggestAdmissionNo(db, { classId: '', admittedOn: '2026-11-30' }, clock)).toBe('');
   });
 
   it('says how to fix each problem, and refuses an admission number already used', async () => {
@@ -379,7 +387,7 @@ describe('Add student, offline', () => {
     await expect(taken).rejects.toMatchObject({
       fields: {
         admissionNo:
-          'DHC/2026/001 is already used by Amaka Obi. The next free number is DHC/2026/002.',
+          'DHC/2026/001 is already used by Amaka Obi. The next free number is DHC/2026/0002.',
       },
     });
     expect(await queue()).toEqual([]);
@@ -509,5 +517,35 @@ describe('a new student the server refused (docs/06 §4)', () => {
     );
     expect((await studentAccount(db, studentId))?.details.admissionNo).toBe('DHC/2026/003');
     expect((await engine.status()).flagged).toBe(0);
+  });
+});
+
+describe('a number the student had before (Grade 6 to JSS 1, John, 7 Dec 2026)', () => {
+  beforeEach(async () => {
+    await db.batch([
+      insertRow('previous_admission_numbers', {
+        id: '0190a000-0000-7000-8000-0000000000b1',
+        student_id: IDS.amaka,
+        admission_no: 'DHS/2019/0900',
+        replaced_on: '2026-09-07',
+      }),
+    ]);
+  });
+
+  it('still finds the student, and shows on their account', async () => {
+    const hits = await searchStudents(db, 'DHS/2019/0900');
+    expect(hits.map((hit) => hit.id)).toEqual([IDS.amaka]);
+    expect((await studentAccount(db, IDS.amaka))?.previousNumbers).toEqual(['DHS/2019/0900']);
+  });
+
+  it('is never given to another student', async () => {
+    await expect(
+      addStudent(db, form({ admissionNo: 'DHS/2019/0900' }), ada, clock),
+    ).rejects.toMatchObject({
+      fields: {
+        admissionNo:
+          "DHS/2019/0900 was Amaka Obi's number before. The next free number is DHC/2026/0002.",
+      },
+    });
   });
 });

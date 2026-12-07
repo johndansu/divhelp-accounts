@@ -36,3 +36,4 @@ export * from './statement-file.js';
 export * from './students.js';
 export * from './sync.js';
 export * from './sync-tables.js';
+export * from './schools.js';

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import type { LocalData } from '../local/browser.js';
 import { classList, classView, type ClassSummary } from '../local/classes.js';
-import { schoolDetails } from '../local/receipts.js';
+import { studentSchools } from '../local/receipts.js';
 import { readMeta } from '../local/schema.js';
 import { studentAccounts, todaySummary } from '../local/students.js';
 import { usePrintMany } from '../print/PrintArea.js';
@@ -78,15 +78,15 @@ function Home({ local }: { local: LocalData }) {
 
   const printAllBills = (classes: readonly ClassSummary[]) =>
     printMany('bills', async () => {
-      const school = await schoolDetails(local.db);
       // A student who changed class mid-term shows in both classes; one bill is enough.
       const ids = new Set<string>();
       for (const klass of classes) {
         const view = await classView(local.db, klass.id);
         for (const row of view?.rows ?? []) if (row.billKobo !== null) ids.add(row.studentId);
       }
+      const schools = await studentSchools(local.db, [...ids]);
       return (await studentAccounts(local.db, [...ids])).map((account) => (
-        <BillSheet key={account.id} account={account} school={school} />
+        <BillSheet key={account.id} account={account} school={schools.get(account.id)!} />
       ));
     });
 

@@ -129,6 +129,20 @@ textarea {
   gap: var(--space-4);
 }
 
+.stack--tight {
+  gap: var(--space-1);
+}
+
+/* Shown once, to read out or copy: large and easy to tell apart. */
+.temp-password {
+  font-size: var(--text-xl);
+  padding: var(--space-3) var(--space-4);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  user-select: all;
+}
+
 .row {
   display: flex;
   flex-wrap: wrap;
