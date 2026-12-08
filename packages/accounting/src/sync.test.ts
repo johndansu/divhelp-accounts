@@ -40,23 +40,31 @@ describe('nextReceiptSequence (docs/06 §6; John, 4 Dec 2026: no jump after a wi
 });
 
 describe('checkPaymentTerm', () => {
-  it('accepts a payment posted in the open term', () => {
-    expect(checkPaymentTerm('open')).toEqual({ ok: true, value: true });
+  it('posts a payment in its own term while that term is open', () => {
+    expect(checkPaymentTerm({ id: 't1', status: 'open' }, 't1')).toEqual({ ok: true, value: 't1' });
   });
 
-  it('refuses one whose term closed before it was sent', () => {
-    expect(checkPaymentTerm('closed')).toMatchObject({
+  it('posts one whose term closed before it arrived in the open term (John, 7 Dec 2026)', () => {
+    // A PC that had not heard of the new term took it in the old one; its date stands.
+    expect(checkPaymentTerm({ id: 't1', status: 'closed' }, 't2')).toEqual({
+      ok: true,
+      value: 't2',
+    });
+  });
+
+  it('refuses one whose term closed when no term is open', () => {
+    expect(checkPaymentTerm({ id: 't1', status: 'closed' }, null)).toMatchObject({
       ok: false,
       refusal: { code: 'term_closed', message: expect.stringContaining('closed before') },
     });
   });
 
   it('refuses a term that has not started or does not exist', () => {
-    expect(checkPaymentTerm('planned')).toMatchObject({
+    expect(checkPaymentTerm({ id: 't3', status: 'planned' }, 't2')).toMatchObject({
       ok: false,
       refusal: { code: 'term_not_open' },
     });
-    expect(checkPaymentTerm(undefined)).toMatchObject({
+    expect(checkPaymentTerm(undefined, 't2')).toMatchObject({
       ok: false,
       refusal: { code: 'term_not_open' },
     });

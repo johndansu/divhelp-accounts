@@ -17,8 +17,12 @@ export interface UploadContext {
   readonly madeAt: Date;
 }
 
-/** What a handler returns when it saved the entry: nothing to say, or a flag for an Admin. */
-export type Saved = { readonly flag: string | null };
+/**
+ * What a handler returns when it saved the entry: nothing to say, or a flag for an Admin.
+ * `takeBack` keeps what the server saved but tells the PC to take its own version back, as a
+ * refusal does (an offline term start whose bills differed, docs/06 §4).
+ */
+export type Saved = { readonly flag: string | null; readonly takeBack?: boolean };
 
 /** The payload as the PC's schema reads it, or a refusal that says what is missing. */
 export function parsePayload<T extends z.ZodType>(schema: T, payload: unknown): z.infer<T> {

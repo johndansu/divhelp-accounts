@@ -12,6 +12,7 @@ import {
   MONEY_ACTIONS,
   PAYROLL_ACTIONS,
   STOCK_ACTIONS,
+  TERM_ACTIONS,
 } from '../local/actions.js';
 import { useSession } from '../session/session.js';
 import { syncWords } from '../session/sync-words.js';
@@ -88,6 +89,7 @@ const WHAT: Record<string, string> = {
   'asset.add': 'Asset added',
   'asset.edit': 'Asset details',
   'asset.dispose': 'Asset disposal',
+  'term.start': 'Start new term',
 };
 
 /** A refused item already undone on this PC, or one that changed nothing here: only seen. */
@@ -98,7 +100,8 @@ const onlySeen = (action: string) =>
   DEBT_ACTIONS.has(action) ||
   LOG_ACTIONS.has(action) ||
   PAYROLL_ACTIONS.has(action) ||
-  STOCK_ACTIONS.has(action);
+  STOCK_ACTIONS.has(action) ||
+  TERM_ACTIONS.has(action);
 
 /** What a refused item left on this PC, after the server's reason. */
 function refusedReason(action: string, reason: string): string {
@@ -111,6 +114,7 @@ function refusedReason(action: string, reason: string): string {
   if (PAYROLL_ACTIONS.has(action) || STOCK_ACTIONS.has(action)) {
     return `${reason} It was taken back on this PC.`;
   }
+  // A term start's reason already says this PC was put back (term-start-uploads.ts).
   return reason;
 }
 
@@ -133,6 +137,9 @@ function seenWords(action: string): string {
   }
   if (STOCK_ACTIONS.has(action)) {
     return 'Marked as seen. Check Stock & assets after the next sync and do it again if it is still needed.';
+  }
+  if (TERM_ACTIONS.has(action)) {
+    return 'Marked as seen. Check the new term’s bills after the next sync.';
   }
   return 'Marked as seen.';
 }

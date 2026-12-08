@@ -5,7 +5,13 @@ import {
   type DownloadPage,
   type UploadResult,
 } from '@divhelp/shared';
-import { BILL_ACTIONS, DEBT_ACTIONS, PAYROLL_ACTIONS, STOCK_ACTIONS } from './actions.js';
+import {
+  BILL_ACTIONS,
+  DEBT_ACTIONS,
+  PAYROLL_ACTIONS,
+  STOCK_ACTIONS,
+  TERM_ACTIONS,
+} from './actions.js';
 import { rebuildBillNets, undoRefusedBill } from './bills.js';
 import { undoRefusedWriteOff } from './debtors.js';
 import type { LocalDb, Statement } from './db.js';
@@ -14,6 +20,7 @@ import { removePayment } from './payments.js';
 import { undoRefusedPayroll } from './payroll.js';
 import { readMeta, rebuildBalances, toLocal, UPSERT, writeMeta } from './schema.js';
 import { undoRefusedStock } from './stock.js';
+import { undoTermStart } from './terms.js';
 import { HELD_BACK, reapplyWaitingEdit, undoRefusedEdit } from './students.js';
 
 /** How the engine reaches the API. In the browser, fetch; in unit tests, a stand-in server. */
@@ -201,6 +208,9 @@ export class SyncEngine {
     }
     if (result.status === 'refused' && STOCK_ACTIONS.has(String(entry?.action))) {
       statements.push(...undoRefusedStock(String(entry?.action), entry?.payload as string));
+    }
+    if (result.status === 'refused' && TERM_ACTIONS.has(String(entry?.action))) {
+      statements.push(...undoTermStart(entry?.payload as string));
     }
     return statements;
   }

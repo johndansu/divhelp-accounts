@@ -45,6 +45,7 @@ import {
 import { addOptionalItem, applyDiscount, withdraw } from './bill-uploads.js';
 import { cancelRefusedPayment, recordPayment, seeReceiptNumber } from './payment-uploads.js';
 import { addStudent, editStudent } from './student-uploads.js';
+import { startTermFromPc } from '../billing/term-start-uploads.js';
 
 type Handler = (tx: Tx, context: UploadContext, payload: unknown) => Promise<Saved>;
 
@@ -81,6 +82,7 @@ const HANDLERS: Record<SyncAction, Handler> = {
   'asset.add': addAsset,
   'asset.edit': editAsset,
   'asset.dispose': disposeAsset,
+  'term.start': startTermFromPc,
 };
 
 /** PostgreSQL's integrity errors (class 23) are the same every time: refuse, do not retry. */
@@ -138,7 +140,8 @@ export class SyncUploads {
         await tx.insert(syncUploads).values({
           id: entry.id,
           action: entry.action,
-          status: result.flag === null ? 'accepted' : 'flagged',
+          status:
+            result.takeBack === true ? 'refused' : result.flag === null ? 'accepted' : 'flagged',
           reason: result.flag,
           madeAt,
           createdBy: author.userId,
@@ -147,6 +150,9 @@ export class SyncUploads {
         });
         return result;
       });
+      if (saved.takeBack === true) {
+        return { id: entry.id, status: 'refused', reason: saved.flag ?? '' };
+      }
       return saved.flag === null
         ? { id: entry.id, status: 'accepted' }
         : { id: entry.id, status: 'flagged', reason: saved.flag };

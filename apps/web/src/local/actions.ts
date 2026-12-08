@@ -32,6 +32,12 @@ export const PAYROLL_ACTIONS: ReadonlySet<string> = new Set([
   'staff_loan.add',
 ]);
 
+/**
+ * Start new term made on an Admin's office PC offline (John, 7 Dec 2026): refused, or started
+ * on the server with different bills, it is taken back here (docs/06 §4).
+ */
+export const TERM_ACTIONS: ReadonlySet<string> = new Set(['term.start']);
+
 /** Stock and assets saved on this PC (step 12): a refused one is taken back here (docs/06 §4). */
 export const STOCK_ACTIONS: ReadonlySet<string> = new Set([
   'stock.purchase',

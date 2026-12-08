@@ -197,9 +197,22 @@ function StudentForm({ local, mode }: { local: LocalData; mode: 'add' | 'edit' }
     setBusy(true);
     try {
       if (mode === 'add') {
-        const { studentId } = await local.addStudent(form);
+        // Saved before the suggested number came back (a quick Enter after choosing the
+        // class): wait for it, rather than refuse an empty number the app was about to fill.
+        let saving = form;
+        if (form.admissionNo.trim() === '' && form.classId !== '') {
+          const next = await suggestAdmissionNo(
+            local.db,
+            { classId: form.classId, admittedOn: form.admittedOn },
+            new Date(),
+          );
+          suggestedRef.current = next;
+          saving = { ...form, admissionNo: next };
+          setForm(saving);
+        }
+        const { studentId } = await local.addStudent(saving);
         notify(
-          `${form.firstName.trim()} ${form.lastName.trim()} added, admission number ${form.admissionNo.trim().toUpperCase()}.`,
+          `${saving.firstName.trim()} ${saving.lastName.trim()} added, admission number ${saving.admissionNo.trim().toUpperCase()}.`,
           { follow: true },
         );
         void navigate(`/students/${studentId}`, { replace: true });

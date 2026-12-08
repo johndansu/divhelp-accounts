@@ -26,10 +26,18 @@ export function nextReceiptSequence(input: { local: number | null; serverNext: n
   return Math.max(input.local ?? 1, input.serverNext);
 }
 
-/** Rules §3: payments are posted while a term is open. A term may close while a PC is offline. */
-export function checkPaymentTerm(termStatus: TermStatus | undefined): Result<true> {
-  if (termStatus === 'open') return ok(true);
-  if (termStatus === 'closed') {
+/**
+ * Rules §3 and §9: the term a payment from a PC is posted in. A term may close while a PC is
+ * offline; a payment taken in it before that PC heard of the new term goes in the open term,
+ * dated as taken (John, 7 Dec 2026), so the closed term's figures never move (rules §8).
+ */
+export function checkPaymentTerm(
+  term: { readonly id: string; readonly status: TermStatus } | undefined,
+  openTermId: string | null,
+): Result<string> {
+  if (term?.status === 'open') return ok(term.id);
+  if (term?.status === 'closed' && openTermId !== null) return ok(openTermId);
+  if (term?.status === 'closed') {
     return refuse(
       'term_closed',
       'The term was closed before this payment was sent. Ask an Admin to check it.',

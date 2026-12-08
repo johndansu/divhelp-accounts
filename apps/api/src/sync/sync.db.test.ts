@@ -291,7 +291,7 @@ describe('uploading a payment made offline', () => {
     expect(reply.body.results[1].reason).toContain("not from this PC's series (M)");
   });
 
-  it('refuses a payment whose term closed while the PC was offline, keeps the answer, and still counts its receipt number', async () => {
+  it('posts a payment whose term closed while the PC was offline in the open term, dated as taken (John, 7 Dec 2026)', async () => {
     const closed = newId();
     const session = newId();
     await database.owner.query(
@@ -304,19 +304,19 @@ describe('uploading a payment made offline', () => {
       [closed, session],
     );
     const entry = payment(ada, 'M', { termId: closed });
-    const before = await count('SELECT count(*) AS n FROM payments');
     const reply = await upload(pcM, [entry]);
-    expect(reply.body.results).toEqual([
-      {
-        id: entry.id,
-        status: 'refused',
-        reason: 'The term was closed before this payment was sent. Ask an Admin to check it.',
-      },
-    ]);
-    expect(await count('SELECT count(*) AS n FROM payments')).toBe(before);
-    expect(await count(`SELECT receipt_next_seq AS n FROM devices WHERE id = $1`, [pcMId])).toBe(
-      sequences.get('M')! + 1,
-    );
+    expect(reply.body.results).toEqual([{ id: entry.id, status: 'accepted' }]);
+    const [open] = (await database.owner.query(`SELECT id FROM terms WHERE status = 'open'`)).rows;
+    const [posted] = (
+      await database.owner.query(
+        `SELECT term_id, posted_on::text AS posted_on FROM ledger_entries WHERE id = $1`,
+        [(entry.payload as { ledgerEntryId: string }).ledgerEntryId],
+      )
+    ).rows;
+    expect(posted).toEqual({
+      term_id: open.id,
+      posted_on: (entry.payload as { postedOn: string }).postedOn,
+    });
     expect((await upload(pcM, [entry])).body).toEqual(reply.body);
   });
 

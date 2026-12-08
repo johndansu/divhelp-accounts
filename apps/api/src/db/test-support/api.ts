@@ -1,11 +1,13 @@
 import 'reflect-metadata';
 import { randomBytes } from 'node:crypto';
-import type { INestApplication, Type } from '@nestjs/common';
+import type { Type } from '@nestjs/common';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import { newId, type Role } from '@divhelp/shared';
 import { AppModule } from '../../app.module.js';
 import { currentCode, hashPassword, hashToken, newAuthenticator } from '../../auth/credentials.js';
 import { SecretBox } from '../../crypto/secret-box.js';
+import { allowLargeUploads } from '../../http/body-limit.js';
 import { devices, users } from '../schema/index.js';
 import type { TestDatabase } from './database.js';
 
@@ -27,7 +29,8 @@ export async function startApi(
     imports: [AppModule],
     controllers: extraControllers,
   }).compile();
-  const app: INestApplication = moduleRef.createNestApplication({ logger: false });
+  const app = moduleRef.createNestApplication<NestExpressApplication>({ logger: false });
+  allowLargeUploads(app);
   await app.listen(0, '127.0.0.1');
   return { url: await app.getUrl(), box: new SecretBox(key), close: () => app.close() };
 }
