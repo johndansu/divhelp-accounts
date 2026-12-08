@@ -41,9 +41,9 @@ test.describe('an accountant on an office PC', () => {
     await expect(page.getByRole('combobox', { name: /Search students/ })).toBeVisible();
     await expect(page.getByRole('link', { name: /^(Synced|Setting up|Syncing)/ })).toBeVisible();
     await expect(page.getByRole('link', { name: /^Approvals/ })).toBeVisible();
-    // Each placeholder says which step builds it.
+    // Every section is built (Reports came last, in step 14).
     await sections.getByRole('link', { name: 'Reports' }).click();
-    await expect(page.getByText(/This screen is built in step 14, /)).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Reports', level: 1 })).toBeVisible();
     await page.goto('/setup');
     await expect(page.getByText('Only Admins can open Setup.')).toBeVisible();
     await fitsWidth(page);

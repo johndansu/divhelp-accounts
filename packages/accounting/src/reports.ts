@@ -49,18 +49,22 @@ export function collectedInPeriod(
 
 const COLLECTED_TYPES: ReadonlySet<EntryType> = new Set(['payment', 'credit_transfer_in']);
 
-/**
- * Rules §15 "Collected against this term": allocations from payments and credit moved in
- * to this term's charges. Worked out from entries posted in this term and earlier terms
- * only, so a closed term's figure never moves (rules §8).
- */
-export function collectedAgainstTerm(input: {
+interface TermCollectionInput {
   /** Each student's entries. */
-  students: readonly (readonly LedgerEntry[])[];
-  termId: string;
-  termRank: ReadonlyMap<string, number>;
-  feeItemPriority: ReadonlyMap<string, number>;
-}): bigint {
+  readonly students: readonly (readonly LedgerEntry[])[];
+  readonly termId: string;
+  readonly termRank: ReadonlyMap<string, number>;
+  readonly feeItemPriority: ReadonlyMap<string, number>;
+}
+
+/**
+ * Rules §15 "Collected against this term, by fee item" (John, 8 Dec 2026): what each
+ * student paid against this term's charges, split by the fee item of the charge each
+ * allocation pays (rules §6). One row per student and fee item, in the order found.
+ */
+export function collectedAgainstTermByFeeItem(
+  input: TermCollectionInput,
+): { studentIndex: number; feeItemId: string | null; amountKobo: bigint }[] {
   const rankOf = (termId: string): number => {
     const rank = input.termRank.get(termId);
     if (rank === undefined) throw new RangeError(`No order is known for term ${termId}.`);
@@ -68,8 +72,8 @@ export function collectedAgainstTerm(input: {
   };
   const upTo = rankOf(input.termId);
 
-  let total = 0n;
-  for (const studentEntries of input.students) {
+  const rows: { studentIndex: number; feeItemId: string | null; amountKobo: bigint }[] = [];
+  input.students.forEach((studentEntries, studentIndex) => {
     const entries = studentEntries.filter((entry) => rankOf(entry.termId) <= upTo);
     const byId = new Map(entries.map((entry) => [entry.id, entry]));
     const result = allocate({
@@ -77,6 +81,7 @@ export function collectedAgainstTerm(input: {
       termRank: input.termRank,
       feeItemPriority: input.feeItemPriority,
     });
+    const byItem = new Map<string | null, bigint>();
     for (const allocation of result.allocations) {
       const from = byId.get(allocation.fromEntryId) as LedgerEntry;
       const to = byId.get(allocation.toEntryId) as LedgerEntry;
@@ -85,11 +90,23 @@ export function collectedAgainstTerm(input: {
         to.entryType === 'charge' &&
         to.termId === input.termId
       ) {
-        total += allocation.amountKobo;
+        const item = to.feeItemId ?? null;
+        byItem.set(item, (byItem.get(item) ?? 0n) + allocation.amountKobo);
       }
     }
-  }
-  return total;
+    for (const [feeItemId, amountKobo] of byItem)
+      rows.push({ studentIndex, feeItemId, amountKobo });
+  });
+  return rows;
+}
+
+/**
+ * Rules §15 "Collected against this term": allocations from payments and credit moved in
+ * to this term's charges. Worked out from entries posted in this term and earlier terms
+ * only, so a closed term's figure never moves (rules §8).
+ */
+export function collectedAgainstTerm(input: TermCollectionInput): bigint {
+  return sumKobo(collectedAgainstTermByFeeItem(input).map((row) => row.amountKobo));
 }
 
 /**

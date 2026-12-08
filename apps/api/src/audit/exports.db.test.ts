@@ -80,6 +80,8 @@ describe('export.record from an office PC', () => {
           shows: 'JSS 1 · owes at least ₦50,000',
           rowCount: 12,
           totalKobo: '123456700',
+          // A PC from before step 14 sends no kind: its exports were Excel files.
+          kind: 'excel',
           madeAt: '2026-12-06T08:30:00.000Z',
         },
       },
@@ -89,7 +91,7 @@ describe('export.record from an office PC', () => {
   it('refuses an export of a report it does not know, and logs nothing', async () => {
     const exportId = newId();
     const result = await upload(
-      exported({ exportId, report: 'payroll', shows: 'All', rowCount: 1, totalKobo: '1' }),
+      exported({ exportId, report: 'staff-private-details', shows: 'All', rowCount: 1, totalKobo: '1' }),
     );
     expect(result.status).toBe('refused');
     expect(result.reason).toMatch(/^This record is incomplete/);

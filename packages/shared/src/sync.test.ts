@@ -28,12 +28,28 @@ describe('export payload', () => {
     totalKobo: '0',
   };
 
-  it('takes an export of an empty list, and trims the filters', () => {
-    expect(recordExportPayload.parse(good)).toEqual({ ...good, shows: 'All classes' });
+  it('takes an export of an empty list, and trims the filters; an older PC’s export is Excel', () => {
+    expect(recordExportPayload.parse(good)).toEqual({
+      ...good,
+      shows: 'All classes',
+      kind: 'excel',
+    });
+  });
+
+  it('takes a print or PDF of any report in Reports (step 14)', () => {
+    for (const report of ['payroll', 'term-fees', 'audit-log']) {
+      expect(recordExportPayload.parse({ ...good, report, kind: 'pdf' })).toMatchObject({
+        report,
+        kind: 'pdf',
+      });
+    }
   });
 
   it('refuses a report it does not know, a part row or an amount below zero', () => {
-    expect(recordExportPayload.safeParse({ ...good, report: 'payroll' }).success).toBe(false);
+    expect(recordExportPayload.safeParse({ ...good, report: 'salaries-private' }).success).toBe(
+      false,
+    );
+    expect(recordExportPayload.safeParse({ ...good, kind: 'fax' }).success).toBe(false);
     expect(recordExportPayload.safeParse({ ...good, rowCount: 1.5 }).success).toBe(false);
     expect(recordExportPayload.safeParse({ ...good, totalKobo: '-1' }).success).toBe(false);
     expect(recordExportPayload.safeParse({ ...good, shows: '  ' }).success).toBe(false);

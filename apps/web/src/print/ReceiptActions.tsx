@@ -18,7 +18,7 @@ async function makePdf(receipt: ReceiptData): Promise<File> {
 }
 
 /** The Web Share API with files: Chrome and Edge on Windows have it; some browsers do not. */
-function canShareFiles(): boolean {
+export function canShareFiles(): boolean {
   if (typeof navigator.canShare !== 'function') return false;
   try {
     const probe = new File([''], 'Receipt.pdf', { type: 'application/pdf' });
@@ -28,7 +28,7 @@ function canShareFiles(): boolean {
   }
 }
 
-function download(file: File) {
+export function download(file: File) {
   const url = URL.createObjectURL(file);
   const link = document.createElement('a');
   link.href = url;

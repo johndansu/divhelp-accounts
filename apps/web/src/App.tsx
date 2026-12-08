@@ -57,6 +57,9 @@ const StudentAccountPage = page(
 );
 const ClassViewPage = page(() => import('./pages/ClassViewPage.js'), 'ClassViewPage');
 const DebtorsPage = page(() => import('./pages/DebtorsPage.js'), 'DebtorsPage');
+// Reports open on the Proprietor's phone too, so they are not office-only pages.
+const ReportsHome = page(() => import('./pages/reports/ReportsHome.js'), 'ReportsHome', false);
+const ReportPage = page(() => import('./pages/reports/ReportPage.js'), 'ReportPage', false);
 const MoneyOverview = page(() => import('./pages/money/MoneyOverview.js'), 'MoneyOverview');
 const MoneyList = page(() => import('./pages/money/MoneyLists.js'), 'MoneyList');
 const BankBalances = page(() => import('./pages/money/BankBalances.js'), 'BankBalances');
@@ -213,6 +216,8 @@ function Built({ screen }: { screen: Screen }) {
   if (screen.path === '/search') return <SearchPage />;
   if (screen.path === '/search/:id') return <StudentPage />;
   if (screen.path === '/approvals/thresholds') return <ProprietorThresholds />;
+  if (screen.path === '/reports') return <ReportsHome />;
+  if (screen.path === '/reports/:id') return <ReportPage />;
   return <Placeholder screen={screen} />;
 }
 

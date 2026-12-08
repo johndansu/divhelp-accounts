@@ -200,7 +200,15 @@ export const SCREENS: readonly Screen[] = [
     roles: OFFICE,
     built: true,
   },
-  { path: '/reports', title: 'Reports', ref: 'A9', builtBy: by('14'), roles: OFFICE },
+  { path: '/reports', title: 'Reports', ref: 'A9', builtBy: by('14'), roles: OFFICE, built: true },
+  {
+    path: '/reports/:id',
+    title: 'Report',
+    ref: 'A9',
+    builtBy: by('14'),
+    roles: OFFICE,
+    built: true,
+  },
   {
     path: '/approvals',
     title: 'Approvals',
@@ -230,7 +238,22 @@ export const SCREENS: readonly Screen[] = [
     roles: PROPRIETOR,
     built: true,
   })),
-  { path: '/reports', title: 'Reports', ref: 'B3', builtBy: by('14'), roles: PROPRIETOR },
+  {
+    path: '/reports',
+    title: 'Reports',
+    ref: 'B3',
+    builtBy: by('14'),
+    roles: PROPRIETOR,
+    built: true,
+  },
+  {
+    path: '/reports/:id',
+    title: 'Report',
+    ref: 'B3',
+    builtBy: by('14'),
+    roles: PROPRIETOR,
+    built: true,
+  },
 ];
 
 /** docs/04 A11: the Setup pages, each built by the step that needs it, or not planned yet. */

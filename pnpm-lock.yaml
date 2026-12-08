@@ -215,6 +215,9 @@ importers:
       '@divhelp/accounting':
         specifier: workspace:*
         version: link:../../packages/accounting
+      '@divhelp/reports':
+        specifier: workspace:*
+        version: link:../../packages/reports
       '@divhelp/shared':
         specifier: workspace:*
         version: link:../../packages/shared
@@ -279,6 +282,9 @@ importers:
       '@divhelp/accounting':
         specifier: workspace:*
         version: link:../../packages/accounting
+      '@divhelp/reports':
+        specifier: workspace:*
+        version: link:../../packages/reports
       '@divhelp/shared':
         specifier: workspace:*
         version: link:../../packages/shared
@@ -358,6 +364,25 @@ importers:
       fast-check:
         specifier: ^4.11.0
         version: 4.11.0
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@types/node@22.20.7)(@vitest/coverage-v8@5.1.2)(vite@8.4.1(@types/node@22.20.7)(esbuild@0.28.2)(terser@5.51.4)(tsx@4.23.15))
+
+  packages/reports:
+    dependencies:
+      '@divhelp/accounting':
+        specifier: workspace:*
+        version: link:../accounting
+      '@divhelp/shared':
+        specifier: workspace:*
+        version: link:../shared
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
       typescript:
         specifier: ^7.0.2
         version: 7.0.2

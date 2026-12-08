@@ -1,0 +1,92 @@
+/* Reports (docs/04 A9 and B3): a plain list grouped by area, then one report with its
+   pickers and tables. Tokens only (docs/05). */
+
+.reports__group {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.reports__group h2 {
+  margin: 0;
+  font-size: var(--text-lg);
+}
+
+.reports__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: var(--rule) solid var(--line);
+}
+
+.reports__list > li {
+  border-bottom: var(--rule) solid var(--line);
+}
+
+.reports__item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  min-height: var(--control-height);
+  padding: var(--space-3) 0;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.reports__name {
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.reports__about {
+  grid-column: 1;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.reports__go {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  color: var(--ink-3);
+}
+
+.reports__pickers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3) var(--space-4);
+}
+
+.reports__pickers .field {
+  min-width: 12rem;
+}
+
+.reports__check {
+  min-height: var(--control-height);
+  align-items: center;
+}
+
+.reports__body,
+.reports__table {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.reports__table h2 {
+  margin: 0;
+  font-size: var(--text-lg);
+}
+
+.reports__period,
+.reports__source,
+.reports__note,
+.reports__empty {
+  margin: 0;
+}
+
+.reports__empty {
+  padding: var(--space-4);
+  background: var(--surface);
+  border-radius: var(--radius-md);
+}

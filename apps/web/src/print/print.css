@@ -227,3 +227,36 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* Reports (docs/09 §1): wide reports go on a landscape page; each table under its heading,
+   with room between columns because a report can have many. */
+@page landscape {
+  size: A4 landscape;
+  margin: 15mm;
+}
+
+.sheet--landscape {
+  page: landscape;
+}
+
+.sheet__section {
+  display: grid;
+  gap: var(--space-2);
+  break-inside: auto;
+}
+
+.sheet__heading {
+  margin: 0;
+  font-size: 12pt;
+  font-weight: 600;
+}
+
+.sheet__section .sheet__table th + th,
+.sheet__section .sheet__table td + td,
+.sheet__section .sheet__table th + td {
+  padding-left: var(--space-3);
+}
+
+.sheet__section thead {
+  display: table-header-group;
+}

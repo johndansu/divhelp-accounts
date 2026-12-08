@@ -1,4 +1,4 @@
-import { newId, recordExportPayload, type RecordExportPayload } from '@divhelp/shared';
+import { newId, recordExportPayload, type RecordExportInput } from '@divhelp/shared';
 import type { LocalDb } from './db.js';
 import { queueEntry, type Saver } from './payments.js';
 
@@ -8,7 +8,7 @@ import { queueEntry, type Saver } from './payments.js';
 
 export async function recordExport(
   db: LocalDb,
-  input: Omit<RecordExportPayload, 'exportId'>,
+  input: Omit<RecordExportInput, 'exportId'>,
   saver: Saver,
   now: Date,
 ): Promise<string> {
