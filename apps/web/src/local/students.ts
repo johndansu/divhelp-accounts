@@ -24,6 +24,7 @@ import {
   MONEY_ACTIONS,
   PAYROLL_ACTIONS,
   STOCK_ACTIONS,
+  TERM_ACTIONS,
 } from './actions.js';
 import { wholeNumber, type LocalDb, type Row, type SqlValue, type Statement } from './db.js';
 import { queueEntry, SaveRefused, type Saver } from './payments.js';
@@ -973,7 +974,8 @@ export async function acknowledgeRefusedEdit(db: LocalDb, queueId: string): Prom
     DEBT_ACTIONS.has(String(row?.action)) ||
     LOG_ACTIONS.has(String(row?.action)) ||
     PAYROLL_ACTIONS.has(String(row?.action)) ||
-    STOCK_ACTIONS.has(String(row?.action));
+    STOCK_ACTIONS.has(String(row?.action)) ||
+    TERM_ACTIONS.has(String(row?.action));
   if (!undone || row?.status !== 'refused' || row.resolved !== 0) {
     throw new SaveRefused('not_refused', 'Only an edit the server refused can be marked as seen.');
   }

@@ -6,6 +6,7 @@ import {
 } from './bills.js';
 import { requestWriteOff } from './debtors.js';
 import { recordExport } from './exports.js';
+import { startTermOnPc } from './terms.js';
 import type { MatchSource } from '@divhelp/accounting';
 import type {
   ReadLine,
@@ -178,6 +179,11 @@ export interface LocalData {
   }): Promise<{ approvalId: string }>;
   /** Rule 13: an export made on this PC, logged on the server when it syncs. */
   recordExport(input: Omit<RecordExportInput, 'exportId'>): Promise<void>;
+  /** Start new term with no internet (John, 7 Dec 2026): opens the term on this PC at once. */
+  startTerm(
+    termId: string,
+    reviewed: { expectedTotalKobo: string; billCount: number },
+  ): Promise<void>;
   /** docs/04 A7 Salaries, offline (John, 6 Dec 2026). */
   startPayroll(): Promise<{ runId: string; month: string; copied: number }>;
   adjustPayslip(input: Parameters<typeof adjustPayslip>[1]): Promise<void>;
@@ -337,6 +343,9 @@ async function open(): Promise<LocalData> {
       afterSave(await withdrawStudent(db, input, { ...(await saver()), role }, new Date())),
     requestWriteOff: async (input) =>
       afterSave(await requestWriteOff(db, input, await saver(), new Date())),
+    startTerm: async (termId, reviewed) => {
+      afterSave(await startTermOnPc(db, termId, reviewed, await saver(), new Date()));
+    },
     recordExport: async (input) => {
       afterSave(await recordExport(db, input, await saver(), new Date()));
     },

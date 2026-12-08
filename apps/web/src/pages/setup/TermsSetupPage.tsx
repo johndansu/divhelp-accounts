@@ -1,6 +1,8 @@
 import { useCallback, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
-import { api, apiPut } from '../../session/api.js';
+import { localTermsSetup } from '../../local/terms.js';
+import { api, apiPut, NoConnection } from '../../session/api.js';
+import { useSession } from '../../session/session.js';
 import { formatDay } from '../../ui/dates.js';
 import {
   Button,
@@ -45,10 +47,22 @@ const dates = (row: { startsOn: string; endsOn: string }) =>
 type Editing = { kind: 'session' } | { kind: 'term' } | { kind: 'dates'; term: TermRow } | null;
 
 export function TermsSetupPage() {
-  const load = useCallback(
-    () => Promise.all([api<SessionRow[]>('/sessions'), api<TermRow[]>('/terms')]),
-    [],
-  );
+  const { local } = useSession();
+  const [offline, setOffline] = useState(false);
+  // With no internet, an office PC shows its own copy, so an Admin can still start the next
+  // term (John, 7 Dec 2026). Changing setup still needs internet.
+  const load = useCallback(async (): Promise<[SessionRow[], TermRow[]]> => {
+    try {
+      const found = await Promise.all([api<SessionRow[]>('/sessions'), api<TermRow[]>('/terms')]);
+      setOffline(false);
+      return found;
+    } catch (error) {
+      if (!(error instanceof NoConnection) || local === null) throw error;
+      const copy = await localTermsSetup(local.db);
+      setOffline(true);
+      return [copy.sessions, copy.terms];
+    }
+  }, [local]);
   const { data, problem, reload } = useLoad(load);
   const [editing, setEditing] = useState<Editing>(null);
   const { notify } = useMessages();
@@ -68,9 +82,11 @@ export function TermsSetupPage() {
         intro="Each session's three terms and their dates. Start new term opens the next term, makes its bills and closes the one before."
         action={
           next === null ? (
-            <Button variant="primary" onClick={() => setEditing({ kind: 'term' })}>
-              Add term
-            </Button>
+            offline ? undefined : (
+              <Button variant="primary" onClick={() => setEditing({ kind: 'term' })}>
+                Add term
+              </Button>
+            )
           ) : (
             <Link to={`/setup/terms/${next.id}/start`} className="btn btn--primary">
               Start {termTitle(next)}
@@ -86,10 +102,16 @@ export function TermsSetupPage() {
         <Skeleton label="Loading sessions and terms" lines={5} />
       ) : (
         <>
+          {offline && (
+            <p className="notice">
+              No internet: these are this PC&rsquo;s own figures. Start new term works without
+              internet; adding a term or changing dates needs a connection.
+            </p>
+          )}
           <section className="setup-section" aria-labelledby="terms-head">
             <div className="setup-section__head">
               <h2 id="terms-head">Terms</h2>
-              <div className="row">
+              <div className="row" hidden={offline}>
                 <Button onClick={() => setEditing({ kind: 'session' })}>Add session</Button>
                 {next !== null && (
                   <Button onClick={() => setEditing({ kind: 'term' })}>Add term</Button>
@@ -125,6 +147,8 @@ export function TermsSetupPage() {
                   cell: (term) =>
                     term.status === 'closed' ? (
                       <span className="muted">Locked</span>
+                    ) : offline ? (
+                      <span className="muted">Needs internet</span>
                     ) : (
                       <Button variant="quiet" onClick={() => setEditing({ kind: 'dates', term })}>
                         Change dates<span className="visually-hidden"> of {termTitle(term)}</span>

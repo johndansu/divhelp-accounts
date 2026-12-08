@@ -186,6 +186,49 @@ export const recordExportPayload = z.object({
   kind: z.enum(['print', 'pdf', 'excel']).default('excel'),
 });
 
+/**
+ * Start new term, made on an Admin's office PC with no internet (John, 7 Dec 2026; docs/06 §3).
+ * The server works the plan out again from its own data (packages/reports term-plan), so only
+ * the ids the PC chose travel, with a fingerprint of the plan it showed the Admin: the same
+ * fingerprint means the same bills, line for line. `before` is for this PC alone: what each
+ * student was, so the start can be taken back if the server says so.
+ */
+export const startTermPayload = z.object({
+  termId: id,
+  closesTermId: id.nullable(),
+  fingerprint: z.string().regex(/^[0-9a-f]{16}$/),
+  expectedTotalKobo: signedKoboText,
+  billCount: z.number().int().min(0).max(100_000),
+  bills: z
+    .array(
+      z.object({
+        studentId: id,
+        billId: id,
+        classHistoryId: id,
+        // Each line's id and its ledger entry's id, in the order the plan posts them.
+        lines: z.array(z.tuple([id, id])).max(200),
+      }),
+    )
+    .max(20_000),
+  newNumbers: z
+    .array(z.object({ studentId: id, to: z.string().max(40), previousId: id }))
+    .max(20_000),
+  before: z
+    .array(
+      z.object({
+        studentId: id,
+        classId: id,
+        status: z.string().max(20),
+        admissionNo: z.string().max(40),
+        leftOn: isoDate.nullable(),
+      }),
+    )
+    .max(20_000)
+    .default([]),
+});
+
+export type StartTermPayload = z.infer<typeof startTermPayload>;
+
 export const SYNC_ACTIONS = [
   'payment.record',
   'receipt.cancel_refused',
@@ -219,6 +262,7 @@ export const SYNC_ACTIONS = [
   'asset.add',
   'asset.edit',
   'asset.dispose',
+  'term.start',
 ] as const;
 export type SyncAction = (typeof SYNC_ACTIONS)[number];
 
@@ -267,6 +311,8 @@ export const SYNC_ACTION_PERMISSION: Readonly<Record<SyncAction, Action>> = {
   'asset.edit': 'asset.edit',
   // Always a request: the Proprietor decides.
   'asset.dispose': 'asset.dispose',
+  // Start new term on an Admin's office PC, offline (John, 7 Dec 2026).
+  'term.start': 'term.manage',
 };
 
 export const uploadEntry = z.object({

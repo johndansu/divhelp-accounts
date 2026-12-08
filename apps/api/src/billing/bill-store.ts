@@ -330,11 +330,12 @@ export async function lockTermBills(tx: Tx, termId: string): Promise<void> {
 export async function recordClassForTerm(
   tx: Tx,
   who: Who,
-  row: { studentId: string; classId: string; termId: string },
+  row: { id?: string; studentId: string; classId: string; termId: string },
 ): Promise<void> {
+  const { id = newId(), ...rest } = row;
   await tx
     .insert(studentClassHistory)
-    .values({ id: newId(), ...row, createdBy: who.userId, deviceId: who.deviceId })
+    .values({ id, ...rest, createdBy: who.userId, deviceId: who.deviceId })
     .onConflictDoUpdate({
       target: [studentClassHistory.studentId, studentClassHistory.termId],
       set: {

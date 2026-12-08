@@ -1,7 +1,11 @@
 import { formatNaira, kobo } from '@divhelp/shared';
 import { useCallback, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { api } from '../../session/api.js';
+import { presentPlan } from '@divhelp/reports';
+import type { LocalData } from '../../local/browser.js';
+import { localFeeClasses, localTermsSetup, planOnPc } from '../../local/terms.js';
+import { api, NoConnection } from '../../session/api.js';
+import { useSession } from '../../session/session.js';
 import { formatDay } from '../../ui/dates.js';
 import { Button, EmptyState, ErrorState, Skeleton, Table, useMessages } from '../../ui/index.js';
 import { DatesDialog } from './TermsSetupPage.js';
@@ -9,7 +13,9 @@ import { FormProblem, problemText, SetupHead, termTitle, useLoad, type TermRow }
 
 // Rules §9, one step at a time: dates, fee amounts, promotion (First Term only), the bills
 // and their expected total, then confirm. Closing the previous term is the last step, and the
-// server refuses it if any figure differs from what the Admin reviewed here.
+// server refuses it if any figure differs from what the Admin reviewed here. With no internet,
+// an office PC works the same plan out from its own copy and starts the term there; the server
+// checks it again when the PC syncs (John, 7 Dec 2026; docs/06 §3).
 
 interface Preview {
   readonly closes: { readonly id: string } | null;
@@ -51,14 +57,26 @@ const plural = (count: number, one: string, many: string) =>
 
 export function StartTermPage() {
   const { id = '' } = useParams();
-  const load = useCallback(
-    () =>
-      Promise.all([
+  const { local } = useSession();
+  const [offline, setOffline] = useState(false);
+  const load = useCallback(async (): Promise<[TermRow[], { classId: string }[]]> => {
+    try {
+      const found = await Promise.all([
         api<TermRow[]>('/terms'),
         api<{ classId: string }[]>(`/terms/${id}/fee-amounts`),
-      ]),
-    [id],
-  );
+      ]);
+      setOffline(false);
+      return found;
+    } catch (error) {
+      if (!(error instanceof NoConnection) || local === null) throw error;
+      const [copy, fees] = await Promise.all([
+        localTermsSetup(local.db),
+        localFeeClasses(local.db, id),
+      ]);
+      setOffline(true);
+      return [copy.terms, fees];
+    }
+  }, [id, local]);
   const { data, problem, reload } = useLoad(load);
 
   if (problem !== null) {
@@ -101,6 +119,7 @@ export function StartTermPage() {
       previous={previous}
       classesWithAmounts={new Set(data[1].map((row) => row.classId)).size}
       reload={reload}
+      local={offline ? local : null}
     />
   );
 }
@@ -110,12 +129,16 @@ function Wizard({
   previous,
   classesWithAmounts,
   reload,
+  local,
 }: {
   term: TermRow;
   previous: TermRow | null;
   classesWithAmounts: number;
   reload: () => void;
+  /** Set when the server is out of reach: the PC plans and starts the term itself. */
+  local: LocalData | null;
 }) {
+  const offline = local !== null;
   const steps: Step[] =
     term.name === 'first'
       ? ['dates', 'fees', 'promotion', 'bills', 'confirm']
@@ -139,7 +162,11 @@ function Wizard({
     }
     setBusy(true);
     try {
-      setPreview(await api<Preview>(`/terms/${term.id}/start-preview`));
+      setPreview(
+        local === null
+          ? await api<Preview>(`/terms/${term.id}/start-preview`)
+          : presentPlan(await planOnPc(local.db, term.id)),
+      );
       setStep(next);
     } catch (error) {
       setProblem(problemText(error));
@@ -177,6 +204,18 @@ function Wizard({
     setProblem(null);
     setBusy(true);
     try {
+      if (local !== null) {
+        await local.startTerm(term.id, {
+          expectedTotalKobo: confirmed.expectedTotalKobo,
+          billCount: confirmed.billCount,
+        });
+        notify(
+          `${title} has started on this PC. ${plural(confirmed.billCount, 'bill', 'bills')} made. The server checks it when this PC syncs.`,
+          { follow: true },
+        );
+        void navigate('/setup/terms');
+        return;
+      }
       await api(`/terms/${term.id}/start`, {
         expectedTotalKobo: confirmed.expectedTotalKobo,
         billCount: confirmed.billCount,
@@ -199,6 +238,13 @@ function Wizard({
         title={`Start ${title}`}
         intro="Check each step. Nothing changes until you confirm at the end."
       />
+      {offline && (
+        <p className="notice">
+          No internet: {title} starts on this PC now, from its own copy, and on the server when this
+          PC syncs. If other PCs changed students, fees or discounts meanwhile, the server&rsquo;s
+          figures are kept and this PC shows them.
+        </p>
+      )}
       <ol className="steps" aria-label="Steps">
         {steps.map((name, at) => (
           <li key={name} aria-current={name === step ? 'step' : undefined}>
@@ -217,7 +263,11 @@ function Wizard({
               <strong>{formatDay(term.endsOn)}</strong>. Its bills are dated the first day.
             </p>
             <div className="row">
-              <Button onClick={() => setChangingDates(true)}>Change dates</Button>
+              {offline ? (
+                <p className="muted">Changing the dates needs internet.</p>
+              ) : (
+                <Button onClick={() => setChangingDates(true)}>Change dates</Button>
+              )}
             </div>
           </>
         )}
@@ -230,15 +280,24 @@ function Wizard({
                 : `Fee amounts are set for ${plural(classesWithAmounts, 'class', 'classes')}.`}{' '}
               Copy last term's amounts, then change any that went up or down.
             </p>
-            <div className="row">
-              <Button busy={busy} busyLabel="Copying…" onClick={() => void copyFees()}>
-                Copy last term's amounts
-              </Button>
-              <Link to={`/setup/fees?term=${term.id}`} className="btn btn--secondary">
-                Change amounts
-              </Link>
-            </div>
-            <p className="muted">Amounts already set are kept when you copy.</p>
+            {offline ? (
+              <p className="muted">
+                Copying and changing fee amounts needs internet. A class with no amounts cannot be
+                billed.
+              </p>
+            ) : (
+              <>
+                <div className="row">
+                  <Button busy={busy} busyLabel="Copying…" onClick={() => void copyFees()}>
+                    Copy last term's amounts
+                  </Button>
+                  <Link to={`/setup/fees?term=${term.id}`} className="btn btn--secondary">
+                    Change amounts
+                  </Link>
+                </div>
+                <p className="muted">Amounts already set are kept when you copy.</p>
+              </>
+            )}
           </>
         )}
 

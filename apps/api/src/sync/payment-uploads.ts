@@ -113,16 +113,19 @@ export async function recordPayment(
   }
 
   const [term] = await tx
-    .select({ status: terms.status })
+    .select({ id: terms.id, status: terms.status })
     .from(terms)
     .where(eq(terms.id, input.termId));
-  const termCheck = checkPaymentTerm(term?.status);
+  const [open] = await tx.select({ id: terms.id }).from(terms).where(eq(terms.status, 'open'));
+  // A payment taken in a term that closed before it arrived goes in the open term (John,
+  // 7 Dec 2026). The PC picks the change up when it next downloads.
+  const termCheck = checkPaymentTerm(term, open?.id ?? null);
   if (!termCheck.ok) throw new Refusal(termCheck.refusal.message);
 
   const entry = paymentEntry({
     amountKobo: BigInt(input.amountKobo),
     postedOn: input.postedOn,
-    termId: input.termId,
+    termId: termCheck.value,
   });
   if (!entry.ok) throw new Refusal(entry.refusal.message);
 

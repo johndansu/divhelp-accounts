@@ -234,3 +234,78 @@ test('Start new term: one bill per active student, the expected total, and the o
   expect(refused).toBe(409);
   await page.context().close();
 });
+
+test('Start new term with no internet: the term opens on the PC, and the server keeps it as made there', async ({
+  browser,
+}) => {
+  // John, 7 Dec 2026 (docs/06 §3). Runs after the online start above: Second Term is open.
+  // The server plans and saves a whole school's start when it arrives, which takes a while.
+  test.setTimeout(300_000);
+  const page = await adminAtPc(browser);
+  const [third] = await localRows<{ id: string }>(
+    page,
+    `SELECT id FROM terms WHERE name = 'third'`,
+  );
+  // Fee amounts are setup, set online beforehand.
+  const copied = await page.request.post(`/api/terms/${third!.id}/copy-fees`, { data: {} });
+  expect(copied.ok()).toBe(true);
+  await syncNow(page);
+
+  // The server goes out of reach.
+  await page.route('**/api/**', (route) => route.abort('internetdisconnected'));
+  await page.getByRole('link', { name: 'Setup' }).click();
+  await page.getByRole('link', { name: 'Sessions and terms', exact: true }).click();
+  await expect(page.getByText(/^No internet: these are this PC/)).toBeVisible();
+  await page.getByRole('link', { name: 'Start Third Term 2026/2027' }).click();
+  await expect(
+    page.getByText(/^No internet: Third Term 2026\/2027 starts on this PC/),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page.getByText(/Copying and changing fee amounts needs internet/)).toBeVisible();
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page.getByRole('heading', { name: 'Bills', level: 2 })).toBeVisible();
+  const totals = page.getByRole('definition');
+  const billCount = Number((await totals.nth(0).textContent())!.replace(/\D/g, ''));
+  expect(billCount).toBeGreaterThan(0);
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page
+    .getByRole('button', { name: 'Start Third Term 2026/2027 and close Second Term 2026/2027' })
+    .click();
+  await expect(page.getByText(/^Third Term 2026\/2027 has started on this PC/)).toBeVisible({
+    timeout: 60_000,
+  });
+  const [onPc] = await localRows<{ status: string; bills: number }>(
+    page,
+    `SELECT status, (SELECT count(*) FROM bills WHERE term_id = terms.id) AS bills
+       FROM terms WHERE name = 'third'`,
+  );
+  expect(onPc).toEqual({ status: 'open', bills: billCount });
+  const billIds = (
+    await localRows<{ id: string }>(page, `SELECT id FROM bills WHERE term_id = ?`, [third!.id])
+  ).map((row) => row.id);
+
+  // Back online: the server works the plan out again, finds the same, and keeps the PC's ids.
+  await page.unroute('**/api/**');
+  await page.goto('/sync');
+  await page.getByRole('button', { name: 'Sync now' }).click();
+  await expect(page.getByRole('link', { name: /^Synced/ })).toBeVisible({ timeout: 180_000 });
+  await expect
+    .poll(async () =>
+      localRows<{ status: string }>(page, `SELECT status FROM _queue WHERE action = 'term.start'`),
+    )
+    .toEqual([{ status: 'accepted' }]);
+  const terms = (await (await page.request.get('/api/terms')).json()) as {
+    id: string;
+    status: string;
+    bills: number;
+  }[];
+  expect(terms.find((term) => term.id === third!.id)).toMatchObject({
+    status: 'open',
+    bills: billCount,
+  });
+  const afterSync = (
+    await localRows<{ id: string }>(page, `SELECT id FROM bills WHERE term_id = ?`, [third!.id])
+  ).map((row) => row.id);
+  expect(afterSync.sort()).toEqual(billIds.sort());
+  await page.context().close();
+});
