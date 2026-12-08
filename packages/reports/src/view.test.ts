@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { canOpenReport, REPORT_IDS, REPORTS } from './catalogue.js';
 import { decodeView, encodeView, type ReportView } from './view.js';
-import { dayWords, lagosTime, monthWords, rangeWords, termLabel } from './words.js';
+import { dayWords, lagosDate, lagosTime, monthWords, rangeWords, termLabel } from './words.js';
 
 describe('a report travels to the phone without losing a kobo', () => {
   it('keeps money as whole kobo through JSON, and leaves names that look like numbers alone', () => {
@@ -39,8 +39,12 @@ describe('the school’s words', () => {
     expect(termLabel('first', '2026/2027')).toBe('First Term 2026/2027');
   });
 
-  it('times in Lagos, an hour ahead of UTC', () => {
+  it('times in Lagos, an hour ahead of UTC, however they are stored', () => {
     expect(lagosTime('2026-12-08T13:05:00.000Z')).toBe('14:05');
+    // As the office PC keeps them, in the server's own text.
+    expect(lagosTime('2026-12-08 13:05:00.123456+00')).toBe('14:05');
+    expect(lagosDate('2026-12-08 23:30:00+00')).toBe('2026-12-09');
+    expect(lagosTime('not a time')).toBe('');
   });
 });
 
