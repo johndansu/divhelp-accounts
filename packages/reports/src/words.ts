@@ -55,11 +55,23 @@ export function termLabel(name: string, sessionName: string): string {
   return `${TERM_NAMES[name] ?? name} ${sessionName}`;
 }
 
+/**
+ * A stored timestamp as a Date. The office PC keeps the server's own text,
+ * "2026-11-27 10:00:00.123456+00", which browsers cannot read as it stands: the space becomes
+ * a T and a bare "+00" offset becomes "+00:00".
+ */
+function moment(stamp: string): Date {
+  return new Date(
+    stamp
+      .trim()
+      .replace(' ', 'T')
+      .replace(/([+-]\d\d)$/, '$1:00'),
+  );
+}
+
 /** The time in Lagos, "14:05", from a stored timestamp. */
 export function lagosTime(stamp: string): string {
-  const when = new Date(
-    stamp.includes('T') || stamp.includes(' ') ? stamp.replace(' ', 'T') : stamp,
-  );
+  const when = moment(stamp);
   if (Number.isNaN(when.getTime())) return '';
   return new Intl.DateTimeFormat('en-GB', {
     timeZone: 'Africa/Lagos',
@@ -71,7 +83,7 @@ export function lagosTime(stamp: string): string {
 
 /** The date in Lagos, "2026-12-08", from a stored timestamp. */
 export function lagosDate(stamp: string): string {
-  const when = new Date(stamp.replace(' ', 'T'));
+  const when = moment(stamp);
   if (Number.isNaN(when.getTime())) return stamp.slice(0, 10);
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Lagos' }).format(when);
 }
