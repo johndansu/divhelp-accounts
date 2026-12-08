@@ -14,7 +14,7 @@ import { formatDay, formatMoment, todayIso } from '../ui/dates.js';
 const money = (amount: bigint) => formatNaira(kobo(amount));
 
 /** The school's crest beside its name, motto, sites and phone (docs/05 §8, docs/10). */
-function Letterhead({ school }: { school: School }) {
+export function Letterhead({ school }: { school: School }) {
   return (
     <header className="sheet__head">
       {school.logoUrl !== null && (

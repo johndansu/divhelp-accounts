@@ -364,12 +364,14 @@ function allRoutes(): { method: string; path: string }[] {
 
 // Approvals and thresholds are his to decide (prompt 13). Signing in and out and his own
 // password are not changes to the school's records, and Show on a staff member's bank
-// details (docs/03, docs/04 A7) is a view: a POST only because each one is logged.
+// details (docs/03, docs/04 A7) is a view: a POST only because each one is logged. So is a
+// report he shares as a PDF or Excel file (step 14, CLAUDE.md rule 13): it writes only the log.
 const PROPRIETOR_MAY = [
   'POST /approvals/:id/approve',
   'POST /approvals/:id/reject',
   'PUT /settings/approval-thresholds',
   'POST /staff/:id/private',
+  'POST /reports/:id/export',
 ];
 
 describe('no write endpoint is reachable from the Proprietor except approvals and thresholds', () => {

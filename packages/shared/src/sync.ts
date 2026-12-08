@@ -154,7 +154,22 @@ export const saveReconciliationPayload = z.object({
   note: optionalText(500),
 });
 
-export const EXPORT_REPORTS = ['debtors'] as const;
+/** Every report an office PC can export (docs/09); the ids match packages/reports. */
+export const EXPORT_REPORTS = [
+  'debtors',
+  'daily-collections',
+  'term-fees',
+  'discounts',
+  'credit',
+  'payroll',
+  'expenses',
+  'other-income',
+  'bank-cash',
+  'stock',
+  'assets',
+  'income-expenditure',
+  'audit-log',
+] as const;
 
 /**
  * CLAUDE.md rule 13: an export made on a PC, so the server logs it (John, 6 Dec 2026). Queued
@@ -167,6 +182,8 @@ export const recordExportPayload = z.object({
   shows: z.string().trim().min(1).max(300),
   rowCount: z.number().int().min(0).max(100_000),
   totalKobo: z.string().regex(/^(0|[1-9]\d*)$/, 'Enter the amount in whole kobo.'),
+  // Printed, saved as PDF or exported to Excel (docs/09 §1). Older PCs sent only Excel.
+  kind: z.enum(['print', 'pdf', 'excel']).default('excel'),
 });
 
 export const SYNC_ACTIONS = [
@@ -277,6 +294,8 @@ export type MatchStatementLinePayload = z.infer<typeof matchStatementLinePayload
 export type SkipStatementLinePayload = z.infer<typeof skipStatementLinePayload>;
 export type SaveReconciliationPayload = z.infer<typeof saveReconciliationPayload>;
 export type RecordExportPayload = z.infer<typeof recordExportPayload>;
+/** What a screen passes: the kind may be left out on an Excel export. */
+export type RecordExportInput = z.input<typeof recordExportPayload>;
 export type UploadEntry = z.infer<typeof uploadEntry>;
 
 export type UploadResult =

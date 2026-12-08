@@ -11,6 +11,7 @@ import './styles/bills.css';
 import './styles/debtors.css';
 import './styles/stock.css';
 import './styles/dashboard.css';
+import './styles/reports.css';
 import { App } from './App';
 import { registerOfflineWorker } from './offline-worker';
 

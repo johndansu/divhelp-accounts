@@ -19,6 +19,7 @@
   },
   "dependencies": {
     "@divhelp/accounting": "workspace:*",
+    "@divhelp/reports": "workspace:*",
     "@divhelp/shared": "workspace:*",
     "@nestjs/common": "^12.6.3",
     "@nestjs/core": "^12.6.3",

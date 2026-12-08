@@ -176,6 +176,7 @@ function DebtorsScreen({ local }: { local: LocalData }) {
         shows: words,
         rowCount: shown.length,
         totalKobo: totals.totalKobo.toString(),
+        kind: 'excel',
       });
     } catch {
       notify('The export could not be recorded on this PC, so no file was made. Try again.', {

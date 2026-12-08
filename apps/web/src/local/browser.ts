@@ -9,7 +9,7 @@ import { recordExport } from './exports.js';
 import type { MatchSource } from '@divhelp/accounting';
 import type {
   ReadLine,
-  RecordExportPayload,
+  RecordExportInput,
   Role,
   StudentDetailsInput,
   StudentField,
@@ -177,7 +177,7 @@ export interface LocalData {
     reason: string;
   }): Promise<{ approvalId: string }>;
   /** Rule 13: an export made on this PC, logged on the server when it syncs. */
-  recordExport(input: Omit<RecordExportPayload, 'exportId'>): Promise<void>;
+  recordExport(input: Omit<RecordExportInput, 'exportId'>): Promise<void>;
   /** docs/04 A7 Salaries, offline (John, 6 Dec 2026). */
   startPayroll(): Promise<{ runId: string; month: string; copied: number }>;
   adjustPayslip(input: Parameters<typeof adjustPayslip>[1]): Promise<void>;

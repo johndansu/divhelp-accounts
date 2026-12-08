@@ -22,6 +22,7 @@ export async function recordExport(
       shows: input.shows,
       rowCount: input.rowCount,
       totalKobo: input.totalKobo,
+      kind: input.kind,
       madeAt: context.madeAt.toISOString(),
     },
   });
