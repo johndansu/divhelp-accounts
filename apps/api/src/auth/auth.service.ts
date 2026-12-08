@@ -10,6 +10,7 @@ import {
 import { newId, type Role, type SignInRequest } from '@divhelp/shared';
 import { and, eq, gt, isNull, ne } from 'drizzle-orm';
 import { writeAudit } from '../audit/audit.js';
+import { authenticatorRequired } from './authenticator-setting.js';
 import { SecretBox } from '../crypto/secret-box.js';
 import { Database } from '../db/database.js';
 import { devices, schoolSettings, sessions, users } from '../db/schema/index.js';
@@ -33,14 +34,6 @@ const OFFICE_PC_SESSION_MS = 7 * 24 * 60 * 60 * 1000;
 const OTHER_SESSION_MS = 12 * 60 * 60 * 1000;
 const AWAITING_CODE_MS = 10 * 60 * 1000;
 
-/**
- * John, 4 Dec 2026: authenticator codes are off for now, and he will switch them on later
- * with AUTHENTICATOR_REQUIRED=true, once the code screen (docs/04 S2) is built. Read on each
- * sign-in so the tests can switch it on.
- */
-function authenticatorRequired(): boolean {
-  return process.env.AUTHENTICATOR_REQUIRED === 'true';
-}
 const LAST_SEEN_EVERY_MS = 60 * 1000;
 const DEFAULT_LOCK = { officePcMinutes: 15, otherMinutes: 30 };
 
