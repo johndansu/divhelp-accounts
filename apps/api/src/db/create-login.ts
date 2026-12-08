@@ -10,7 +10,8 @@ import { users } from './schema/index.js';
  * This is how the first logins come to exist on a new server, before any Admin can sign in
  * to create the rest. Accountants are always created in the app by an Admin.
  *
- * The person signs in with the temporary password and sets up their authenticator app then.
+ * The person signs in with the temporary password, then changes it (and sets up their
+ * authenticator app, once codes are switched on).
  */
 export async function createLogin(
   db: Db,

@@ -1,7 +1,15 @@
 import { parseArgs } from 'node:util';
+import { authenticatorRequired } from '../auth/authenticator-setting.js';
 import { createLogin } from './create-login.js';
 import { connect } from './database.js';
 import { requireEnv } from './env.js';
+
+/** "the Proprietor's login", "an Admin login": the school's words, with the right article. */
+function loginWords(role: string): string {
+  if (role === 'proprietor') return "the Proprietor's login";
+  if (role === 'admin') return 'an Admin login';
+  return `a login (${role})`;
+}
 
 // pnpm db:create-admin --name "Full Name" --email someone@example.com --role proprietor|admin
 async function main(): Promise<void> {
@@ -24,10 +32,12 @@ async function main(): Promise<void> {
       email: values.email,
       role: values.role,
     });
-    console.log(`Created a ${values.role} login for ${login.email}.`);
+    console.log(`Created ${loginWords(values.role)} for ${login.email}.`);
     console.log(`Temporary password: ${login.temporaryPassword}`);
     console.log(
-      'Pass it on in person. They set up their authenticator app at their first sign-in.',
+      authenticatorRequired()
+        ? 'Pass it on in person. They set up their authenticator app at their first sign-in.'
+        : 'Pass it on in person, and ask them to change it after signing in: the menu under their name, then Change password.',
     );
   } finally {
     await pool.end();
