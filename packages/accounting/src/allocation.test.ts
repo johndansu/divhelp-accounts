@@ -217,6 +217,50 @@ describe('allocate', () => {
     expect(paidBy(result)).toEqual({ tuition: 1_000n, noitem: 0n, unknown: 0n });
   });
 
+  it('an opening balance owed is paid off first, before an older term and every item (rules §2)', () => {
+    const result = run([
+      e('charge', 20_000n, { id: 'arrears', termId: 't0', feeItemId: 'old' }),
+      e('opening_balance', 30_000n, { id: 'opening', termId: 't1' }),
+      e('charge', 50_000n, { id: 'tuition', feeItemId: 'tuition', lineOrder: 0 }),
+      e('discount', -5_000n, { id: 'sibling', feeItemId: 'tuition' }),
+      e('payment', -40_000n, { id: 'pay', postedOn: '2026-09-08' }),
+    ]);
+    expect(result.charges.map((c) => [c.entryId, c.entryType])).toEqual([
+      ['opening', 'opening_balance'],
+      ['arrears', 'charge'],
+      ['tuition', 'charge'],
+    ]);
+    expect(paidBy(result)).toEqual({ opening: 30_000n, arrears: 10_000n, tuition: 0n });
+    // A discount never reduces an opening balance (rules §5).
+    expect(result.charges.find((c) => c.entryId === 'opening')?.netKobo).toBe(30_000n * N);
+    expect(result.charges.find((c) => c.entryId === 'opening')?.feeItemId).toBeNull();
+  });
+
+  it('opening credit pays the new charges like any other credit (rules §7)', () => {
+    const result = run([
+      e('opening_balance', -12_000n, { id: 'opening', termId: 't0', postedOn: '2026-12-20' }),
+      e('charge', 10_000n, { id: 'tuition', feeItemId: 'tuition', lineOrder: 0 }),
+      e('charge', 5_000n, { id: 'levy', feeItemId: 'levy', lineOrder: 1 }),
+    ]);
+    expect(paidBy(result)).toEqual({ tuition: 10_000n, levy: 2_000n });
+    expect(result.unallocated).toEqual([]);
+    expect(result.allocations[0]).toEqual({
+      fromEntryId: 'opening',
+      toEntryId: 'tuition',
+      amountKobo: 10_000n * N,
+    });
+  });
+
+  it('a reversed opening balance drops out (rules §8)', () => {
+    const result = run([
+      e('opening_balance', 30_000n, { id: 'opening' }),
+      e('reversal', -30_000n, { id: 'undo', reversesEntryId: 'opening' }),
+      e('payment', -1_000n, { id: 'pay' }),
+    ]);
+    expect(result.charges).toEqual([]);
+    expect(result.unallocated).toEqual([{ entryId: 'pay', amountKobo: 1_000n * N }]);
+  });
+
   it('refuses an entry from a term it does not know the order of', () => {
     expect(() => run([e('charge', 1n, { termId: 'mystery', feeItemId: 'tuition' })])).toThrow(
       RangeError,

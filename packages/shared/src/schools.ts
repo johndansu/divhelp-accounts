@@ -38,9 +38,14 @@ export const SCHOOLS = [
 
 export const [PRIMARY_SCHOOL, COLLEGE] = SCHOOLS;
 
-/** JSS 1 to SS 3 are the College; Creche to Grade 6 are Div-Help Schools (John, 7 Dec 2026). */
+/**
+ * Year 7 to Year 12 are the College; Toddler 1 to Grade 5 are Div-Help Schools (John, 9 Dec
+ * 2026). JSS and SS, the sample data's older names, are the College too.
+ */
 export function schoolForClassName(className: string): (typeof SCHOOLS)[number] {
-  return /^(JSS|SS)\s*\d/i.test(className.trim()) ? COLLEGE : PRIMARY_SCHOOL;
+  return /^((JSS|SS)\s*\d|Year\s*(7|8|9|1[0-2])\b)/i.test(className.trim())
+    ? COLLEGE
+    : PRIMARY_SCHOOL;
 }
 
 /** The school's admission number prefix (John, 7 Dec 2026); null for a school the app does not know. */

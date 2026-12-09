@@ -24,7 +24,9 @@ const items = ['tuition', 'levy', 'books', 'bus'] as const;
 const termRank = new Map(terms.map((term, rank) => [term, rank]));
 const feeItemPriority = new Map(items.map((item, priority) => [item, priority + 1]));
 
+// An opening balance may be owed or credit: its sign is chosen per row below.
 const SIGNS: Record<Exclude<EntryType, 'reversal'>, bigint> = {
+  opening_balance: 1n,
   charge: 1n,
   discount: -1n,
   payment: -1n,
@@ -56,7 +58,9 @@ const ledgerArb = fc
         id,
         termId: row.termId,
         entryType: row.entryType,
-        amountKobo: row.amount * SIGNS[row.entryType],
+        amountKobo:
+          row.amount *
+          (row.entryType === 'opening_balance' && row.day % 2 === 0 ? -1n : SIGNS[row.entryType]),
         postedOn: `2026-09-${String(row.day).padStart(2, '0')}`,
         feeItemId:
           row.entryType === 'charge' || row.entryType === 'discount' ? row.feeItemId : null,

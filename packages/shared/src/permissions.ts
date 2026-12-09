@@ -157,6 +157,13 @@ export const POLICY = {
   'settings.approval_thresholds': rule('Approval thresholds', ['no', 'no', 'yes']),
   'user.manage': rule('Create users, reset passwords, deactivate users', NO_YES_NO),
   'device.manage': rule('Register or remove an accountant PC', NO_YES_NO),
+  // docs/07: the Admin runs it and signs first, then the Proprietor confirms (John, 9 Dec 2026).
+  'import.run': rule('Import from the old system: files, checks, sign-off', NO_YES_NO, {
+    logged: true,
+  }),
+  'import.confirm': rule('Confirm the import from the old system', ['no', 'no', 'yes'], {
+    logged: true,
+  }),
 } as const satisfies Record<string, ActionRule>;
 
 export type Action = keyof typeof POLICY;

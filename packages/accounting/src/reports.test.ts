@@ -168,6 +168,7 @@ describe('owedBreakdown (the breakdown for parents)', () => {
     owedBreakdown({ entries, termRank, feeItemPriority });
   const line = (entryId: string, net: bigint, paid: bigint, feeItemId: string) => ({
     entryId,
+    entryType: 'charge',
     feeItemId,
     netKobo: net * N,
     paidKobo: paid * N,

@@ -32,6 +32,7 @@ const STEP = {
   '12': 'Stock and assets',
   '13': "Proprietor's phone dashboard",
   '14': 'Reports and exports',
+  '16': 'Import from the old system',
 } as const;
 
 const by = (step: keyof typeof STEP) => ({ step, name: STEP[step] });
@@ -239,6 +240,14 @@ export const SCREENS: readonly Screen[] = [
     built: true,
   })),
   {
+    path: '/approvals/import',
+    title: 'Import from the old system',
+    ref: 'B2',
+    builtBy: by('16'),
+    roles: PROPRIETOR,
+    built: true,
+  },
+  {
     path: '/reports',
     title: 'Reports',
     ref: 'B3',
@@ -270,6 +279,7 @@ export const SETUP_PAGES: readonly (Screen & { readonly note?: string })[] = [
   ['asset-categories', 'Asset categories and useful lives', by('12')],
   ['people', 'Users and office PCs', null],
   ['thresholds', 'Approval thresholds', by('13')],
+  ['import', 'Import from the old system', by('16')],
 ].map(([slug, title, builtBy]) => ({
   path: `/setup/${String(slug)}`,
   title: String(title),
@@ -285,6 +295,7 @@ export const SETUP_PAGES: readonly (Screen & { readonly note?: string })[] = [
     'asset-categories',
     'people',
     'thresholds',
+    'import',
   ].includes(String(slug)),
   ...(slug === 'thresholds'
     ? { note: 'Only the Proprietor changes these, from his phone (docs/03).' }
