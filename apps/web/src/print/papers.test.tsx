@@ -112,7 +112,8 @@ const receipt: ReceiptData = {
   term: 'First Term 2026/2027',
   balanceAfterKobo: -200_050n,
   recordedBy: 'Ada Obi',
-  recordedAt: '2026-12-08T13:05:00Z',
+  // 14:05 wherever the test runs: the paper shows the time where it is printed.
+  recordedAt: new Date(2026, 11, 8, 14, 5).toISOString(),
   void: false,
   reversal: null,
   paidTowards: [
