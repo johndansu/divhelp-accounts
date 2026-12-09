@@ -122,19 +122,34 @@ test('the list: totals, filters kept in the address, sorting, print and Excel', 
   expect(typeof first[5]).toBe('number');
   expect(first[2]).toBe('JSS 1');
   expect(sheet).toHaveLength(header + 1 + Number(jss1!.n) + 1);
+
+  // Export to CSV: the same rows, amounts as plain numbers.
+  const csvDownload = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export to CSV' }).click();
+  const csvLines = (await readFile(await (await csvDownload).path(), 'utf8'))
+    .split('\r\n')
+    .filter((line) => line !== '');
+  const csvHeader = csvLines.findIndex((line) => line.startsWith('Student,'));
+  expect(csvLines[csvHeader + 1]).toMatch(/,JSS 1,[^,]*,\d+\.\d{2},\d+\.\d{2},/);
+  expect(csvLines).toHaveLength(csvHeader + 1 + Number(jss1!.n) + 1);
   // Rule 13: the export goes up to be logged, with what the file showed.
   await expect
     .poll(async () =>
-      localRows<{ status: string; shows: string; rows: number }>(
+      localRows<{ status: string; shows: string; rows: number; kind: string }>(
         page,
         `SELECT status, json_extract(payload, '$.shows') AS shows,
-                json_extract(payload, '$.rowCount') AS rows
-           FROM _queue WHERE action = 'export.record'`,
+                json_extract(payload, '$.rowCount') AS rows, json_extract(payload, '$.kind') AS kind
+           FROM _queue WHERE action = 'export.record' ORDER BY seq`,
       ),
     )
-    .toEqual([
-      { status: 'accepted', shows: 'JSS 1 · owes at least ₦100,000', rows: Number(jss1!.n) },
-    ]);
+    .toEqual(
+      ['excel', 'csv'].map((kind) => ({
+        status: 'accepted',
+        shows: 'JSS 1 · owes at least ₦100,000',
+        rows: Number(jss1!.n),
+        kind,
+      })),
+    );
 
   // Opening a row goes to the student's account.
   await page.getByRole('table').getByRole('link').first().click();

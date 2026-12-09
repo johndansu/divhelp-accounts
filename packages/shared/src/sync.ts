@@ -171,6 +171,10 @@ export const EXPORT_REPORTS = [
   'audit-log',
 ] as const;
 
+/** How a report or list left the app. */
+export const EXPORT_KINDS = ['print', 'pdf', 'excel', 'csv'] as const;
+export type ExportKind = (typeof EXPORT_KINDS)[number];
+
 /**
  * CLAUDE.md rule 13: an export made on a PC, so the server logs it (John, 6 Dec 2026). Queued
  * before the file is made, so an export offline is logged at the next sync.
@@ -182,8 +186,9 @@ export const recordExportPayload = z.object({
   shows: z.string().trim().min(1).max(300),
   rowCount: z.number().int().min(0).max(100_000),
   totalKobo: z.string().regex(/^(0|[1-9]\d*)$/, 'Enter the amount in whole kobo.'),
-  // Printed, saved as PDF or exported to Excel (docs/09 §1). Older PCs sent only Excel.
-  kind: z.enum(['print', 'pdf', 'excel']).default('excel'),
+  // Printed, saved as PDF, or downloaded as Excel or CSV (docs/09 §1; CSV added by John,
+  // 9 Dec 2026). Older PCs sent only Excel.
+  kind: z.enum(EXPORT_KINDS).default('excel'),
 });
 
 /**

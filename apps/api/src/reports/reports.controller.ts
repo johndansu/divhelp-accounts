@@ -19,6 +19,7 @@ import {
   runReport,
   type ReportId,
 } from '@divhelp/reports';
+import { EXPORT_KINDS } from '@divhelp/shared';
 import { z } from 'zod';
 import { Can, CurrentActor, type Actor } from '../auth/actor.js';
 import { writeAudit } from '../audit/audit.js';
@@ -37,7 +38,7 @@ const exportRecord = z.object({
   shows: z.string().trim().min(1).max(300),
   rowCount: z.number().int().min(0).max(100_000),
   totalKobo: z.string().regex(/^(0|[1-9]\d*)$/),
-  kind: z.enum(['pdf', 'excel', 'print']),
+  kind: z.enum(EXPORT_KINDS),
 });
 
 /**

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Debtor } from '../local/debtors.js';
-import { debtorSheet } from './debtors-excel.js';
+import { csvText } from './csv.js';
+import { debtorCsv, debtorSheet } from './debtors-excel.js';
 
 // docs/04 A5: the Excel export opens with numbers as numbers, not text.
 
@@ -43,5 +44,20 @@ describe('debtorSheet', () => {
     expect(blank![6]).toEqual({ value: undefined });
     expect(blank![7]).toEqual({ value: '', type: String });
     expect(total![4]).toMatchObject({ value: 230_001, type: Number });
+  });
+});
+
+describe('debtorCsv', () => {
+  it('writes the same list as CSV: amounts exact, codes and phones as written', () => {
+    const lines = csvText(debtorCsv([bayo], 'All classes', 11_500_050n)).split('\r\n');
+    expect(lines).toEqual([
+      '\uFEFFDebtors',
+      'Showing: All classes',
+      '',
+      'Student,Admission number,Class,Left school,Amount owed (₦),Of which arrears (₦),Last payment,Guardian phone',
+      'Bayo Debtor,DHC/2026/002,SS 1,Yes,115000.50,15000.00,2026-10-01,08031112222',
+      'Total,,,,115000.50',
+      '',
+    ]);
   });
 });

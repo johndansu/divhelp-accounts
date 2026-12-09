@@ -92,6 +92,18 @@ test('an Admin opens Term fees on an office PC, prints it and exports it to Exce
   expect(typeof rows[header + 1]![1]).toBe('number');
   expect(rows.some((row) => row[0] === 'Total')).toBe(true);
 
+  // CSV: the same layout as text, money exact to the kobo with no commas.
+  const csvDownload = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'CSV' }).click();
+  const csv = await csvDownload;
+  expect(csv.suggestedFilename()).toMatch(/^Term fees \d{4}-\d{2}-\d{2}\.csv$/);
+  const csvLines = (await readFile(await csv.path(), 'utf8')).split('\r\n');
+  expect(csvLines[0]).toBe(`${String.fromCharCode(0xfeff)}Term fees`);
+  const csvHeader = csvLines.indexOf('Fee item,Expected,Collected,Outstanding,Collection rate');
+  expect(csvHeader).toBeGreaterThan(0);
+  expect(csvLines[csvHeader + 1]).toMatch(/^[^,]+,-?\d+\.\d{2},/);
+  expect(csvLines.some((line) => line.startsWith('Total,'))).toBe(true);
+
   // Rule 13: the print and the export go up to be logged.
   await expect
     .poll(async () =>
@@ -105,6 +117,7 @@ test('an Admin opens Term fees on an office PC, prints it and exports it to Exce
     .toEqual([
       { report: 'term-fees', kind: 'print', status: 'accepted' },
       { report: 'term-fees', kind: 'excel', status: 'accepted' },
+      { report: 'term-fees', kind: 'csv', status: 'accepted' },
     ]);
   await page.context().close();
 });

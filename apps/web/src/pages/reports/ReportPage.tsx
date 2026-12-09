@@ -11,7 +11,8 @@ import {
   type ReportTable,
   type ReportView,
 } from '@divhelp/reports';
-import { ChevronLeft, FileDown, FileSpreadsheet, Printer, Share2 } from 'lucide-react';
+import type { ExportKind } from '@divhelp/shared';
+import { ChevronLeft, FileDown, FileSpreadsheet, FileText, Printer, Share2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import type { LocalData } from '../../local/browser.js';
@@ -99,7 +100,7 @@ function Report({
   const [options, setOptions] = useState<ReportOptions | null>(null);
   const [view, setView] = useState<ReportView | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  const [busy, setBusy] = useState<'print' | 'pdf' | 'excel' | null>(null);
+  const [busy, setBusy] = useState<ExportKind | null>(null);
   const [round, setRound] = useState(0);
   const source = useMemo(() => (local === null ? null : localReportSource(local.db)), [local]);
 
@@ -150,7 +151,7 @@ function Report({
 
   /** Rule 13: the export is recorded first, so no file leaves unlogged. */
   const logged = useCallback(
-    async (shown: ReportView, kind: 'print' | 'pdf' | 'excel') => {
+    async (shown: ReportView, kind: ExportKind) => {
       const shows = [shown.period, ...shown.filters].filter(Boolean).join(' · ').slice(0, 300);
       const record = {
         shows,
@@ -167,7 +168,7 @@ function Report({
   const school = async (): Promise<School> =>
     local !== null ? schoolDetails(local.db) : officeSchool(options as ReportOptions);
 
-  async function act(kind: 'print' | 'pdf' | 'excel') {
+  async function act(kind: ExportKind) {
     if (view === null || (local === null && options === null)) return;
     setBusy(kind);
     try {
@@ -185,6 +186,9 @@ function Report({
       } else if (kind === 'excel') {
         const { downloadReport } = await import('../../print/report-excel.js');
         await downloadReport(view, today);
+      } else if (kind === 'csv') {
+        const { downloadReportCsv } = await import('../../print/report-csv.js');
+        downloadReportCsv(view, today);
       } else {
         const { reportPdf } = await import('../../print/report-pdf.js');
         const blob = await reportPdf(view, await school(), printedBy);
@@ -246,6 +250,16 @@ function Report({
           >
             <FileSpreadsheet className="icon" strokeWidth={1.5} aria-hidden />
             Excel
+          </Button>
+          <Button
+            variant="secondary"
+            onClick={() => void act('csv')}
+            busy={busy === 'csv'}
+            busyLabel="Making the file…"
+            disabled={view === null}
+          >
+            <FileText className="icon" strokeWidth={1.5} aria-hidden />
+            CSV
           </Button>
         </div>
       </div>
