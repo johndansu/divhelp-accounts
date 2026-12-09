@@ -102,7 +102,8 @@ export const ledgerEntries = pgTable(
       'ledger_entries_sign',
       sql`(${t.entryType} IN ('charge', 'credit_transfer_out', 'refund') AND ${t.amountKobo} > 0)
         OR (${t.entryType} IN ('discount', 'payment', 'credit_transfer_in', 'write_off') AND ${t.amountKobo} < 0)
-        OR (${t.entryType} = 'reversal' AND ${t.amountKobo} <> 0)`,
+        OR (${t.entryType} = 'reversal' AND ${t.amountKobo} <> 0)
+        OR (${t.entryType}::text = 'opening_balance' AND ${t.amountKobo} <> 0 AND ${t.feeItemId} IS NULL)`,
     ),
     check(
       'ledger_entries_reversal_link',

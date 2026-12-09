@@ -15,6 +15,7 @@ import {
   useMessages,
 } from '../ui/index.js';
 import { formatMoment } from '../ui/dates.js';
+import { ImportWaiting } from './proprietor/ImportConfirmScreen.js';
 
 type Decision = { readonly item: ApprovalItem; readonly approve: boolean };
 
@@ -197,6 +198,7 @@ export function ApprovalsPage() {
           )}
         </section>
       )}
+      {person?.role === 'proprietor' && <ImportWaiting />}
       {person?.role === 'proprietor' && (
         <Link to="/approvals/thresholds" className="btn btn--quiet">
           <SlidersHorizontal className="icon" strokeWidth={1.5} aria-hidden />

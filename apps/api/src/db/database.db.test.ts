@@ -63,8 +63,9 @@ describe('migrations', () => {
     );
     expect(rows.map((row) => row.table_name)).toEqual(expected);
     // 51 from step 03, sessions (step 04), four sync tables (step 05), field_edits (step 07),
-    // payslip_adjustments and payroll_remittances (step 11), schools and previous_admission_numbers (7 Dec 2026)
-    expect(expected).toHaveLength(61);
+    // payslip_adjustments and payroll_remittances (step 11), schools and previous_admission_numbers (7 Dec 2026),
+    // import_runs, import_files and import_mappings (step 16)
+    expect(expected).toHaveLength(64);
   });
 
   it('do nothing when run again', async () => {

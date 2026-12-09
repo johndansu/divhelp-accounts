@@ -24,6 +24,8 @@ export interface Allocation {
 
 export interface ChargeAllocation {
   readonly entryId: string;
+  /** A fee charge, or what was owed in the old system (paid off first, rules §2). */
+  readonly entryType: 'charge' | 'opening_balance';
   readonly termId: string;
   readonly feeItemId: string | null;
   /** The charge less its own discounts. */
@@ -68,11 +70,16 @@ export function allocate(input: AllocationInput): AllocationResult {
     (entry.feeItemId ? input.feeItemPriority.get(entry.feeItemId) : undefined) ??
     Number.MAX_SAFE_INTEGER;
 
-  // Rules §6: oldest term first, then item priority, then bill order.
+  // An opening balance owed is older than every term the app knows (rules §2).
+  const isOpeningDebt = (entry: LedgerEntry): boolean =>
+    entry.entryType === 'opening_balance' && entry.amountKobo > 0n;
+
+  // Rules §6: opening balance, then oldest term first, then item priority, then bill order.
   const charges: Slot[] = live
-    .filter((entry) => entry.entryType === 'charge')
+    .filter((entry) => entry.entryType === 'charge' || isOpeningDebt(entry))
     .sort(
       (a, b) =>
+        (isOpeningDebt(b) ? 1 : 0) - (isOpeningDebt(a) ? 1 : 0) ||
         rankOf(a.termId) - rankOf(b.termId) ||
         priorityOf(a) - priorityOf(b) ||
         (a.lineOrder ?? Number.MAX_SAFE_INTEGER) - (b.lineOrder ?? Number.MAX_SAFE_INTEGER) ||
@@ -88,6 +95,7 @@ export function allocate(input: AllocationInput): AllocationResult {
     for (const charge of charges) {
       if (
         remaining > 0n &&
+        charge.entry.entryType === 'charge' &&
         charge.entry.termId === discount.termId &&
         charge.entry.feeItemId === discount.feeItemId
       ) {
@@ -101,7 +109,10 @@ export function allocate(input: AllocationInput): AllocationResult {
   const netOf = new Map(charges.map((charge) => [charge.entry.id, charge.left]));
 
   for (const entry of live) {
-    if (FUND_TYPES.has(entry.entryType)) funds.push({ entry, left: -entry.amountKobo });
+    // Opening credit is credit like any other (rules §7).
+    const openingCredit = entry.entryType === 'opening_balance' && entry.amountKobo < 0n;
+    if (FUND_TYPES.has(entry.entryType) || openingCredit)
+      funds.push({ entry, left: -entry.amountKobo });
   }
   // Oldest money first, so each payment's allocation reads in date order.
   funds.sort(
@@ -134,6 +145,7 @@ export function allocate(input: AllocationInput): AllocationResult {
       const netKobo = netOf.get(entry.id) as bigint;
       return {
         entryId: entry.id,
+        entryType: entry.entryType === 'charge' ? 'charge' : 'opening_balance',
         termId: entry.termId,
         feeItemId: entry.feeItemId ?? null,
         netKobo,

@@ -372,6 +372,8 @@ const PROPRIETOR_MAY = [
   'PUT /settings/approval-thresholds',
   'POST /staff/:id/private',
   'POST /reports/:id/export',
+  // docs/07 §8: the Proprietor confirms the import from the old system.
+  'POST /import/confirm',
 ];
 
 describe('no write endpoint is reachable from the Proprietor except approvals and thresholds', () => {

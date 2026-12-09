@@ -10,3 +10,4 @@ export * from './payroll.js';
 export * from './inventory.js';
 export * from './settings.js';
 export * from './sync.js';
+export * from './import.js';

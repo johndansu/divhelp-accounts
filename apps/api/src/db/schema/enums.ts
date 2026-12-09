@@ -64,7 +64,18 @@ export const entryType = pgEnum('entry_type', [
   'refund',
   'write_off',
   'reversal',
+  // What a student owed or had as credit in the old system (rules §2, John, 9 Dec 2026).
+  'opening_balance',
 ]);
+
+/** docs/02 §12: the import from the old system. */
+export const importRunStatus = pgEnum('import_run_status', [
+  'staging',
+  'admin_signed',
+  'signed_off',
+  'discarded',
+]);
+export const importFileKind = pgEnum('import_file_kind', ['students', 'discounts', 'balances']);
 
 export const paymentMethod = pgEnum('payment_method', ['bank_transfer', 'cash', 'pos']);
 

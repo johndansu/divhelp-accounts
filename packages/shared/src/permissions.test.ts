@@ -69,6 +69,8 @@ const DOC: readonly [Action, string, string, string][] = [
   ['settings.approval_thresholds', '✗', '✗', '✓'],
   ['user.manage', '✗', '✓', '✗'],
   ['device.manage', '✗', '✓', '✗'],
+  ['import.run', '✗', '✓', '✗'],
+  ['import.confirm', '✗', '✗', '✓'],
 ];
 
 /** An "A" for an Admin means they can also ask; the Proprietor "changes nothing directly". */

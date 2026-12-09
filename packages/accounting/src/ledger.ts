@@ -10,7 +10,9 @@ export type EntryType =
   | 'credit_transfer_in'
   | 'refund'
   | 'write_off'
-  | 'reversal';
+  | 'reversal'
+  /** What the student owed (+) or had as credit (−) in the old system (John, 9 Dec 2026). */
+  | 'opening_balance';
 
 /**
  * One row of ledger_entries for one student, with only the fields the rules need.
@@ -39,7 +41,7 @@ export interface LedgerEntry {
 /** An entry the app is about to save: the device adds the UUIDv7 id. */
 export type LedgerEntryDraft = Omit<LedgerEntry, 'id'>;
 
-const SIGN: Record<Exclude<EntryType, 'reversal'>, 1n | -1n> = {
+const SIGN: Record<Exclude<EntryType, 'reversal' | 'opening_balance'>, 1n | -1n> = {
   charge: 1n,
   discount: -1n,
   payment: -1n,
@@ -64,6 +66,11 @@ export function assertEntrySign(entry: LedgerEntryDraft, original?: LedgerEntry)
     if (entry.amountKobo !== -original.amountKobo) {
       throw new RangeError('A reversal must be the exact opposite of the entry it reverses.');
     }
+    return;
+  }
+  if (entry.entryType === 'opening_balance') {
+    // Either sign: owed or credit. It is the whole old balance, never one fee item's.
+    if (entry.feeItemId) throw new RangeError('An opening balance has no fee item.');
     return;
   }
   const positive = entry.amountKobo > 0n;

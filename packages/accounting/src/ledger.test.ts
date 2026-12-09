@@ -75,6 +75,23 @@ describe('assertEntrySign', () => {
     );
   });
 
+  it('accepts an opening balance of either sign, with no fee item (John, 9 Dec 2026)', () => {
+    expect(() =>
+      assertEntrySign(entry({ entryType: 'opening_balance', amountKobo: 100n })),
+    ).not.toThrow();
+    expect(() =>
+      assertEntrySign(entry({ entryType: 'opening_balance', amountKobo: -100n })),
+    ).not.toThrow();
+    expect(() =>
+      assertEntrySign(
+        entry({ entryType: 'opening_balance', amountKobo: 100n, feeItemId: 'tuition' }),
+      ),
+    ).toThrow(RangeError);
+    expect(() => assertEntrySign(entry({ entryType: 'opening_balance', amountKobo: 0n }))).toThrow(
+      RangeError,
+    );
+  });
+
   it('refuses a zero amount', () => {
     expect(() => assertEntrySign(entry({ entryType: 'charge', amountKobo: 0n }))).toThrow(
       RangeError,

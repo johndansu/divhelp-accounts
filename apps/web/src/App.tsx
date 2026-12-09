@@ -94,6 +94,7 @@ const ThresholdsSetupPage = page(
   () => import('./pages/setup/ThresholdsSetupPage.js'),
   'ThresholdsSetupPage',
 );
+const ImportSetupPage = page(() => import('./pages/setup/ImportSetupPage.js'), 'ImportSetupPage');
 const ApprovalsPage = page(() => import('./pages/ApprovalsPage.js'), 'ApprovalsPage');
 const OverviewPage = page(
   () => import('./pages/proprietor/OverviewPage.js'),
@@ -104,6 +105,11 @@ const ClassPage = page(() => import('./pages/proprietor/DrillPages.js'), 'ClassP
 const FigurePage = page(() => import('./pages/proprietor/DrillPages.js'), 'FigurePage', false);
 const SearchPage = page(() => import('./pages/proprietor/SearchPages.js'), 'SearchPage', false);
 const StudentPage = page(() => import('./pages/proprietor/SearchPages.js'), 'StudentPage', false);
+const ImportConfirmScreen = page(
+  () => import('./pages/proprietor/ImportConfirmScreen.js'),
+  'ImportConfirmScreen',
+  false,
+);
 const ProprietorThresholds = page(
   () => import('./pages/proprietor/ThresholdsScreen.js'),
   'ProprietorThresholds',
@@ -216,6 +222,7 @@ function Built({ screen }: { screen: Screen }) {
   if (screen.path === '/search') return <SearchPage />;
   if (screen.path === '/search/:id') return <StudentPage />;
   if (screen.path === '/approvals/thresholds') return <ProprietorThresholds />;
+  if (screen.path === '/approvals/import') return <ImportConfirmScreen />;
   if (screen.path === '/reports') return <ReportsHome />;
   if (screen.path === '/reports/:id') return <ReportPage />;
   return <Placeholder screen={screen} />;
@@ -230,6 +237,7 @@ const SETUP_BUILT: Record<string, () => ReactNode> = {
   '/setup/asset-categories': () => <AssetCategoriesSetupPage />,
   '/setup/people': () => <PeopleSetupPage />,
   '/setup/thresholds': () => <ThresholdsSetupPage />,
+  '/setup/import': () => <ImportSetupPage />,
 };
 
 function AdminOnly({ children }: { children: ReactNode }) {
