@@ -21,7 +21,7 @@ function Part({ part }: { part: PaperPart }) {
   }
   if (part.kind === 'amount') {
     return (
-      <div className="stack">
+      <div className="stack stack--tight">
         <div className={part.grey === true ? 'sheet__amount sheet__grey' : 'sheet__amount'}>
           <span>{part.label}</span>
           <span className="money">{part.amount}</span>

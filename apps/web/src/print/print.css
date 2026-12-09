@@ -45,10 +45,15 @@
   }
 }
 
+/* Spaced so a receipt with a few lines paid towards fits one A4 page, as its PDF does. */
 .sheet {
   position: relative;
   display: grid;
-  gap: var(--space-6);
+  gap: var(--space-4);
+}
+
+.sheet p {
+  margin: 0;
 }
 
 .sheet__head {
@@ -116,6 +121,11 @@
 
 .sheet__amount .money {
   font-size: 20pt;
+}
+
+/* The balance after, under the amount: body size, as in the PDF. */
+.sheet__amount.sheet__grey .money {
+  font-size: inherit;
 }
 
 .sheet__table {

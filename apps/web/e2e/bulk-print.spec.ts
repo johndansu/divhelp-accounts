@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { PDFDocument } from 'pdf-lib';
 import { fixtures } from './office-pc.js';
 import { accountantAtPc, fitsWidth, localRows, shot, targetsAreBigEnough } from './ui.js';
 
@@ -14,9 +15,12 @@ interface Printed {
   readonly text: string;
 }
 
-/** The printer records what reached it, sheet by sheet, instead of opening a dialog. */
-async function stubPrinter(page: Page) {
-  await page.evaluate(() => {
+/**
+ * The printer records what reached it, sheet by sheet, instead of opening a dialog. With
+ * `keep`, the papers stay ready to print until the test lets them go (see printedPages).
+ */
+async function stubPrinter(page: Page, keep = false) {
+  await page.evaluate((keep) => {
     const record = window as unknown as { printed: Printed[] };
     record.printed = [];
     window.print = () => {
@@ -27,9 +31,16 @@ async function stubPrinter(page: Page) {
         ),
         text: area?.textContent ?? '',
       });
-      window.dispatchEvent(new Event('afterprint'));
+      if (!keep) window.dispatchEvent(new Event('afterprint'));
     };
-  });
+  }, keep);
+}
+
+/** The pages a real printer would use: Chromium's own print, A4 with print.css margins. */
+async function printedPages(page: Page): Promise<number> {
+  const pdf = await page.pdf({ preferCSSPageSize: true });
+  await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+  return (await PDFDocument.load(pdf)).getPageCount();
 }
 
 /** The next print job: printing waits for the sheets to be read and the fonts to load. */
@@ -107,6 +118,8 @@ test('breakdowns for parents: from Debtors, a class, and the student account', a
 });
 
 test('bills for every class, and the receipts recorded on a day', async ({ browser }) => {
+  // Every class's bills, then a day's receipts printed for real to count the pages.
+  test.setTimeout(120_000);
   const page = await accountantAtPc(browser, f.pcs.P.token, f.ada);
   await readyPc(page);
 
@@ -144,7 +157,7 @@ test('bills for every class, and the receipts recorded on a day', async ({ brows
   const [day, count] = Object.entries(byDay).sort((a, b) => b[1] - a[1])[0]!;
 
   await page.getByRole('link', { name: 'Money' }).click();
-  await stubPrinter(page);
+  await stubPrinter(page, true);
   await page.getByRole('button', { name: 'Print receipts for a day' }).click();
   const dialog = page.getByRole('dialog', { name: 'Print receipts for a day' });
   await dialog.getByLabel('Day recorded').fill('2020-01-01');
@@ -157,6 +170,33 @@ test('bills for every class, and the receipts recorded on a day', async ({ brows
   expect(receipts.sheets).toHaveLength(count);
   const numbers = receipts.sheets.map((sheet) => sheet.replace('Receipt ', ''));
   expect(numbers).toEqual([...numbers].sort());
+  // Each receipt, with its lines paid towards and the amount in words, fits one A4 page.
+  expect(await printedPages(page)).toBe(count);
   await expect(dialog).toBeHidden();
+  await page.context().close();
+});
+
+test('a receipt that paid several items prints on one A4 page', async ({ browser }) => {
+  const page = await accountantAtPc(browser, f.pcs.P.token, f.ada);
+  await readyPc(page);
+  // A Grade 3 payment that paid four items: with the amount in words and the lines paid
+  // towards, its last line once fell onto a second sheet (docs/10).
+  const [payer] = await localRows<{ id: string }>(
+    page,
+    `SELECT p.student_id AS id FROM payments p JOIN students s ON s.id = p.student_id
+      JOIN classes c ON c.id = s.class_id WHERE c.name = 'Grade 3'
+      ORDER BY p.amount_kobo % 100 DESC, p.posted_on DESC LIMIT 1`,
+  );
+  await page.goto(`/students/${payer!.id}`);
+  await page
+    .getByRole('button', { name: /^Receipt .*: print or save$/ })
+    .first()
+    .click();
+  const receipt = page.getByRole('dialog', { name: 'Receipt' });
+  await stubPrinter(page, true);
+  await receipt.getByRole('button', { name: 'Print receipt' }).click();
+  const printed = await nextPrint(page, 0);
+  expect(printed.text).toContain('Paid towards');
+  expect(await printedPages(page)).toBe(1);
   await page.context().close();
 });
