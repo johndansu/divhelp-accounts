@@ -152,6 +152,8 @@ export const POLICY = {
   'report.view': rule('View and export reports', YES_YES_YES, { logged: true }),
   'audit_log.view': rule('View the audit log', ['no', 'yes', 'yes']),
   'fee_item.manage': rule('Fee items, amounts and priorities', NO_YES_NO),
+  // John, 9 Dec 2026: rename and add classes, and move students between them.
+  'class.manage': rule('Classes, promotion order, and moving students between classes', NO_YES_NO),
   'term.manage': rule('Start a new term, promote students, close a term', NO_YES_NO),
   'settings.school': rule('School settings (letterhead, bank details on bills)', NO_YES_NO),
   'settings.approval_thresholds': rule('Approval thresholds', ['no', 'no', 'yes']),

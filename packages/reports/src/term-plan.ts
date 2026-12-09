@@ -5,6 +5,7 @@ import {
   formatBillNo,
   postedLines,
   promoteStudents,
+  studentsWithoutArm,
   type Bill,
   type BillSources,
   type FeeItemKind,
@@ -106,7 +107,9 @@ export async function planTermStart(source: ReportSource, termId: string): Promi
         };
 
   const [classRows, studentRows, billed] = await Promise.all([
-    source.all(`SELECT id, name, arm, level_order, next_class_id, school_id FROM classes`),
+    source.all(
+      `SELECT id, name, arm, level_order, next_class_id, school_id, is_active FROM classes`,
+    ),
     source.all(
       `SELECT id, class_id, status, first_name, last_name, admission_no FROM students
         WHERE status = 'active'`,
@@ -120,6 +123,9 @@ export async function planTermStart(source: ReportSource, termId: string): Promi
     name: className(item.name, item.arm),
     levelOrder: Number(item.level_order ?? 0),
     arm: text(item.arm),
+    rawName: text(item.name),
+    rawArm: textOrNull(item.arm),
+    isActive: flag(item.is_active),
   }));
   const classOrder = new Map(
     [...classes]
@@ -134,6 +140,20 @@ export async function planTermStart(source: ReportSource, termId: string): Promi
     name: `${text(item.first_name)} ${text(item.last_name)}`,
     admissionNo: text(item.admission_no),
   }));
+
+  // Rules §9 (John, 9 Dec 2026): students in a class with no arm at a level that has arms
+  // (the combined Year 10) are moved to an arm first, so no bill uses the wrong class.
+  const unsorted = studentsWithoutArm(
+    active,
+    classes.map((item) => ({ ...item, name: item.rawName, arm: item.rawArm })),
+  );
+  if (unsorted.length > 0) {
+    const total = unsorted.reduce((sum, item) => sum + item.students, 0);
+    const where = unsorted.map((item) => nameOf.get(item.classId) as string).join(' and ');
+    throw new PlanRefused(
+      `${total} ${total === 1 ? 'student' : 'students'} in ${where} ${total === 1 ? 'has' : 'have'} no arm yet. Move them to an arm in Setup, Classes, then start the term.`,
+    );
+  }
 
   // Rules §9 step 3: only at the start of First Term.
   let promotions: Promotion[] = [];

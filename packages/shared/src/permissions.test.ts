@@ -69,6 +69,7 @@ const DOC: readonly [Action, string, string, string][] = [
   ['settings.approval_thresholds', '✗', '✗', '✓'],
   ['user.manage', '✗', '✓', '✗'],
   ['device.manage', '✗', '✓', '✗'],
+  ['class.manage', '✗', '✓', '✗'],
   ['import.run', '✗', '✓', '✗'],
   ['import.confirm', '✗', '✗', '✓'],
 ];

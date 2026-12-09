@@ -30,6 +30,7 @@ export {
 export * from './approvals.js';
 export * from './import.js';
 export * from './billing.js';
+export * from './classes.js';
 export * from './dashboard.js';
 export * from './payroll.js';
 export * from './stock.js';

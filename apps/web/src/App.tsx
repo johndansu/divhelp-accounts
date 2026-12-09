@@ -94,6 +94,10 @@ const ThresholdsSetupPage = page(
   () => import('./pages/setup/ThresholdsSetupPage.js'),
   'ThresholdsSetupPage',
 );
+const ClassesSetupPage = page(
+  () => import('./pages/setup/ClassesSetupPage.js'),
+  'ClassesSetupPage',
+);
 const ImportSetupPage = page(() => import('./pages/setup/ImportSetupPage.js'), 'ImportSetupPage');
 const ApprovalsPage = page(() => import('./pages/ApprovalsPage.js'), 'ApprovalsPage');
 const OverviewPage = page(
@@ -230,6 +234,7 @@ function Built({ screen }: { screen: Screen }) {
 
 const SETUP_BUILT: Record<string, () => ReactNode> = {
   '/setup/terms': () => <TermsSetupPage />,
+  '/setup/classes': () => <ClassesSetupPage />,
   '/setup/fees': () => <FeesSetupPage />,
   '/setup/discounts': () => <DiscountTypesPage />,
   '/setup/pay': () => <PaySetupPage />,
