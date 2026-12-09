@@ -269,7 +269,7 @@ export const SCREENS: readonly Screen[] = [
 export const SETUP_PAGES: readonly (Screen & { readonly note?: string })[] = [
   ['school', 'School details and letterhead', null],
   ['terms', 'Sessions and terms', by('09')],
-  ['classes', 'Classes and promotion order', null],
+  ['classes', 'Classes and promotion order', by('16')],
   ['fees', 'Fee items and amounts per class', by('09')],
   ['discounts', 'Discount types', by('09')],
   ['money-accounts', 'Money accounts', null],
@@ -288,6 +288,7 @@ export const SETUP_PAGES: readonly (Screen & { readonly note?: string })[] = [
   roles: ADMIN,
   built: [
     'terms',
+    'classes',
     'fees',
     'discounts',
     'pay',
