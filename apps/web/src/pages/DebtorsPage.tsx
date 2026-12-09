@@ -1,4 +1,4 @@
-import { canStart, formatNaira, kobo } from '@divhelp/shared';
+import { canStart, formatNaira, kobo, type ExportKind } from '@divhelp/shared';
 import { Download, FileText, Printer } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router';
@@ -21,7 +21,7 @@ import {
 import { SaveRefused } from '../local/payments.js';
 import { schoolDetails, studentSchools } from '../local/receipts.js';
 import { studentAccounts } from '../local/students.js';
-import { downloadDebtors } from '../print/debtors-excel.js';
+import { downloadDebtors, downloadDebtorsCsv } from '../print/debtors-excel.js';
 import { usePrintMany } from '../print/PrintArea.js';
 import { BreakdownSheet, DebtorsSheet } from '../print/sheets.js';
 import { useSession } from '../session/session.js';
@@ -81,7 +81,7 @@ function DebtorsScreen({ local }: { local: LocalData }) {
   const [minText, setMinText] = useState(params.get('min') ?? '');
   const [minProblem, setMinProblem] = useState<string | null>(null);
   const [writingOff, setWritingOff] = useState<Debtor | null>(null);
-  const [exporting, setExporting] = useState(false);
+  const [exporting, setExporting] = useState<'excel' | 'csv' | null>(null);
   const { area, busy, printMany } = usePrintMany();
   const { notify } = useMessages();
 
@@ -167,8 +167,8 @@ function DebtorsScreen({ local }: { local: LocalData }) {
       ));
     });
 
-  async function exportList() {
-    setExporting(true);
+  async function exportList(kind: Extract<ExportKind, 'excel' | 'csv'>) {
+    setExporting(kind);
     try {
       // Rule 13: logged first, so no file leaves the PC unlogged.
       await local.recordExport({
@@ -176,21 +176,24 @@ function DebtorsScreen({ local }: { local: LocalData }) {
         shows: words,
         rowCount: shown.length,
         totalKobo: totals.totalKobo.toString(),
-        kind: 'excel',
+        kind,
       });
     } catch {
       notify('The export could not be recorded on this PC, so no file was made. Try again.', {
         tone: 'error',
       });
-      setExporting(false);
+      setExporting(null);
       return;
     }
     try {
-      await downloadDebtors(shown, words, totals.totalKobo, todayIso());
+      if (kind === 'csv') downloadDebtorsCsv(shown, words, totals.totalKobo, todayIso());
+      else await downloadDebtors(shown, words, totals.totalKobo, todayIso());
     } catch {
-      notify('The Excel file could not be made. Try again.', { tone: 'error' });
+      notify(`The ${kind === 'csv' ? 'CSV' : 'Excel'} file could not be made. Try again.`, {
+        tone: 'error',
+      });
     } finally {
-      setExporting(false);
+      setExporting(null);
     }
   }
 
@@ -222,12 +225,21 @@ function DebtorsScreen({ local }: { local: LocalData }) {
         <div className="row">
           <Button
             icon={Download}
-            disabled={shown.length === 0}
-            busy={exporting}
+            disabled={shown.length === 0 || (exporting !== null && exporting !== 'excel')}
+            busy={exporting === 'excel'}
             busyLabel="Making the file…"
-            onClick={() => void exportList()}
+            onClick={() => void exportList('excel')}
           >
             Export to Excel
+          </Button>
+          <Button
+            icon={Download}
+            disabled={shown.length === 0 || (exporting !== null && exporting !== 'csv')}
+            busy={exporting === 'csv'}
+            busyLabel="Making the file…"
+            onClick={() => void exportList('csv')}
+          >
+            Export to CSV
           </Button>
           <Button
             icon={FileText}

@@ -1,6 +1,7 @@
-import { kobo, nairaForSpreadsheet } from '@divhelp/shared';
+import { kobo, nairaForSpreadsheet, nairaPlain } from '@divhelp/shared';
 import type { Cell, SheetData } from 'write-excel-file/browser';
 import type { Debtor } from '../local/debtors.js';
+import { csvNumber, downloadCsv, type CsvCell } from './csv.js';
 
 // docs/04 A5 Export to Excel (John, 5 Dec 2026: write-excel-file). Amounts are numbers, so
 // the file adds up in Excel; admission numbers and phones stay text, so Excel keeps them as
@@ -86,4 +87,36 @@ export async function downloadDebtors(
       { width: 16 },
     ],
   }).toFile(`Debtors ${today}.xlsx`);
+}
+
+/** The same list as CSV (John, 9 Dec 2026): amounts "115000.50", dates 2026-10-01. */
+export function debtorCsv(rows: readonly Debtor[], shows: string, totalKobo: bigint): CsvCell[][] {
+  const money = (amount: bigint) => csvNumber(nairaPlain(kobo(amount)));
+  return [
+    ['Debtors'],
+    [`Showing: ${shows}`],
+    [],
+    HEADERS,
+    ...rows.map((row) => [
+      row.name,
+      row.admissionNo,
+      row.className,
+      row.left ? 'Yes' : '',
+      money(row.owedKobo),
+      money(row.arrearsKobo),
+      row.lastPaymentOn ?? '',
+      row.guardianPhone ?? '',
+    ]),
+    ['Total', '', '', '', money(totalKobo)],
+  ];
+}
+
+/** "Debtors 2026-11-30.csv", made in the browser. */
+export function downloadDebtorsCsv(
+  rows: readonly Debtor[],
+  shows: string,
+  totalKobo: bigint,
+  today: string,
+): void {
+  downloadCsv(debtorCsv(rows, shows, totalKobo), `Debtors ${today}.csv`);
 }

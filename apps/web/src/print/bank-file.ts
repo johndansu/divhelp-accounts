@@ -1,5 +1,6 @@
 import { kobo, nairaForSpreadsheet, nairaPlain, type BankScheduleField } from '@divhelp/shared';
 import type { Cell, SheetData } from 'write-excel-file/browser';
+import { downloadText } from './csv.js';
 
 // The bank payment schedule (John, 6 Dec 2026): one row per person paid, in the columns and
 // with the headings an Admin set in Setup, so it matches the bank's upload form.
@@ -104,14 +105,9 @@ export function bankSheet(schedule: BankSchedule): SheetData {
 const fileName = (month: string, extension: string) =>
   `Bank schedule ${narrationFor(month).replace('Salary ', '')}.${extension}`;
 
+/** No byte order mark here: a bank's upload page may refuse one. */
 export function downloadBankCsv(schedule: BankSchedule): void {
-  const blob = new Blob([bankCsv(schedule)], { type: 'text/csv;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = fileName(schedule.month, 'csv');
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  downloadText(bankCsv(schedule), fileName(schedule.month, 'csv'), 'text/csv;charset=utf-8');
 }
 
 export async function downloadBankExcel(schedule: BankSchedule): Promise<void> {

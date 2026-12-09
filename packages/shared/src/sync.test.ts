@@ -45,6 +45,10 @@ describe('export payload', () => {
     }
   });
 
+  it('takes a CSV download (John, 9 Dec 2026)', () => {
+    expect(recordExportPayload.parse({ ...good, kind: 'csv' })).toMatchObject({ kind: 'csv' });
+  });
+
   it('refuses a report it does not know, a part row or an amount below zero', () => {
     expect(recordExportPayload.safeParse({ ...good, report: 'salaries-private' }).success).toBe(
       false,

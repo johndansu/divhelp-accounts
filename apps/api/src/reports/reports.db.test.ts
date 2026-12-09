@@ -210,6 +210,20 @@ describe('who may open what (docs/09 §1)', () => {
     expect(rows[0].after).toMatchObject({ rowCount: 15, kind: 'pdf' });
   });
 
+  it('a CSV download is logged as CSV', async () => {
+    const reply = await proprietor.post('/reports/daily-collections/export', {
+      shows: 'First Term 2026/2027',
+      rowCount: 3,
+      totalKobo: '0',
+      kind: 'csv',
+    });
+    expect(reply.status).toBe(204);
+    const { rows } = await database.owner.query(
+      `SELECT after FROM audit_log WHERE action = 'export' AND entity_type = 'daily-collections'`,
+    );
+    expect(rows.map((row) => row.after.kind)).toEqual(['csv']);
+  });
+
   it('a report the role may not open is refused even when asked directly', async () => {
     await expect(
       runReport(
