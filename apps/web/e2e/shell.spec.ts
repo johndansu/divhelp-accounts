@@ -205,13 +205,16 @@ test.describe('an Admin', () => {
     await page.getByRole('link', { name: 'Setup' }).click();
     await expect(page.getByRole('heading', { name: 'Setup', level: 1 })).toBeVisible();
     await expect(
-      page.getByRole('link', { name: /Classes and promotion order\s*Not planned yet/ }),
+      page.getByRole('link', { name: /School details and letterhead\s*Not planned yet/ }),
     ).toBeVisible();
     await expect(
       page.getByRole('link', { name: 'Users and office PCs', exact: true }),
     ).toBeVisible();
     // Built pages say nothing more.
     await expect(page.getByRole('link', { name: 'Sessions and terms', exact: true })).toBeVisible();
+    await expect(
+      page.getByRole('link', { name: 'Classes and promotion order', exact: true }),
+    ).toBeVisible();
     await expect(
       page.getByRole('link', { name: 'Approval thresholds', exact: true }),
     ).toBeVisible();
