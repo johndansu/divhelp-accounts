@@ -85,6 +85,13 @@
       "when": 1796649030323,
       "tag": "0011_school_contacts",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796746459625,
+      "tag": "0012_print_details",
+      "breakpoints": true
     }
   ]
 }

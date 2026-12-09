@@ -195,6 +195,9 @@ export interface RunSlip {
   readonly staffNo: string;
   readonly fullName: string;
   readonly roleTitle: string;
+  /** For the payslip: the bank and the account's last 4 digits only (rule 14, docs/10). */
+  readonly bankName: string;
+  readonly bankLast4: string;
   /** Set once the server has stored it (after submission). */
   readonly payslipId: string | null;
   readonly daysEmployed: number;
@@ -348,6 +351,8 @@ async function workedOut(
       staffNo: text(person.staff_no),
       fullName: text(person.full_name),
       roleTitle: text(person.role_title),
+      bankName: text(person.bank_name),
+      bankLast4: text(person.bank_account_last4),
       payslipId: null,
       daysEmployed: payslip.daysEmployed,
       daysInMonth: payslip.daysInMonth,
@@ -401,6 +406,8 @@ async function storedSlips(
       staffNo: text(person?.staff_no),
       fullName: text(person?.full_name),
       roleTitle: text(person?.role_title),
+      bankName: text(person?.bank_name),
+      bankLast4: text(person?.bank_account_last4),
       payslipId: text(slip.id),
       daysEmployed: Number(slip.days_employed),
       daysInMonth: Number(slip.days_in_month),

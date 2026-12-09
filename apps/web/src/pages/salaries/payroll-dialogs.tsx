@@ -10,6 +10,7 @@ import {
   missingAccounts,
   type BankSchedule,
 } from '../../print/bank-file.js';
+import { payslipPaper } from '../../print/papers.js';
 import { PayslipSheet } from '../../print/sheets.js';
 import { api } from '../../session/api.js';
 import { formatDay, todayIso } from '../../ui/dates.js';
@@ -82,11 +83,10 @@ export function PayslipDialog({
   async function savePdf() {
     setSavingPdf(true);
     try {
-      const { payslipsPdf, saveFile } = await import('../../print/payslip-pdf.js');
-      saveFile(
-        await payslipsPdf([slip], month, school),
-        `Payslip ${slip.fullName} ${monthName(month)}.pdf`,
-      );
+      const { papersPdf, saveFile } = await import('../../print/paper-pdf.js');
+      const name = `Payslip ${slip.fullName} ${monthName(month)}`;
+      const { blob } = await papersPdf([payslipPaper(slip, month, school)], name);
+      saveFile(blob, `${name}.pdf`);
     } catch {
       notify('The PDF could not be made. Nothing has been lost; try again.', { tone: 'error' });
     } finally {

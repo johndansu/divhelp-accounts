@@ -56,6 +56,8 @@ function officeSchool(options: ReportOptions): School {
     phone,
     email,
     logoUrl: null,
+    banks: [],
+    billFooter: '',
   };
 }
 

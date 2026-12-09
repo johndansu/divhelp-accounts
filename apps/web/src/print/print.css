@@ -1,3 +1,19 @@
+/* The PDFs embed IBM Plex Sans; printouts use the same files, so the two look the same
+   (docs/10, John 8 Dec 2026). Loaded only when something is printed. */
+@font-face {
+  font-family: 'IBM Plex Sans';
+  font-weight: 400;
+  font-display: block;
+  src: url('./fonts/IBMPlexSans-Regular.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'IBM Plex Sans';
+  font-weight: 600;
+  font-display: block;
+  src: url('./fonts/IBMPlexSans-SemiBold.woff2') format('woff2');
+}
+
 /* docs/05 §8: A4 portrait, black and one grey, the body font at 11 pt, amounts right-aligned in
    tabular figures. Only tokens from tokens.css; print sizes are in points, as printers use. */
 
@@ -19,7 +35,7 @@
   .print-area {
     display: block;
     color: var(--ink);
-    font-family: var(--font-body);
+    font-family: var(--font-print);
     font-size: 11pt;
   }
 
@@ -167,15 +183,12 @@
 }
 
 /* The count sheet: a wide empty box to write in, tall enough for a pen. */
-.count-sheet td {
-  height: 24pt;
-}
-
-.count-sheet__box {
+.sheet__table .box {
   width: 30%;
 }
 
-.count-sheet td.count-sheet__box {
+.sheet__table td.box {
+  height: 24pt;
   border: var(--rule) solid var(--ink-3);
 }
 
@@ -259,4 +272,22 @@
 
 .sheet__section thead {
   display: table-header-group;
+}
+
+/* The shared paper template (docs/10). */
+.sheet__words {
+  margin: 0;
+  font-weight: 400;
+}
+
+.sheet__table tbody + tbody th,
+.sheet__table .sheet__group th {
+  padding-top: var(--space-3);
+  font-weight: 600;
+}
+
+.sheet__table .subtotal td,
+.sheet__table .subtotal th {
+  border-top: var(--rule) solid var(--ink);
+  font-weight: 600;
 }

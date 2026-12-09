@@ -18,6 +18,7 @@ beforeEach(async () => {
       school_name: 'Divhelp',
       address: 'The office address',
       phone: '0803 000 0000',
+      bill_footer_text: 'School resumes on 7 Sep 2026.',
     }),
     ...[PRIMARY_SCHOOL, COLLEGE].map((school) =>
       insertRow('schools', {
@@ -28,6 +29,20 @@ beforeEach(async () => {
         addresses: JSON.stringify(school.addresses),
         phone: school.phone,
         email: school.email,
+        // Each school's own account on its bills (docs/10, John 8 Dec 2026). One half-filled
+        // entry is left off rather than printed without a number.
+        bank_details: JSON.stringify(
+          school.id === COLLEGE.id
+            ? [
+                {
+                  bank: 'Access Bank',
+                  accountName: 'Div-Help College',
+                  accountNumber: '0123456789',
+                },
+                { bank: 'Zenith Bank', accountName: 'Div-Help College', accountNumber: '' },
+              ]
+            : [],
+        ),
         is_active: 1,
       }),
     ),
@@ -50,6 +65,8 @@ describe("a student's letterhead", () => {
       phone: '0701 631 1728',
       email: 'divhelpschools@gmail.com',
       logoUrl: logoPath('div-help-schools'),
+      banks: [],
+      billFooter: 'School resumes on 7 Sep 2026.',
     });
     expect(schools.get(id(21))).toMatchObject({
       name: 'Div-Help College',
@@ -58,6 +75,9 @@ describe("a student's letterhead", () => {
       phone: '0907 279 7985',
       email: 'divhelpcollege@gmail.com',
       logoUrl: '/logos/div-help-college.png',
+      banks: [
+        { bank: 'Access Bank', accountName: 'Div-Help College', accountNumber: '0123456789' },
+      ],
     });
     expect(contactLine(schools.get(id(21))!)).toBe('0907 279 7985 · divhelpcollege@gmail.com');
   });

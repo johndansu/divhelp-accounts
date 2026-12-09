@@ -205,11 +205,17 @@ export class StaffController {
 
   /** Left out: kept. Empty: cleared. Anything else is sealed before it reaches the database. */
   private sealed(input: StaffRequest) {
-    const out: Partial<Record<(typeof PRIVATE)[number], string | null>> = {};
+    const out: Partial<Record<(typeof PRIVATE)[number] | 'bankAccountLast4', string | null>> = {};
     for (const field of PRIVATE) {
       const value = input[field];
       if (value === undefined) continue;
       out[field] = value === '' ? null : this.box.seal(value);
+    }
+    // Payslips show the last 4 digits only (rule 14, docs/10): kept apart, in plain text.
+    const number = input.bankAccountNumber;
+    if (number !== undefined) {
+      const digits = number.replace(/\D/g, '');
+      out.bankAccountLast4 = digits === '' ? null : digits.slice(-4);
     }
     return out;
   }
