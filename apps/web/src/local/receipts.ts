@@ -1,4 +1,10 @@
-import { normalizeReference, sumKobo } from '@divhelp/accounting';
+import {
+  allocate,
+  normalizeReference,
+  sumKobo,
+  type EntryType,
+  type LedgerEntry,
+} from '@divhelp/accounting';
 import { logoPath } from '@divhelp/shared';
 import { wholeNumber, type LocalDb, type SqlValue } from './db.js';
 import { readMeta, utcText, writeMeta } from './schema.js';
@@ -106,6 +112,34 @@ export interface School {
   readonly email: string;
   /** The crest's address in the app, or null for papers that are the whole office's. */
   readonly logoUrl: string | null;
+  /** Where parents pay this school, printed on its bills (docs/10, John 8 Dec 2026). */
+  readonly banks: readonly BankDetail[];
+  /** The note at the foot of every bill, from school settings (docs/10 §2.1). */
+  readonly billFooter: string;
+}
+
+export interface BankDetail {
+  readonly bank: string;
+  readonly accountName: string;
+  readonly accountNumber: string;
+}
+
+function bankLines(value: unknown): BankDetail[] {
+  if (typeof value !== 'string' || value === '') return [];
+  try {
+    const parsed: unknown = JSON.parse(value);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((item): item is Record<string, unknown> => typeof item === 'object' && item !== null)
+      .map((item) => ({
+        bank: text(item.bank as SqlValue),
+        accountName: text(item.accountName as SqlValue),
+        accountNumber: text(item.accountNumber as SqlValue),
+      }))
+      .filter((item) => item.bank !== '' && item.accountNumber !== '');
+  } catch {
+    return [];
+  }
 }
 
 function addressLines(value: unknown): string[] {
@@ -121,7 +155,7 @@ function addressLines(value: unknown): string[] {
 /** The office's own letterhead, from Setup > School details: school-wide papers use it. */
 export async function schoolDetails(db: LocalDb): Promise<School> {
   const [school] = await db.all(
-    `SELECT school_name, address, phone, email FROM school_settings LIMIT 1`,
+    `SELECT school_name, address, phone, email, bill_footer_text FROM school_settings LIMIT 1`,
   );
   const address = text(school?.address);
   return {
@@ -131,6 +165,8 @@ export async function schoolDetails(db: LocalDb): Promise<School> {
     phone: text(school?.phone),
     email: text(school?.email),
     logoUrl: null,
+    banks: [],
+    billFooter: text(school?.bill_footer_text),
   };
 }
 
@@ -152,7 +188,8 @@ export async function studentSchools(
   const found = new Map<string, School>();
   if (studentIds.length === 0) return found;
   const rows = await db.all(
-    `SELECT st.id AS student_id, sc.name, sc.motto, sc.logo_key, sc.addresses, sc.phone, sc.email
+    `SELECT st.id AS student_id, sc.name, sc.motto, sc.logo_key, sc.addresses, sc.phone, sc.email,
+            sc.bank_details
        FROM students st
        JOIN classes c ON c.id = st.class_id
        JOIN schools sc ON sc.id = c.school_id
@@ -168,6 +205,8 @@ export async function studentSchools(
       phone: text(row.phone) || office.phone,
       email: text(row.email) || office.email,
       logoUrl: text(row.logo_key) === '' ? null : logoPath(text(row.logo_key)),
+      banks: bankLines(row.bank_details),
+      billFooter: office.billFooter,
     });
   }
   for (const id of studentIds) if (!found.has(id)) found.set(id, office);
@@ -198,6 +237,10 @@ export interface ReceiptData {
   readonly recordedAt: string;
   /** Rules §8: a reprinted receipt for a reversed payment is stamped VOID. */
   readonly void: boolean;
+  /** When and why it was reversed, printed under the amount (docs/10). */
+  readonly reversal: { readonly on: string; readonly reason: string } | null;
+  /** What this payment paid off (rules §6), item by item, and any credit kept (§7). */
+  readonly paidTowards: readonly { readonly label: string; readonly amountKobo: bigint }[];
 }
 
 export async function receiptData(db: LocalDb, paymentId: string): Promise<ReceiptData | null> {
@@ -205,7 +248,9 @@ export async function receiptData(db: LocalDb, paymentId: string): Promise<Recei
     `SELECT p.*, s.admission_no, s.first_name, s.middle_name, s.last_name,
             c.name AS class_name, c.arm, ma.name AS account_name, u.full_name AS recorded_by,
             e.term_id,
-            EXISTS (SELECT 1 FROM ledger_entries r WHERE r.reverses_entry_id = p.ledger_entry_id) AS reversed
+            EXISTS (SELECT 1 FROM ledger_entries r WHERE r.reverses_entry_id = p.ledger_entry_id) AS reversed,
+            (SELECT r.posted_on FROM ledger_entries r WHERE r.reverses_entry_id = p.ledger_entry_id) AS reversed_on,
+            (SELECT r.reason FROM ledger_entries r WHERE r.reverses_entry_id = p.ledger_entry_id) AS reversed_reason
        FROM payments p
        LEFT JOIN students s ON s.id = p.student_id
        LEFT JOIN classes c ON c.id = s.class_id
@@ -218,7 +263,8 @@ export async function receiptData(db: LocalDb, paymentId: string): Promise<Recei
   if (row === undefined) return null;
   // The account as it stood once this payment was saved: everything entered up to then.
   const entries = await db.all(
-    `SELECT amount_kobo FROM ledger_entries WHERE student_id = ? AND created_at <= ?`,
+    `SELECT id, term_id, entry_type, amount_kobo, posted_on, fee_item_id, reverses_entry_id
+       FROM ledger_entries WHERE student_id = ? AND created_at <= ?`,
     [text(row.student_id), text(row.created_at)],
   );
   return {
@@ -239,7 +285,74 @@ export async function receiptData(db: LocalDb, paymentId: string): Promise<Recei
     recordedBy: text(row.recorded_by),
     recordedAt: text(row.created_at),
     void: Number(row.reversed ?? 0) === 1,
+    reversal:
+      Number(row.reversed ?? 0) === 1
+        ? { on: text(row.reversed_on), reason: text(row.reversed_reason) }
+        : null,
+    paidTowards: await paidTowards(
+      db,
+      entries,
+      text(row.ledger_entry_id),
+      wholeNumber(row.amount_kobo ?? 0),
+    ),
   };
+}
+
+/**
+ * Rules §6 and §7: what a payment paid off, worked out from the account as it stood when it
+ * was saved, item by item ("Tuition, First Term 2026/2027"), and what was left as credit.
+ */
+async function paidTowards(
+  db: LocalDb,
+  rows: readonly Record<string, SqlValue>[],
+  paymentEntryId: string,
+  amountKobo: bigint,
+): Promise<{ label: string; amountKobo: bigint }[]> {
+  const [terms, items, lines] = await Promise.all([
+    db.all(`SELECT id FROM terms ORDER BY starts_on, id`),
+    db.all(`SELECT id, name, priority FROM fee_items`),
+    db.all(
+      `SELECT ledger_entry_id, description FROM bill_lines WHERE ledger_entry_id IN (${rows.map(() => '?').join(', ') || 'NULL'})`,
+      rows.map((row) => text(row.id)),
+    ),
+  ]);
+  const entries: LedgerEntry[] = rows.map((row) => ({
+    id: text(row.id),
+    termId: text(row.term_id),
+    entryType: text(row.entry_type) as EntryType,
+    amountKobo: wholeNumber(row.amount_kobo ?? 0),
+    postedOn: text(row.posted_on),
+    feeItemId: row.fee_item_id == null ? null : text(row.fee_item_id),
+    reversesEntryId: row.reverses_entry_id == null ? null : text(row.reverses_entry_id),
+  }));
+  const known = new Set(terms.map((term) => text(term.id)));
+  if (entries.some((entry) => !known.has(entry.termId))) return [];
+  const { allocations } = allocate({
+    entries,
+    termRank: new Map(terms.map((term, index) => [text(term.id), index])),
+    feeItemPriority: new Map(items.map((item) => [text(item.id), Number(item.priority ?? 999)])),
+  });
+  const byId = new Map(entries.map((entry) => [entry.id, entry]));
+  const itemName = new Map(items.map((item) => [text(item.id), text(item.name)]));
+  const lineName = new Map(
+    lines.map((line) => [text(line.ledger_entry_id), text(line.description)]),
+  );
+  const labels = new Map<string, string>();
+  const out: { label: string; amountKobo: bigint }[] = [];
+  for (const allocation of allocations) {
+    if (allocation.fromEntryId !== paymentEntryId) continue;
+    const charge = byId.get(allocation.toEntryId);
+    if (charge === undefined) continue;
+    if (!labels.has(charge.termId)) labels.set(charge.termId, await termLabel(db, charge.termId));
+    const name = lineName.get(charge.id) || itemName.get(charge.feeItemId ?? '') || 'Charge';
+    out.push({
+      label: `${name}, ${labels.get(charge.termId) ?? ''}`,
+      amountKobo: allocation.amountKobo,
+    });
+  }
+  const left = amountKobo - sumKobo(out.map((line) => line.amountKobo));
+  if (left > 0n) out.push({ label: 'Kept as credit', amountKobo: left });
+  return out;
 }
 
 /**

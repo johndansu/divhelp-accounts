@@ -193,6 +193,20 @@ export interface HistoryRow {
   readonly reverses: string | null;
 }
 
+export interface PrintedBill {
+  readonly billNo: string;
+  /** When it was made, and the day to pay by: the first day of the term (John, 8 Dec 2026). */
+  readonly issuedOn: string;
+  readonly payBy: string;
+  readonly lines: readonly {
+    readonly description: string;
+    readonly lineKind: 'charge' | 'discount';
+    readonly amountKobo: bigint;
+  }[];
+  readonly netKobo: bigint;
+  readonly broughtForwardKobo: bigint;
+}
+
 export interface StudentAccount {
   readonly id: string;
   readonly name: string;
@@ -204,6 +218,8 @@ export interface StudentAccount {
   readonly guardian: Guardian | null;
   readonly balanceKobo: bigint;
   readonly term: { readonly id: string; readonly label: string } | null;
+  /** This term's bill as posted, for the printed bill (docs/10 §2.1); null before it is made. */
+  readonly printedBill: PrintedBill | null;
   /** This term's bill: each charge after its own discounts, what is paid and what is left. */
   readonly bill: readonly BillLine[];
   /** Every entry, newest first (docs/04 A2). */
@@ -412,6 +428,39 @@ export async function studentAccount(
     `SELECT admission_no FROM previous_admission_numbers WHERE student_id = ? ORDER BY replaced_on`,
     [studentId],
   );
+  const [billRow] =
+    termId === null
+      ? []
+      : await db.all(
+          `SELECT b.id, b.bill_no, b.generated_at, b.created_at, b.net_kobo, b.brought_forward_kobo,
+                  t.starts_on
+             FROM bills b JOIN terms t ON t.id = b.term_id
+            WHERE b.student_id = ? AND b.term_id = ?`,
+          [studentId, termId],
+        );
+  // UUIDv7 ids keep the order the lines were posted in: the bill's own order.
+  const billLines =
+    billRow === undefined
+      ? []
+      : await db.all(
+          `SELECT description, line_kind, amount_kobo FROM bill_lines WHERE bill_id = ? ORDER BY id`,
+          [String(billRow.id)],
+        );
+  const printedBill: PrintedBill | null =
+    billRow === undefined
+      ? null
+      : {
+          billNo: text(billRow.bill_no),
+          issuedOn: (text(billRow.generated_at) || text(billRow.created_at)).slice(0, 10),
+          payBy: text(billRow.starts_on).slice(0, 10),
+          lines: billLines.map((line) => ({
+            description: text(line.description),
+            lineKind: text(line.line_kind) === 'discount' ? 'discount' : 'charge',
+            amountKobo: wholeNumber(line.amount_kobo ?? 0),
+          })),
+          netKobo: wholeNumber(billRow.net_kobo ?? 0),
+          broughtForwardKobo: wholeNumber(billRow.brought_forward_kobo ?? 0),
+        };
 
   return {
     id: studentId,
@@ -438,6 +487,7 @@ export async function studentAccount(
       termId === null
         ? null
         : { id: termId, label: labels.get(termId) ?? (await termLabel(db, termId)) },
+    printedBill,
     bill,
     history,
     owed,

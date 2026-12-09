@@ -69,6 +69,11 @@ export const schools = pgTable(
     // Each school's own, printed on its papers (John, 7 Dec 2026).
     phone: text('phone'),
     email: text('email'),
+    // Where parents pay, printed on this school's bills (docs/10, John 8 Dec 2026).
+    bankDetails: jsonb('bank_details')
+      .$type<{ bank: string; accountName: string; accountNumber: string }[]>()
+      .notNull()
+      .default([]),
     isActive: boolean('is_active').notNull().default(true),
   },
   (t) => [check('schools_logo_key', sql`${t.logoKey} ~ '^[a-z0-9]+(-[a-z0-9]+)*$'`)],

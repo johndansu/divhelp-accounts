@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { LocalDb } from '../local/db.js';
 import { receiptData, type ReceiptData } from '../local/receipts.js';
 import { Button, useMessages } from '../ui/index.js';
+import { receiptPaper } from './papers.js';
 import { usePrint } from './PrintArea.js';
 import { ReceiptSheet } from './sheets.js';
 
@@ -12,8 +13,8 @@ import { ReceiptSheet } from './sheets.js';
 const fileName = (receipt: ReceiptData) => `Receipt ${receipt.receiptNo}.pdf`;
 
 async function makePdf(receipt: ReceiptData): Promise<File> {
-  const { receiptPdf } = await import('./receipt-pdf.js');
-  const blob = await receiptPdf(receipt);
+  const { papersPdf } = await import('./paper-pdf.js');
+  const { blob } = await papersPdf([receiptPaper(receipt)], `Receipt ${receipt.receiptNo}`);
   return new File([blob], fileName(receipt), { type: 'application/pdf' });
 }
 

@@ -39,6 +39,9 @@ export const staff = pgTable('staff', {
   leftOn: isoDate('left_on'),
   bankName: text('bank_name'),
   bankAccountNumber: text('bank_account_number'),
+  // The last 4 digits, in plain text, for payslips printed on an office PC (docs/10, John
+  // 8 Dec 2026). The full number never leaves the server.
+  bankAccountLast4: text('bank_account_last4'),
   bankAccountName: text('bank_account_name'),
   pensionPin: text('pension_pin'),
   taxId: text('tax_id'),

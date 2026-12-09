@@ -1,0 +1,600 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`the papers (docs/10) > builds each template from the same parts, item by item > bill 1`] = `
+[
+  {
+    "kind": "facts",
+    "pairs": [
+      [
+        "Student",
+        "Chidera Okafor",
+      ],
+      [
+        "Admission number",
+        "DHS/2021/0061",
+      ],
+      [
+        "Class",
+        "Grade 3",
+      ],
+      [
+        "Parent or guardian",
+        "Mrs Ngozi Okafor",
+      ],
+      [
+        "Bill number",
+        "B-2026T1-0042",
+      ],
+      [
+        "Date",
+        "1 Sep 2026",
+      ],
+      [
+        "Pay by",
+        "7 Sep 2026",
+      ],
+    ],
+  },
+  {
+    "columns": [
+      {
+        "label": "Item",
+      },
+      {
+        "label": "Amount",
+        "right": true,
+      },
+    ],
+    "kind": "table",
+    "rows": [
+      [
+        "Tuition",
+        "₦150,000",
+      ],
+      [
+        "Development levy",
+        "₦18,000",
+      ],
+      [
+        "School bus",
+        "₦45,000",
+      ],
+      [
+        "Sibling discount (10% of tuition)",
+        "−₦15,000",
+      ],
+    ],
+    "subtotals": [
+      [
+        "This term's bill",
+        "₦198,000",
+      ],
+      [
+        "Balance brought forward",
+        "₦20,000",
+      ],
+    ],
+    "totals": [
+      [
+        "Total due",
+        "₦218,000",
+      ],
+    ],
+  },
+  {
+    "kind": "text",
+    "text": "Pay into: Access Bank · Div-Help Schools · 0123456789",
+  },
+  {
+    "kind": "text",
+    "text": "Quote the admission number DHS/2021/0061 as the reference.",
+  },
+  {
+    "kind": "text",
+    "text": "School resumes on 7 Sep 2026.",
+  },
+  {
+    "amount": "Owes ₦118,000",
+    "grey": true,
+    "kind": "amount",
+    "label": "Balance on the account today",
+  },
+]
+`;
+
+exports[`the papers (docs/10) > builds each template from the same parts, item by item > breakdown 1`] = `
+[
+  {
+    "kind": "facts",
+    "pairs": [
+      [
+        "To",
+        "Mrs Ngozi Okafor",
+      ],
+      [
+        "Student",
+        "Chidera Okafor",
+      ],
+      [
+        "Admission number",
+        "DHS/2021/0061",
+      ],
+      [
+        "Class",
+        "Grade 3",
+      ],
+    ],
+  },
+  {
+    "columns": [
+      {
+        "label": "Item",
+      },
+      {
+        "label": "Billed",
+        "right": true,
+      },
+      {
+        "label": "Paid",
+        "right": true,
+      },
+      {
+        "label": "Still owed",
+        "right": true,
+      },
+    ],
+    "empty": "Nothing is owed.",
+    "kind": "table",
+    "rows": [
+      {
+        "heading": "Third Term 2025/2026",
+      },
+      [
+        "Tuition",
+        "₦150,000",
+        "₦130,000",
+        "₦20,000",
+      ],
+      {
+        "heading": "First Term 2026/2027",
+      },
+      [
+        "Tuition",
+        "₦135,000",
+        "₦37,000",
+        "₦98,000",
+      ],
+    ],
+    "subtotals": [],
+    "totals": [
+      [
+        "Total owed",
+        "",
+        "",
+        "₦118,000",
+      ],
+    ],
+  },
+  {
+    "grey": true,
+    "kind": "text",
+    "text": "Billed amounts are after any discount.",
+  },
+  {
+    "caption": "Payments received this session",
+    "columns": [
+      {
+        "label": "Date paid",
+      },
+      {
+        "label": "Receipt",
+      },
+      {
+        "label": "Method",
+      },
+      {
+        "label": "Amount",
+        "right": true,
+      },
+    ],
+    "kind": "table",
+    "rows": [
+      [
+        "10 Sep 2026",
+        "A-000123",
+        "Bank transfer",
+        "₦100,000",
+      ],
+    ],
+  },
+  {
+    "kind": "text",
+    "text": "Pay into: Access Bank · Div-Help Schools · 0123456789",
+  },
+  {
+    "kind": "text",
+    "text": "Quote the admission number DHS/2021/0061 as the reference.",
+  },
+]
+`;
+
+exports[`the papers (docs/10) > builds each template from the same parts, item by item > count 1`] = `
+[
+  {
+    "columns": [
+      {
+        "label": "Item",
+      },
+      {
+        "label": "Code",
+      },
+      {
+        "label": "Unit",
+      },
+      {
+        "box": true,
+        "label": "Counted",
+      },
+    ],
+    "empty": "No stock items to count.",
+    "kind": "table",
+    "rows": [
+      [
+        "Shirt, size 10",
+        "SH-10",
+        "piece",
+        "",
+      ],
+    ],
+  },
+  {
+    "kind": "text",
+    "text": "Counted by __________________ Checked by __________________ Date __________",
+  },
+]
+`;
+
+exports[`the papers (docs/10) > builds each template from the same parts, item by item > debtors 1`] = `
+[
+  {
+    "kind": "facts",
+    "pairs": [
+      [
+        "Showing",
+        "All classes",
+      ],
+      [
+        "Students owing",
+        "1",
+      ],
+      [
+        "Total owed",
+        "₦115,000.50",
+      ],
+    ],
+  },
+  {
+    "columns": [
+      {
+        "label": "Student",
+      },
+      {
+        "label": "Admission number",
+      },
+      {
+        "label": "Class",
+      },
+      {
+        "label": "Owed",
+        "right": true,
+      },
+      {
+        "label": "Of which arrears",
+        "right": true,
+      },
+      {
+        "label": "Last payment",
+      },
+      {
+        "label": "Guardian phone",
+      },
+    ],
+    "empty": "Nobody owes anything.",
+    "kind": "table",
+    "rows": [
+      [
+        "Bayo Debtor (left school)",
+        "DHC/2026/0002",
+        "SS 1",
+        "₦115,000.50",
+        "₦15,000",
+        "1 Oct 2026",
+        "08031112222",
+      ],
+    ],
+    "small": true,
+    "totals": [
+      [
+        "Total",
+        "",
+        "",
+        "₦115,000.50",
+        "₦15,000",
+        "",
+        "",
+      ],
+    ],
+  },
+]
+`;
+
+exports[`the papers (docs/10) > builds each template from the same parts, item by item > payslip 1`] = `
+[
+  {
+    "kind": "facts",
+    "pairs": [
+      [
+        "Staff",
+        "Tunde Bello",
+      ],
+      [
+        "Staff number",
+        "ST-014",
+      ],
+      [
+        "Role",
+        "Mathematics teacher",
+      ],
+      [
+        "Paid into",
+        "GTBank ···· 4321",
+      ],
+    ],
+  },
+  {
+    "columns": [
+      {
+        "label": "Earnings",
+      },
+      {
+        "label": "Amount",
+        "right": true,
+      },
+    ],
+    "kind": "table",
+    "rows": [
+      [
+        "Basic salary",
+        "₦150,000",
+      ],
+      [
+        "Transport allowance",
+        "₦20,000",
+      ],
+    ],
+    "subtotals": [
+      [
+        "Gross pay",
+        "₦170,000",
+      ],
+    ],
+  },
+  {
+    "columns": [
+      {
+        "label": "Deductions",
+      },
+      {
+        "label": "Amount",
+        "right": true,
+      },
+    ],
+    "kind": "table",
+    "rows": [
+      [
+        "PAYE",
+        "₦12,450",
+      ],
+      [
+        "Pension (8%)",
+        "₦13,600",
+      ],
+      [
+        "Staff loan",
+        "₦10,000",
+      ],
+    ],
+    "subtotals": [
+      [
+        "Total deductions",
+        "₦36,050",
+      ],
+    ],
+  },
+  {
+    "amount": "₦133,950",
+    "kind": "amount",
+    "label": "Net pay",
+    "words": "One hundred and thirty-three thousand, nine hundred and fifty naira only",
+  },
+  {
+    "grey": true,
+    "kind": "text",
+    "text": "Paid by the school on top (not taken from your pay): Pension 10% ₦17,000.",
+  },
+]
+`;
+
+exports[`the papers (docs/10) > builds each template from the same parts, item by item > receipt 1`] = `
+[
+  {
+    "kind": "facts",
+    "pairs": [
+      [
+        "Date paid",
+        "8 Dec 2026",
+      ],
+      [
+        "Student",
+        "Chidera Okafor",
+      ],
+      [
+        "Admission number",
+        "DHS/2021/0061",
+      ],
+      [
+        "Class",
+        "Grade 3",
+      ],
+      [
+        "Term",
+        "First Term 2026/2027",
+      ],
+      [
+        "Method",
+        "Bank transfer",
+      ],
+      [
+        "Reference",
+        "FT26341XYZ",
+      ],
+      [
+        "Paid into",
+        "Access Bank",
+      ],
+    ],
+  },
+  {
+    "amount": "₦100,000.50",
+    "kind": "amount",
+    "label": "Amount received",
+    "words": "One hundred thousand naira, fifty kobo only",
+  },
+  {
+    "columns": [
+      {
+        "label": "Paid towards",
+      },
+      {
+        "label": "Amount",
+        "right": true,
+      },
+    ],
+    "kind": "table",
+    "rows": [
+      [
+        "Tuition, First Term 2026/2027",
+        "₦80,000",
+      ],
+      [
+        "Development levy, First Term 2026/2027",
+        "₦18,000",
+      ],
+      [
+        "Kept as credit",
+        "₦2,000.50",
+      ],
+    ],
+  },
+  {
+    "amount": "Credit ₦2,000.50",
+    "grey": true,
+    "kind": "amount",
+    "label": "Balance after this payment",
+  },
+  {
+    "grey": true,
+    "kind": "text",
+    "text": "Received by Ada Obi on 8 Dec 2026, 14:05",
+  },
+]
+`;
+
+exports[`the papers (docs/10) > builds each template from the same parts, item by item > voidReceipt 1`] = `
+[
+  {
+    "kind": "facts",
+    "pairs": [
+      [
+        "Date paid",
+        "8 Dec 2026",
+      ],
+      [
+        "Student",
+        "Chidera Okafor",
+      ],
+      [
+        "Admission number",
+        "DHS/2021/0061",
+      ],
+      [
+        "Class",
+        "Grade 3",
+      ],
+      [
+        "Term",
+        "First Term 2026/2027",
+      ],
+      [
+        "Method",
+        "Bank transfer",
+      ],
+      [
+        "Reference",
+        "FT26341XYZ",
+      ],
+      [
+        "Paid into",
+        "Access Bank",
+      ],
+    ],
+  },
+  {
+    "amount": "₦100,000.50",
+    "kind": "amount",
+    "label": "Amount received",
+    "words": "One hundred thousand naira, fifty kobo only",
+  },
+  {
+    "kind": "text",
+    "text": "Reversed on 9 Dec 2026: Entered twice",
+  },
+  {
+    "columns": [
+      {
+        "label": "Paid towards",
+      },
+      {
+        "label": "Amount",
+        "right": true,
+      },
+    ],
+    "kind": "table",
+    "rows": [
+      [
+        "Tuition, First Term 2026/2027",
+        "₦80,000",
+      ],
+      [
+        "Development levy, First Term 2026/2027",
+        "₦18,000",
+      ],
+      [
+        "Kept as credit",
+        "₦2,000.50",
+      ],
+    ],
+  },
+  {
+    "amount": "Credit ₦2,000.50",
+    "grey": true,
+    "kind": "amount",
+    "label": "Balance after this payment",
+  },
+  {
+    "grey": true,
+    "kind": "text",
+    "text": "Received by Ada Obi on 8 Dec 2026, 14:05",
+  },
+]
+`;

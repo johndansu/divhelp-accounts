@@ -20,6 +20,7 @@ import {
 import type { LocalData } from '../local/browser.js';
 import { localPinStore, peopleWithPins } from '../local/pins.js';
 import { OFFICE_PC_KEY, registerOfflineWorker } from '../offline-worker.js';
+import { setPrinter } from '../print/papers.js';
 import { api, ApiError, NoConnection, type Me, type SignInAnswer } from './api.js';
 
 // docs/03 Sign-in and sessions, docs/04 S1 to S4. The server decides who is signed in; this
@@ -127,6 +128,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   // The latest values, for the callbacks below without re-creating them.
   const state = useRef({ person, local });
   state.current = { person, local };
+
+  // Every paper says who printed it (docs/10 §1): the person using the app now.
+  useEffect(() => setPrinter(person?.fullName ?? ''), [person]);
 
   /** Opens this PC's copy, or shows the "other tab" screen. Null when it cannot. */
   const openOfficeCopy = useCallback(async (): Promise<LocalData | null> => {

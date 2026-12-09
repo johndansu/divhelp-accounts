@@ -13,6 +13,7 @@ import {
 } from '../../local/payroll.js';
 import { schoolDetails } from '../../local/receipts.js';
 import { usePrint } from '../../print/PrintArea.js';
+import { payslipPaper } from '../../print/papers.js';
 import { PayslipSheet } from '../../print/sheets.js';
 import { useSession } from '../../session/session.js';
 import { formatDay } from '../../ui/dates.js';
@@ -105,11 +106,12 @@ function Payroll({ local }: { local: LocalData }) {
   async function savePdf(view: RunView, school: Awaited<ReturnType<typeof schoolDetails>>) {
     setBusy('pdf');
     try {
-      const { payslipsPdf, saveFile } = await import('../../print/payslip-pdf.js');
-      saveFile(
-        await payslipsPdf(view.slips, view.run.month, school),
-        `Payslips ${monthName(view.run.month)}.pdf`,
-      );
+      const { papersPdf, saveFile } = await import('../../print/paper-pdf.js');
+      const month = view.run.month;
+      const name = `Payslips ${monthName(month)}`;
+      const papers = view.slips.map((slip) => payslipPaper(slip, month, school));
+      const { blob } = await papersPdf(papers, name);
+      saveFile(blob, `${name}.pdf`);
     } catch {
       notify('The PDF could not be made. Nothing has been lost; try again.', { tone: 'error' });
     } finally {

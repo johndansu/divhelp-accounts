@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  amountInWords,
   formatBalance,
   formatNaira,
   kobo,
@@ -90,5 +91,45 @@ describe('nairaPlain', () => {
     [-150n, '-1.50'],
   ])('%s kobo is %s', (amount, text) => {
     expect(nairaPlain(kobo(amount))).toBe(text);
+  });
+});
+
+describe('amountInWords (docs/10, John 8 Dec 2026: cheque style, with "and")', () => {
+  const words = (naira: bigint, koboPart = 0n) => amountInWords(kobo(naira * 100n + koboPart));
+
+  it('small amounts', () => {
+    expect(words(1n)).toBe('One naira only');
+    expect(words(0n, 50n)).toBe('Fifty kobo only');
+    expect(words(2n)).toBe('Two naira only');
+    expect(words(15n)).toBe('Fifteen naira only');
+    expect(words(21n)).toBe('Twenty-one naira only');
+    expect(words(100n)).toBe('One hundred naira only');
+    expect(words(105n)).toBe('One hundred and five naira only');
+    expect(words(999n)).toBe('Nine hundred and ninety-nine naira only');
+  });
+
+  it('thousands and millions, as on a cheque', () => {
+    expect(words(1_000n)).toBe('One thousand naira only');
+    expect(words(1_250n, 50n)).toBe('One thousand, two hundred and fifty naira, fifty kobo only');
+    expect(words(100_000n)).toBe('One hundred thousand naira only');
+    expect(words(250_000n)).toBe('Two hundred and fifty thousand naira only');
+    expect(words(133_950n)).toBe(
+      'One hundred and thirty-three thousand, nine hundred and fifty naira only',
+    );
+    expect(words(1_000_005n)).toBe('One million and five naira only');
+    expect(words(2_300_000n)).toBe('Two million, three hundred thousand naira only');
+  });
+
+  it('hundreds of millions, with kobo', () => {
+    expect(words(450_000_000n)).toBe('Four hundred and fifty million naira only');
+    expect(words(987_654_321n, 99n)).toBe(
+      'Nine hundred and eighty-seven million, six hundred and fifty-four thousand, three hundred and twenty-one naira, ninety-nine kobo only',
+    );
+    expect(words(1_000_000_000n)).toBe('One billion naira only');
+  });
+
+  it('nothing, and a negative amount, are said plainly', () => {
+    expect(amountInWords(kobo(0n))).toBe('Zero naira only');
+    expect(amountInWords(kobo(-1_500n))).toBe('Minus fifteen naira only');
   });
 });

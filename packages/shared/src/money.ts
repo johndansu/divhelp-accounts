@@ -92,3 +92,87 @@ export function parseNaira(input: string): Kobo {
   const [whole = '0', fraction = ''] = text.replace(/,/g, '').split('.');
   return kobo(BigInt(whole) * 100n + BigInt(fraction.padEnd(2, '0')));
 }
+
+const ONES = [
+  '',
+  'one',
+  'two',
+  'three',
+  'four',
+  'five',
+  'six',
+  'seven',
+  'eight',
+  'nine',
+  'ten',
+  'eleven',
+  'twelve',
+  'thirteen',
+  'fourteen',
+  'fifteen',
+  'sixteen',
+  'seventeen',
+  'eighteen',
+  'nineteen',
+];
+const TENS = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
+const SCALES = ['', 'thousand', 'million', 'billion', 'trillion'];
+
+/** 1 to 999 in words, from its three digits: "251" is "two hundred and fifty-one". */
+function hundredsInWords(digits: string): string {
+  const [hundreds = 0, tens = 0, ones = 0] = [...digits.padStart(3, '0')].map((digit) =>
+    '0123456789'.indexOf(digit),
+  );
+  const rest = tens * 10 + ones;
+  const restWords = rest < 20 ? ONES[rest] : `${TENS[tens]}${ones === 0 ? '' : `-${ONES[ones]}`}`;
+  if (hundreds === 0) return restWords as string;
+  return rest === 0 ? `${ONES[hundreds]} hundred` : `${ONES[hundreds]} hundred and ${restWords}`;
+}
+
+/**
+ * A whole number in words, cheque style: "one million, two hundred thousand and five". It
+ * reads the decimal digits in threes, so the amount never leaves bigint (CLAUDE.md rule 1).
+ */
+function wholeInWords(value: bigint): string {
+  const digits = value.toString();
+  const groups: string[] = [];
+  for (let end = digits.length; end > 0; end -= 3)
+    groups.push(digits.slice(Math.max(0, end - 3), end));
+  const isZero = (group: string) => /^0+$/.test(group);
+  const parts = groups
+    .map((group, scale) => ({ group, scale }))
+    .filter(({ group }) => !isZero(group))
+    .reverse()
+    .map(
+      ({ group, scale }) => `${hundredsInWords(group)}${scale === 0 ? '' : ` ${SCALES[scale]}`}`,
+    );
+  const last = (groups[0] ?? '0').padStart(3, '0');
+  // A last group under a hundred after a bigger one reads "and five", as on a cheque.
+  if (parts.length > 1 && !isZero(last) && last.startsWith('0')) {
+    return `${parts.slice(0, -1).join(', ')} and ${parts.at(-1) as string}`;
+  }
+  return parts.join(', ');
+}
+
+/**
+ * An amount in words for receipts and payslips (docs/10, John 8 Dec 2026): cheque style,
+ * with "and", the kobo after the naira. "One thousand, two hundred and fifty naira, fifty
+ * kobo only". Formatting at the edge, like formatNaira (CLAUDE.md rule 3).
+ */
+export function amountInWords(amount: Kobo): string {
+  const negative = amount < 0n;
+  const abs = negative ? -amount : amount;
+  const naira = abs / 100n;
+  const koboPart = abs % 100n;
+  const said =
+    naira === 0n && koboPart === 0n
+      ? 'zero naira'
+      : [
+          naira > 0n ? `${wholeInWords(naira)} naira` : '',
+          koboPart > 0n ? `${wholeInWords(koboPart)} kobo` : '',
+        ]
+          .filter(Boolean)
+          .join(', ');
+  const sentence = `${negative ? 'minus ' : ''}${said} only`;
+  return sentence.charAt(0).toUpperCase() + sentence.slice(1);
+}

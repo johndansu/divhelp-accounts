@@ -180,6 +180,30 @@ describe('private staff details (docs/03, rule 14)', () => {
     expect(JSON.stringify(record.body)).not.toContain('0123456789');
   });
 
+  it('keep the last 4 digits of the account apart, for payslips printed on a PC (docs/10)', async () => {
+    const last4 = async () =>
+      (await one('SELECT bank_account_last4 FROM staff WHERE id = $1', [ngozi])).bank_account_last4;
+    expect(await last4()).toBe('6789');
+    const { staff_no: staffNo } = await one('SELECT staff_no FROM staff WHERE id = $1', [ngozi]);
+    const save = (bankAccountNumber: string) =>
+      admin.put(`/staff/${ngozi}`, {
+        staffNo,
+        fullName: 'Ngozi Eze',
+        staffType: 'teaching',
+        employedOn: '2020-01-01',
+        // The whole profile, as the setup saved it: a save replaces it.
+        bankName: 'GTBank',
+        bankAccountName: 'Ngozi Eze',
+        bankAccountNumber,
+      });
+    expect((await save('0987654321')).status).toBe(200);
+    expect(await last4()).toBe('4321');
+    expect((await save('')).status).toBe(200);
+    expect(await last4()).toBeNull();
+    expect((await save('0123456789')).status).toBe(200);
+    expect(await last4()).toBe('6789');
+  });
+
   it('an accountant cannot open them; the Proprietor can, and the view is logged', async () => {
     expect((await accountant.post(`/staff/${ngozi}/private`)).status).toBe(403);
     expect((await accountant.get(`/staff/${ngozi}`)).status).toBe(403);

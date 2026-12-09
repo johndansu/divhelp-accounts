@@ -52,6 +52,10 @@ const problems = [
   ...(office.some((url) => url.endsWith('.wasm'))
     ? []
     : ['the office list is missing the database engine (.wasm)']),
+  // Receipts and payslips are saved as PDFs with no internet (docs/10).
+  ...(office.filter((url) => /IBMPlexSans-.*\.ttf$/.test(url)).length === 2
+    ? []
+    : ['the office list is missing the PDF fonts (.ttf)']),
 ];
 console.log(
   `Offline lists: office PCs ${office.length} files, ${kb(office)} KB; ` +
