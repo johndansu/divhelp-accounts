@@ -37,7 +37,11 @@ export async function signInWithScreen(page: Page, person: Person): Promise<void
 
 /** S3, the first time an accountant signs in on a PC. */
 export async function setPinWithScreen(page: Page, pin = PIN): Promise<void> {
-  await expect(page.getByRole('heading', { name: 'Set a PIN for this PC' })).toBeVisible();
+  // The PIN screen waits for this PC's database to open. The first time a test server serves
+  // it (SQLite in the browser), that alone took over 5 s on John's PC (10 Dec 2026).
+  await expect(page.getByRole('heading', { name: 'Set a PIN for this PC' })).toBeVisible({
+    timeout: 30_000,
+  });
   await page.getByLabel('PIN', { exact: true }).fill(pin);
   await page.getByLabel('Confirm PIN').fill(pin);
   await page.getByLabel('Confirm PIN').press('Enter');
