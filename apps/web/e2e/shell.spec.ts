@@ -18,7 +18,15 @@ import {
 // at 1366 × 768, 390 × 844 and 1366 × 768 with Windows text at 150%.
 
 const f = fixtures();
-const SECTIONS = ['Students', 'Debtors', 'Money', 'Salaries', 'Stock & assets', 'Reports'];
+const SECTIONS = [
+  'Students',
+  'Debtors',
+  'Money',
+  'Salaries',
+  'Stock & assets',
+  'Miscellaneous',
+  'Reports',
+];
 
 async function noAxeViolations(page: Page) {
   await animationsDone(page);

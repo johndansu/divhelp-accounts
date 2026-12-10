@@ -62,8 +62,13 @@ function officeSchool(options: ReportOptions): School {
   };
 }
 
-export function ReportPage() {
-  const { id = '' } = useParams();
+/**
+ * A report from the Reports list, or one with its own place in the menu (Miscellaneous, John,
+ * 10 Dec 2026), which has no way back to the list because it is not reached from there.
+ */
+export function ReportPage({ reportId }: { reportId?: string } = {}) {
+  const params = useParams();
+  const id = reportId ?? params.id ?? '';
   const { person, local } = useSession();
   const info = REPORTS.find((report) => report.id === id);
   if (person === null) return null;
@@ -78,6 +83,7 @@ export function ReportPage() {
       role={person.role}
       printedBy={person.fullName}
       local={info.serverOnly ? null : local}
+      fromList={reportId === undefined}
     />
   );
 }
@@ -87,11 +93,13 @@ function Report({
   role,
   printedBy,
   local,
+  fromList,
 }: {
   info: ReportInfo;
   role: NonNullable<ReturnType<typeof useSession>['person']>['role'];
   printedBy: string;
   local: LocalData | null;
+  fromList: boolean;
 }) {
   const today = todayIso();
   const { notify } = useMessages();
@@ -210,10 +218,12 @@ function Report({
 
   return (
     <div className="page">
-      <Link to="/reports" className="row muted back-link">
-        <ChevronLeft className="icon" strokeWidth={1.5} aria-hidden />
-        Reports
-      </Link>
+      {fromList && (
+        <Link to="/reports" className="row muted back-link">
+          <ChevronLeft className="icon" strokeWidth={1.5} aria-hidden />
+          Reports
+        </Link>
+      )}
       <div className="page-head">
         <h1>{info.title}</h1>
         <div className="row">

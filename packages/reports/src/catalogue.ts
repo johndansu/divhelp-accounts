@@ -15,6 +15,7 @@ export const REPORT_IDS = [
   'stock',
   'assets',
   'income-expenditure',
+  'miscellaneous',
   'audit-log',
 ] as const;
 
@@ -133,6 +134,13 @@ export const REPORTS: readonly ReportInfo[] = [
     'Income and expenditure',
     'Overall',
     'Money received and paid, month by month, and the surplus.',
+    'term',
+  ),
+  report(
+    'miscellaneous',
+    'Miscellaneous',
+    'Overall',
+    'The Miscellaneous fee, expenses and income for a term, in one place.',
     'term',
   ),
   report(

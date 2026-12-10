@@ -1,4 +1,5 @@
 import { REPORTS, runReport, type ReportParams, type ReportView } from '@divhelp/reports';
+import { MISCELLANEOUS } from '@divhelp/shared';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { LocalDb } from './db.js';
 import { localReportSource } from './reports.js';
@@ -185,5 +186,130 @@ describe('every report opens on the office PC’s own copy', () => {
     const view = await run({ report: 'debtors', asOf: '2026-12-01' });
     expect(view.headlineKobo).toBe(50_000n * N);
     expect(view.tables[0]!.rows[0]![0]).toBe('Bayo Ade');
+  });
+});
+
+describe('Miscellaneous (docs/09 2.14, John, 10 Dec 2026)', () => {
+  const misc = (n: number, row: Record<string, string | number>) => ({ id: id(n), ...row });
+
+  beforeEach(async () => {
+    await db.batch([
+      insertRow('fee_items', {
+        id: MISCELLANEOUS.feeItemId,
+        name: 'Miscellaneous',
+        kind: 'optional',
+        priority: 5,
+      }),
+      insertRow('expense_categories', {
+        id: MISCELLANEOUS.expenseCategoryId,
+        name: 'Miscellaneous',
+      }),
+      insertRow('expense_categories', { id: id(60), name: 'Diesel' }),
+      insertRow('income_categories', { id: MISCELLANEOUS.incomeCategoryId, name: 'Miscellaneous' }),
+      // Bayo signed up for it: ₦5,000 on his First Term bill, paid after tuition (rules §6).
+      insertRow('bill_lines', {
+        id: id(61),
+        bill_id: id(30),
+        fee_item_id: MISCELLANEOUS.feeItemId,
+        line_kind: 'charge',
+        amount_kobo: (5_000n * N).toString(),
+      }),
+      insertRow('ledger_entries', {
+        id: id(62),
+        student_id: id(20),
+        term_id: FIRST,
+        entry_type: 'charge',
+        amount_kobo: (5_000n * N).toString(),
+        posted_on: '2026-09-07',
+        fee_item_id: MISCELLANEOUS.feeItemId,
+      }),
+      // ₦52,000 more: ₦50,000 finishes tuition, ₦2,000 goes to Miscellaneous.
+      insertRow('ledger_entries', {
+        id: id(63),
+        student_id: id(20),
+        term_id: FIRST,
+        entry_type: 'payment',
+        amount_kobo: (-52_000n * N).toString(),
+        posted_on: '2026-10-05',
+      }),
+      ...[
+        misc(64, {
+          category_id: MISCELLANEOUS.expenseCategoryId,
+          posted_on: '2026-10-01',
+          amount_kobo: (3_500n * N).toString(),
+          payee: 'Mama Tola',
+          description: 'Sports day drinks',
+        }),
+        // Not Miscellaneous, and Miscellaneous but in Second Term: neither is in First Term's.
+        misc(65, {
+          category_id: id(60),
+          posted_on: '2026-10-02',
+          amount_kobo: (9_000n * N).toString(),
+          payee: 'Total',
+          description: 'Diesel',
+        }),
+        misc(66, {
+          category_id: MISCELLANEOUS.expenseCategoryId,
+          posted_on: '2027-01-10',
+          amount_kobo: (700n * N).toString(),
+          payee: 'Shop',
+          description: 'Chalk',
+        }),
+      ].map((row) => insertRow('expenses', { ...row, money_account_id: id(12) })),
+      insertRow(
+        'other_income',
+        misc(67, {
+          category_id: MISCELLANEOUS.incomeCategoryId,
+          posted_on: '2026-11-01',
+          amount_kobo: (1_000n * N).toString(),
+          payer: 'PTA',
+          description: 'Raffle',
+          money_account_id: id(12),
+        }),
+      ),
+    ]);
+  });
+
+  it('puts the fee, the expenses and the income of one term in one view', async () => {
+    const view = await run({ report: 'miscellaneous', termId: FIRST });
+    expect(view.period).toBe('First Term 2026/2027');
+    expect(view.tables.map((table) => table.heading)).toEqual([
+      'In and out',
+      'Miscellaneous fee',
+      'Miscellaneous expenses',
+      'Miscellaneous income',
+    ]);
+    expect(cell(view, 0, 'Miscellaneous fee paid', 'Amount')).toBe(2_000n * N);
+    expect(cell(view, 0, 'Miscellaneous income', 'Amount')).toBe(1_000n * N);
+    expect(cell(view, 0, 'Miscellaneous expenses', 'Amount')).toBe(3_500n * N);
+    expect(cell(view, 0, 'Money in less money out', 'Amount')).toBe(-500n * N);
+    expect(view.tables[1]!.rows).toEqual([
+      ['Bayo Ade', 'DHS/2026/0001', 'Grade 3', 5_000n * N, 2_000n * N, 3_000n * N],
+    ]);
+    expect(view.tables[2]!.rows).toEqual([
+      ['2026-10-01', 'Mama Tola', 'Sports day drinks', 'Cash box', 3_500n * N],
+    ]);
+    expect(view.tables[3]!.rows).toEqual([['2026-11-01', 'PTA', 'Raffle', 'Cash box', 1_000n * N]]);
+    expect(view.headlineKobo).toBe(3_000n * N);
+  });
+
+  it('finds them by their ids, so a renamed one is still there', async () => {
+    await db.batch([
+      {
+        sql: `UPDATE expense_categories SET name = 'Sundries' WHERE id = ?`,
+        params: [MISCELLANEOUS.expenseCategoryId],
+      },
+    ]);
+    const view = await run({ report: 'miscellaneous', termId: FIRST });
+    expect(cell(view, 0, 'Miscellaneous expenses', 'Amount')).toBe(3_500n * N);
+  });
+
+  it('says so when a term has none', async () => {
+    const view = await run({ report: 'miscellaneous', termId: SECOND });
+    expect(view.tables[1]!.rows).toEqual([]);
+    expect(view.tables[1]!.empty).toBe(
+      'No student was charged the Miscellaneous fee in Second Term 2026/2027.',
+    );
+    expect(cell(view, 0, 'Miscellaneous expenses', 'Amount')).toBe(700n * N);
   });
 });

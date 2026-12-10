@@ -3,6 +3,7 @@ import { auditLog } from './audit.js';
 import { canOpenReport, reportInfo, type ReportId, type ReportParams } from './catalogue.js';
 import { loadClasses, loadTerms, namesById } from './facts.js';
 import { credit, dailyCollections, debtors, discounts, termFees, type RunContext } from './fees.js';
+import { miscellaneous } from './miscellaneous.js';
 import { bankCash, expenses, incomeExpenditure, otherIncome, payroll } from './money.js';
 import { text, type ReportSource } from './source.js';
 import { assets, stock } from './stock.js';
@@ -28,6 +29,7 @@ const RUNNERS: Readonly<
   stock,
   assets,
   'income-expenditure': incomeExpenditure,
+  miscellaneous,
   'audit-log': auditLog,
 };
 
