@@ -9,6 +9,7 @@ import {
   Menu,
   Search,
   Settings,
+  Shapes,
   Users,
   Wallet,
   WalletCards,
@@ -32,6 +33,7 @@ const SECTION_ICONS: Record<string, LucideIcon> = {
   '/money': Wallet,
   '/salaries': FileText,
   '/stock': Boxes,
+  '/miscellaneous': Shapes,
   '/reports': BarChart3,
 };
 

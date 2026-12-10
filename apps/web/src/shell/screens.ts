@@ -33,6 +33,8 @@ const STEP = {
   '13': "Proprietor's phone dashboard",
   '14': 'Reports and exports',
   '16': 'Import from the old system',
+  // After the build plan: John's requests, 9 and 10 Dec 2026.
+  '17': 'Miscellaneous',
 } as const;
 
 const by = (step: keyof typeof STEP) => ({ step, name: STEP[step] });
@@ -219,6 +221,14 @@ export const SCREENS: readonly Screen[] = [
     built: true,
   },
   {
+    path: '/miscellaneous',
+    title: 'Miscellaneous',
+    ref: 'A13',
+    builtBy: by('17'),
+    roles: OFFICE,
+    built: true,
+  },
+  {
     path: '/approvals',
     title: 'Approvals',
     ref: 'A10',
@@ -281,7 +291,7 @@ export const SETUP_PAGES: readonly (Screen & { readonly note?: string })[] = [
   ['fees', 'Fee items and amounts per class', by('09')],
   ['discounts', 'Discount types', by('09')],
   ['money-accounts', 'Money accounts', null],
-  ['categories', 'Expense and income categories', null],
+  ['categories', 'Expense and income categories', by('17')],
   ['pay', 'Staff pay components, deductions and tax bands', by('11')],
   ['stock-items', 'Stock items', by('12')],
   ['asset-categories', 'Asset categories and useful lives', by('12')],
@@ -297,6 +307,7 @@ export const SETUP_PAGES: readonly (Screen & { readonly note?: string })[] = [
   built: [
     'terms',
     'classes',
+    'categories',
     'fees',
     'discounts',
     'pay',
@@ -311,13 +322,14 @@ export const SETUP_PAGES: readonly (Screen & { readonly note?: string })[] = [
     : {}),
 }));
 
-/** The six sections of the office sidebar, in order (docs/04 Navigation). */
+/** The sections of the office sidebar, in order (docs/04 Navigation). */
 export const SECTIONS = [
   { path: '/', label: 'Students', match: ['/', '/students', '/classes'] },
   { path: '/debtors', label: 'Debtors', match: ['/debtors'] },
   { path: '/money', label: 'Money', match: ['/money'] },
   { path: '/salaries', label: 'Salaries', match: ['/salaries'] },
   { path: '/stock', label: 'Stock & assets', match: ['/stock'] },
+  { path: '/miscellaneous', label: 'Miscellaneous', match: ['/miscellaneous'] },
   { path: '/reports', label: 'Reports', match: ['/reports'] },
 ] as const;
 

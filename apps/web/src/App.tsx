@@ -98,6 +98,10 @@ const ThresholdsSetupPage = page(
   () => import('./pages/setup/ThresholdsSetupPage.js'),
   'ThresholdsSetupPage',
 );
+const CategoriesSetupPage = page(
+  () => import('./pages/setup/CategoriesSetupPage.js'),
+  'CategoriesSetupPage',
+);
 const ClassesSetupPage = page(
   () => import('./pages/setup/ClassesSetupPage.js'),
   'ClassesSetupPage',
@@ -234,12 +238,14 @@ function Built({ screen }: { screen: Screen }) {
   if (screen.path === '/approvals/import') return <ImportConfirmScreen />;
   if (screen.path === '/reports') return <ReportsHome />;
   if (screen.path === '/reports/:id') return <ReportPage />;
+  if (screen.path === '/miscellaneous') return <ReportPage reportId="miscellaneous" />;
   return <Placeholder screen={screen} />;
 }
 
 const SETUP_BUILT: Record<string, () => ReactNode> = {
   '/setup/terms': () => <TermsSetupPage />,
   '/setup/classes': () => <ClassesSetupPage />,
+  '/setup/categories': () => <CategoriesSetupPage />,
   '/setup/fees': () => <FeesSetupPage />,
   '/setup/discounts': () => <DiscountTypesPage />,
   '/setup/pay': () => <PaySetupPage />,

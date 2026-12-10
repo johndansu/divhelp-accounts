@@ -168,6 +168,8 @@ export const EXPORT_REPORTS = [
   'stock',
   'assets',
   'income-expenditure',
+  // John, 10 Dec 2026.
+  'miscellaneous',
   'audit-log',
 ] as const;
 
