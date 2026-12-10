@@ -14,6 +14,8 @@ import {
   STUDENT_COLUMNS,
   studentDetails,
   type EditStudentPayload,
+  type SheetContext,
+  type StudentDetails,
   type StudentDetailsInput,
   type StudentField,
 } from '@divhelp/shared';
@@ -667,23 +669,19 @@ function who(saver: Saver, madeAt: Date): Record<string, SqlValue> {
   };
 }
 
-export async function addStudent(
-  db: LocalDb,
-  form: StudentDetailsInput,
+/** What Add student writes on this PC, and its queue entry (docs/06 §3). */
+function addStudentStatements(
+  details: StudentDetails,
+  termId: string | null,
   saver: Saver,
   now: Date,
-): Promise<{ studentId: string; queueId: string }> {
-  await ready(db);
-  const parsed = studentDetails.safeParse(form);
-  if (!parsed.success) throw problemsOf(parsed.error.issues);
-  const details = parsed.data;
-  await checkAdmissionNo(db, details.admissionNo, null, details, now);
+): { studentId: string; queueId: string; statements: Statement[] } {
   const payload = addStudentPayload.parse({
     studentId: newId(),
     guardianId: newId(),
     studentGuardianId: newId(),
     classHistoryId: newId(),
-    termId: await openTermId(db),
+    termId,
     details,
   });
   const queued = queueEntry({
@@ -737,8 +735,94 @@ export async function addStudent(
       }),
     );
   }
-  await db.batch(statements);
-  return { studentId: payload.studentId, queueId: queued.id };
+  return { studentId: payload.studentId, queueId: queued.id, statements };
+}
+
+export async function addStudent(
+  db: LocalDb,
+  form: StudentDetailsInput,
+  saver: Saver,
+  now: Date,
+): Promise<{ studentId: string; queueId: string }> {
+  await ready(db);
+  const parsed = studentDetails.safeParse(form);
+  if (!parsed.success) throw problemsOf(parsed.error.issues);
+  const details = parsed.data;
+  await checkAdmissionNo(db, details.admissionNo, null, details, now);
+  const added = addStudentStatements(details, await openTermId(db), saver, now);
+  await db.batch(added.statements);
+  return { studentId: added.studentId, queueId: added.queueId };
+}
+
+// ── Add from a sheet (docs/04 A1, John, 9 Dec 2026) ──────────────────────────
+
+/** What the sheet's rows are checked against: this PC's classes, numbers and students. */
+export async function sheetContext(db: LocalDb, today: string): Promise<SheetContext> {
+  const [classes, numbers, students] = await Promise.all([
+    db.all(
+      `SELECT id, name, arm, school_id FROM classes WHERE is_active = 1
+        ORDER BY level_order, arm, name`,
+    ),
+    db.all(
+      `SELECT admission_no FROM students
+       UNION ALL SELECT admission_no FROM previous_admission_numbers`,
+    ),
+    db.all(
+      `SELECT first_name, middle_name, last_name, class_id, admission_no FROM students
+        WHERE status = 'active'`,
+    ),
+  ]);
+  return {
+    classes: classes.map((row) => ({
+      id: text(row.id),
+      name: className(row.name, row.arm),
+      schoolId: text(row.school_id),
+    })),
+    numbersInUse: numbers.map((row) => text(row.admission_no)),
+    students: students.map((row) => ({
+      name: fullName(row),
+      classId: text(row.class_id),
+      admissionNo: text(row.admission_no),
+    })),
+    today,
+  };
+}
+
+/**
+ * Every student of a checked sheet, added at once as if each was typed into Add student: one
+ * queue entry each, so they reach the server as students added by hand do. All or none.
+ */
+export async function addStudents(
+  db: LocalDb,
+  students: readonly StudentDetails[],
+  saver: Saver,
+  now: Date,
+): Promise<number> {
+  await ready(db);
+  // Checked again here: another save on this PC may have used a number since the check.
+  const used = new Set(
+    (
+      await db.all(
+        `SELECT admission_no FROM students
+         UNION ALL SELECT admission_no FROM previous_admission_numbers`,
+      )
+    ).map((row) => text(row.admission_no)),
+  );
+  const clash = students.find((student) => used.has(student.admissionNo));
+  if (clash !== undefined) {
+    throw new SaveRefused(
+      'number_taken',
+      `${clash.admissionNo} was used on this PC since the sheet was checked. Choose the sheet again.`,
+    );
+  }
+  const termId = await openTermId(db);
+  await db.batch(
+    students.flatMap(
+      (details) =>
+        addStudentStatements(studentDetails.parse(details), termId, saver, now).statements,
+    ),
+  );
+  return students.length;
 }
 
 /** What an edit sets on the PC's copy. Also used to put back an edit the server refused. */

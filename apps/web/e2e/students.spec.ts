@@ -320,3 +320,97 @@ test('adds a student with messages that say how to fix each field, then edits th
   ]);
   await page.context().close();
 });
+
+test('adds students from a sheet: problems first, then everyone at once (docs/04 A1)', async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const page = await accountantAtPc(browser, f.pcs.P.token, f.ada);
+  await readyPc(page);
+  await page.getByRole('link', { name: 'Add from a sheet' }).click();
+  await expect(
+    page.getByRole('heading', { name: 'Add students from a sheet', level: 1 }),
+  ).toBeVisible();
+
+  // Both templates download; the Excel one read back empty says so.
+  const csvDownload = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download the template (CSV)' }).click();
+  expect((await csvDownload).suggestedFilename()).toBe('Students to add.csv');
+  const excelDownload = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download the template (Excel)' }).click();
+  const excel = await excelDownload;
+  expect(excel.suggestedFilename()).toBe('Students to add.xlsx');
+  await page.getByLabel('Sheet file').setInputFiles({
+    name: excel.suggestedFilename(),
+    mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    buffer: readFileSync((await excel.path())!),
+  });
+  await expect(page.getByText('The sheet has no students in it.')).toBeVisible();
+
+  const surname = `Sheeta${Date.now() % 100000}`;
+  const sheet = (rows: string[][]) => ({
+    name: 'new students.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from(
+      [
+        'Surname,First name,Gender,Class,Parent or guardian,Parent phone',
+        ...rows.map((row) => row.join(',')),
+      ].join('\r\n'),
+    ),
+  });
+
+  // A row with a problem: nobody is added, and each problem says its row.
+  await page.getByLabel('Sheet file').setInputFiles(
+    sheet([
+      [surname, 'Musa', 'M', 'JS 1', 'Aisha Sheeta', '08031112222'],
+      [surname, 'Ifeoma', 'F', 'JSS 2', 'Peter Sheeta', '123'],
+    ]),
+  );
+  await expect(
+    page.getByRole('heading', { name: '2 problems to fix in new students.csv' }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('row', { name: /^2 Class "JS 1" is not a class in use/ }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('row', { name: '3 Enter an 11-digit phone number, like 0803 000 0000.' }),
+  ).toBeVisible();
+  await fitsWidth(page);
+  await targetsAreBigEnough(page);
+  await shot(page, 'students-from-sheet-problems');
+
+  // Fixed: both are ready, with numbers the app chose for each school.
+  await page.getByLabel('Sheet file').setInputFiles(
+    sheet([
+      [surname, 'Musa', 'M', 'JSS 1', 'Aisha Sheeta', '08031112222'],
+      [surname, 'Ifeoma', 'F', 'Grade 2', 'Peter Sheeta', '08032223333'],
+    ]),
+  );
+  await expect(page.getByRole('heading', { name: '2 students ready to add' })).toBeVisible();
+  await expect(
+    page.getByRole('row', { name: /^2 Musa .* JSS 1 DHC\/\d{4}\/\d{4,} New/ }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('row', { name: /^3 Ifeoma .* Grade 2 DHS\/\d{4}\/\d{4,} New/ }),
+  ).toBeVisible();
+  await fitsWidth(page);
+  await shot(page, 'students-from-sheet-ready');
+  await page.getByRole('button', { name: 'Add 2 students' }).click();
+  await expect(page.getByText('2 students added.')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Students', level: 1 })).toBeVisible();
+
+  // Each went up as its own Add student, and the server took both.
+  await readyPc(page);
+  const queued = await localRows<{ action: string; status: string }>(
+    page,
+    `SELECT action, status FROM _queue WHERE action = 'student.add'
+      AND json_extract(payload, '$.studentId') IN (SELECT id FROM students WHERE last_name = ?)
+      ORDER BY seq`,
+    [surname],
+  );
+  expect(queued).toEqual([
+    { action: 'student.add', status: 'accepted' },
+    { action: 'student.add', status: 'accepted' },
+  ]);
+  await page.context().close();
+});

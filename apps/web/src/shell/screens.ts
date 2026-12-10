@@ -48,6 +48,14 @@ export const SCREENS: readonly Screen[] = [
     built: true,
   },
   {
+    path: '/students/from-sheet',
+    title: 'Add students from a sheet',
+    ref: 'A1',
+    builtBy: by('16'),
+    roles: OFFICE,
+    built: true,
+  },
+  {
     path: '/students/:id',
     title: 'Student account',
     ref: 'A2',
