@@ -37,6 +37,7 @@ export * from './stock.js';
 export * from './requests.js';
 export * from './statement-file.js';
 export * from './students.js';
+export * from './student-sheet.js';
 export * from './sync.js';
 export * from './sync-tables.js';
 export * from './schools.js';

@@ -1,4 +1,4 @@
-import { COLLEGE, type StudentDetailsInput } from '@divhelp/shared';
+import { COLLEGE, studentsFromSheet, type StudentDetailsInput } from '@divhelp/shared';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { LocalDb } from './db.js';
 import { SyncEngine } from './engine.js';
@@ -8,10 +8,12 @@ import { insertRow } from './schema.js';
 import {
   acknowledgeRefusedEdit,
   addStudent,
+  addStudents,
   editStudent,
   FormProblems,
   searchStudents,
   sendStudentAgain,
+  sheetContext,
   studentAccount,
   suggestAdmissionNo,
   todaySummary,
@@ -391,6 +393,74 @@ describe('Add student, offline', () => {
       },
     });
     expect(await queue()).toEqual([]);
+  });
+});
+
+describe('Add from a sheet, offline (docs/04 A1)', () => {
+  const header = [
+    'Surname',
+    'First name',
+    'Gender',
+    'Class',
+    'Date joined',
+    'Admission number',
+    'Parent or guardian',
+    'Parent phone',
+  ];
+  const sheet = [
+    header,
+    ['Bello', 'Musa', 'M', 'JSS 2A', '30/11/2026', '', 'Aisha Bello', '08031112222'],
+    ['Eze', 'Ifeoma', 'F', 'jss2a', '30/11/2026', 'DHC/2026/0040', 'Peter Eze', '08032223333'],
+  ];
+
+  it('adds every student at once, each queued as if typed into Add student', async () => {
+    const context = await sheetContext(db, '2026-11-30');
+    const checked = studentsFromSheet(sheet, context);
+    expect(checked.problems).toEqual([]);
+    expect(
+      await addStudents(
+        db,
+        checked.students.map((s) => s.details),
+        ada,
+        clock,
+      ),
+    ).toBe(2);
+    const queued = await queue();
+    expect(queued.map((row) => row.action)).toEqual(['student.add', 'student.add']);
+    expect(queued.map((row) => JSON.parse(String(row.payload)).details.admissionNo)).toEqual([
+      'DHC/2026/0041',
+      'DHC/2026/0040',
+    ]);
+    expect((await searchStudents(db, 'bello musa'))[0]).toMatchObject({ className: 'JSS 2A' });
+  });
+
+  it('knows the students already at school, so the same sheet cannot go in twice', async () => {
+    const context = await sheetContext(db, '2026-11-30');
+    const { students } = studentsFromSheet(sheet, context);
+    await addStudents(
+      db,
+      students.map((s) => s.details),
+      ada,
+      clock,
+    );
+    const again = studentsFromSheet(sheet, await sheetContext(db, '2026-11-30'));
+    expect(again.students).toEqual([]);
+    // Row 3 also has a number now in use: both problems are listed.
+    expect(again.problems.map((problem) => problem.row)).toEqual([2, 3, 3]);
+  });
+
+  it('adds none when a number was used on this PC after the check', async () => {
+    const checked = studentsFromSheet(sheet, await sheetContext(db, '2026-11-30'));
+    await addStudent(db, form({ admissionNo: 'DHC/2026/0040' }), ada, clock);
+    await expect(
+      addStudents(
+        db,
+        checked.students.map((s) => s.details),
+        ada,
+        clock,
+      ),
+    ).rejects.toMatchObject({ code: 'number_taken' });
+    expect(await queue()).toHaveLength(1);
   });
 });
 

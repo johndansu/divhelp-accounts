@@ -12,6 +12,7 @@ import type {
   ReadLine,
   RecordExportInput,
   Role,
+  StudentDetails,
   StudentDetailsInput,
   StudentField,
 } from '@divhelp/shared';
@@ -58,7 +59,13 @@ import {
   sellStock,
   startStockCount,
 } from './stock.js';
-import { acknowledgeRefusedEdit, addStudent, editStudent, sendStudentAgain } from './students.js';
+import {
+  acknowledgeRefusedEdit,
+  addStudent,
+  addStudents,
+  editStudent,
+  sendStudentAgain,
+} from './students.js';
 import type { WorkerReply, WorkerRequest } from './worker.js';
 
 /** LocalDb for the browser: every call goes to the SQLite worker. */
@@ -135,6 +142,8 @@ export interface LocalData {
   cancelRefused(queueId: string, reason: string): Promise<string>;
   balance(studentId: string): Promise<bigint>;
   addStudent(form: StudentDetailsInput): Promise<{ studentId: string }>;
+  /** Add from a sheet: every checked row, all or none. */
+  addStudents(students: readonly StudentDetails[]): Promise<number>;
   editStudent(studentId: string, form: StudentDetailsInput): Promise<{ changed: StudentField[] }>;
   /** A new student the server refused: sent again, with another admission number if given. */
   sendStudentAgain(queueId: string, admissionNo: string | null): Promise<string>;
@@ -314,6 +323,8 @@ async function open(): Promise<LocalData> {
       afterSave(await cancelRefused(db, queueId, reason, await saver(), new Date())),
     balance: (studentId) => localBalance(db, studentId),
     addStudent: async (form) => afterSave(await addStudent(db, form, await saver(), new Date())),
+    addStudents: async (students) =>
+      afterSave(await addStudents(db, students, await saver(), new Date())),
     editStudent: async (studentId, form) =>
       afterSave(await editStudent(db, studentId, form, await saver(), new Date())),
     sendStudentAgain: async (queueId, admissionNo) =>
