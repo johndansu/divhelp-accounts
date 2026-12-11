@@ -10,12 +10,19 @@ export interface ReportSource {
   all(sql: string, params?: readonly unknown[]): Promise<Row[]>;
 }
 
-/** A whole number of kobo, from whatever the database gave: text, number or bigint. */
+/**
+ * A whole number of kobo, from whatever the database gave: text, number or bigint. Anything
+ * else is a bug in the query, so it stops the report instead of dropping the fraction
+ * (CLAUDE.md money rule 1; the same check as the web's wholeNumber).
+ */
 export function big(value: unknown): bigint {
   if (value === null || value === undefined || value === '') return 0n;
   if (typeof value === 'bigint') return value;
-  if (typeof value === 'number') return BigInt(Math.trunc(value));
-  return BigInt(String(value));
+  if (typeof value === 'number' && Number.isSafeInteger(value)) return BigInt(value);
+  if (typeof value === 'string' && /^-?\d+$/.test(value)) return BigInt(value);
+  throw new TypeError(
+    `Expected a whole number of kobo from the report query, got ${String(value)}.`,
+  );
 }
 
 export function text(value: unknown): string {
