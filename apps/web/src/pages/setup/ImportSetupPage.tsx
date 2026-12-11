@@ -27,6 +27,7 @@ import { formatDay } from '../../ui/dates.js';
 import {
   Button,
   ConfirmDialog,
+  count,
   ErrorState,
   Input,
   Select,
@@ -188,8 +189,8 @@ export function ImportSetupPage() {
       {run.status === 'signed_off' && run.result?.moved && (
         <div className="notice" role="status">
           <p>
-            Done. {run.result.moved.students.toLocaleString('en-NG')} students and{' '}
-            {run.result.moved.discounts.toLocaleString('en-NG')} discounts are live. Signed by{' '}
+            Done. {count(run.result.moved.students, 'student', 'students')} and{' '}
+            {count(run.result.moved.discounts, 'discount', 'discounts')} are live. Signed by{' '}
             {run.signedBy.admin} and confirmed by {run.signedBy.proprietor}
             {run.proprietorSignedAt ? ` on ${formatDay(run.proprietorSignedAt.slice(0, 10))}` : ''}.
             The importer is now locked.
@@ -253,7 +254,7 @@ export function ImportSetupPage() {
             <h2 id="import-problems">
               {check.problems.length === 0
                 ? 'No problems'
-                : `${check.problems.length.toLocaleString('en-NG')} ${check.problems.length === 1 ? 'problem' : 'problems'} to fix`}
+                : `${count(check.problems.length, 'problem', 'problems')} to fix`}
             </h2>
             {check.problems.length === 0 ? (
               <p className="muted">Every row could be read.</p>
@@ -369,7 +370,7 @@ function AddFiles({
       }
     }
     setBusy(false);
-    if (added > 0) notify(`${added} ${added === 1 ? 'file' : 'files'} added to the test copy.`);
+    if (added > 0) notify(`${count(added, 'file', 'files')} added to the test copy.`);
     onProblem(refused.length > 0 ? refused.join(' ') : null);
     onAdded();
   }
@@ -504,11 +505,12 @@ export function Verification({ state }: { state: ImportState }) {
       <section className="stack" aria-labelledby="import-classes">
         <h2 id="import-classes">Check against the old system</h2>
         <p>
-          {check.totals.students.toLocaleString('en-NG')} students.{' '}
+          {count(check.totals.students, 'student', 'students')}.{' '}
           {check.totals.withDiscount.toLocaleString('en-NG')} had a discount in the old reports,{' '}
           {money(check.totals.discountKobo)} in all; {check.totals.carried.toLocaleString('en-NG')}{' '}
-          of them carry on ({money(check.totals.carriedKobo)}). Each class&apos;s figures must match
-          the old system&apos;s reports.
+          of them {check.totals.carried === 1 ? 'carries' : 'carry'} on (
+          {money(check.totals.carriedKobo)}). Each class&apos;s figures must match the old
+          system&apos;s reports.
         </p>
         <Table
           caption="Students and discounts by class"
@@ -632,7 +634,7 @@ function SignForm({
       {check.numbersToGive > 0 && (
         <Input
           label="Year for the admission numbers the app gives"
-          help={`${check.numbersToGive.toLocaleString('en-NG')} students have no admission number in the files. New in-take students get 2026; the rest get this year.`}
+          help={`${count(check.numbersToGive, 'student has', 'students have')} no admission number in the files. New in-take students get 2026; the rest get this year.`}
           inputMode="numeric"
           value={year}
           onChange={(event) => setYear(event.target.value)}

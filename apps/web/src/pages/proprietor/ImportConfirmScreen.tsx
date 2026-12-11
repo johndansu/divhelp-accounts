@@ -6,6 +6,7 @@ import { formatDay } from '../../ui/dates.js';
 import {
   Button,
   ConfirmDialog,
+  count,
   EmptyState,
   ErrorState,
   Skeleton,
@@ -60,8 +61,8 @@ export function ImportConfirmScreen() {
             {data.run.adminSignedAt
               ? formatDay(data.run.adminSignedAt.slice(0, 10))
               : 'an earlier day'}
-            : {data.check.totals.students.toLocaleString('en-NG')} students, and{' '}
-            {data.check.totals.carried.toLocaleString('en-NG')} discounts that carry on (
+            : {count(data.check.totals.students, 'student', 'students')}, and{' '}
+            {count(data.check.totals.carried, 'discount that carries', 'discounts that carry')} on (
             {money(data.check.totals.carriedKobo)} a term). Check each class against the old system.
           </p>
           <Button variant="primary" onClick={() => setAsking(true)}>
@@ -85,7 +86,7 @@ export function ImportConfirmScreen() {
         onConfirm={async () => {
           const moved = await api<{ students: number }>('/import/confirm', {});
           setAsking(false);
-          notify(`${moved.students.toLocaleString('en-NG')} students are now in the app.`);
+          notify(`${count(moved.students, 'student is', 'students are')} now in the app.`);
           reload();
         }}
       >

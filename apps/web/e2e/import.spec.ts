@@ -127,7 +127,7 @@ test('an Admin imports the old lists, signs, and the Proprietor sees the same re
   await expect(waiting.getByText(/has signed it\. It waits for you/)).toBeVisible();
   await waiting.getByRole('link', { name: 'Check and confirm' }).click();
   await expect(phone).toHaveURL(/\/approvals\/import$/);
-  await expect(phone.getByText(/: 4 students, and 1 discounts that carry on/)).toBeVisible();
+  await expect(phone.getByText(/: 4 students, and 1 discount that carries on/)).toBeVisible();
   await expect(phone.getByRole('heading', { name: 'Left out (1)' })).toBeVisible();
   await fitsWidth(phone);
   await targetsAreBigEnough(phone);
