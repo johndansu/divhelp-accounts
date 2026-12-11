@@ -1,6 +1,7 @@
 import {
   accountBalance,
   buildTransfer,
+  checkAfterOpening,
   checkReconciliation,
   checkStatementMatch,
   linesToImport,
@@ -54,7 +55,12 @@ const auditor = (context: UploadContext) => ({
   deviceId: context.device.id,
 });
 
-export async function account(tx: Tx, id: string, what: string) {
+/**
+ * The money account a record uses, refused when it is gone or no longer in use. Given the
+ * record's date, also refused when that is before the account starts in the app (rules §10,
+ * John 11 Dec 2026).
+ */
+export async function account(tx: Tx, id: string, what: string, postedOn?: string) {
   const [found] = await tx
     .select({
       id: moneyAccounts.id,
@@ -69,6 +75,10 @@ export async function account(tx: Tx, id: string, what: string) {
   if (found === undefined)
     throw new Refusal(`The money account for this ${what} is not on the server.`);
   if (!found.isActive) throw new Refusal(`${found.name} is no longer in use. Ask an Admin.`);
+  if (postedOn !== undefined) {
+    const opened = checkAfterOpening(found, postedOn);
+    if (!opened.ok) throw new Refusal(opened.refusal.message);
+  }
   return found;
 }
 
@@ -79,7 +89,7 @@ export async function recordExpense(
   payload: unknown,
 ): Promise<Saved> {
   const input = parsePayload(recordExpensePayload, payload);
-  const paidFrom = await account(tx, input.moneyAccountId, 'expense');
+  const paidFrom = await account(tx, input.moneyAccountId, 'expense', input.postedOn);
   const [category] = await tx
     .select({
       id: expenseCategories.id,
@@ -160,7 +170,7 @@ export async function recordIncome(
   payload: unknown,
 ): Promise<Saved> {
   const input = parsePayload(recordIncomePayload, payload);
-  const paidInto = await account(tx, input.moneyAccountId, 'income');
+  const paidInto = await account(tx, input.moneyAccountId, 'income', input.postedOn);
   const [category] = await tx
     .select({ id: incomeCategories.id })
     .from(incomeCategories)
@@ -205,8 +215,8 @@ export async function recordTransfer(
   payload: unknown,
 ): Promise<Saved> {
   const input = parsePayload(recordTransferPayload, payload);
-  const from = await account(tx, input.fromAccountId, 'transfer');
-  const to = await account(tx, input.toAccountId, 'transfer');
+  const from = await account(tx, input.fromAccountId, 'transfer', input.postedOn);
+  const to = await account(tx, input.toAccountId, 'transfer', input.postedOn);
   const built = buildTransfer({
     fromAccountId: from.id,
     toAccountId: to.id,

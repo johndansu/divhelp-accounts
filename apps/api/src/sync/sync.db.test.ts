@@ -320,6 +320,25 @@ describe('uploading a payment made offline', () => {
     expect((await upload(pcM, [entry])).body).toEqual(reply.body);
   });
 
+  it('refuses a payment dated before its account starts in the app (rules §10, John 11 Dec 2026)', async () => {
+    const [opening] = (
+      await database.owner.query(
+        `SELECT opening_on::text AS opening_on FROM money_accounts WHERE id = $1`,
+        [bankId],
+      )
+    ).rows;
+    const dayBefore = new Date(`${opening.opening_on}T00:00:00Z`);
+    dayBefore.setUTCDate(dayBefore.getUTCDate() - 1);
+    const early = payment(ada, 'M', { postedOn: dayBefore.toISOString().slice(0, 10) });
+    const reply = await upload(pcM, [early]);
+    expect(reply.body.results[0]).toMatchObject({
+      status: 'refused',
+      reason: expect.stringMatching(
+        /starts in this app on .+\. Choose that date or a later one\.$/,
+      ),
+    });
+  });
+
   it('refuses a payment by someone who never signed in on this PC', async () => {
     const reply = await upload(pcM, [payment(bola, 'M')]);
     expect(reply.body.results[0]).toMatchObject({

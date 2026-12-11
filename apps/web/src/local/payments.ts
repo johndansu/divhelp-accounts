@@ -1,4 +1,5 @@
 import {
+  checkAfterOpening,
   checkDuplicateReference,
   checkLikelyRepeat,
   formatReceiptNo,
@@ -130,6 +131,26 @@ export function queueEntry(input: {
   };
 }
 
+/**
+ * Rules §10 (John, 11 Dec 2026): money is never dated before its account starts in the app.
+ * Used by every save that moves money in or out of an account.
+ */
+export async function checkAccountOpened(
+  db: LocalDb,
+  moneyAccountId: string,
+  postedOn: string,
+): Promise<void> {
+  const [account] = await db.all('SELECT name, opening_on FROM money_accounts WHERE id = ?', [
+    moneyAccountId,
+  ]);
+  if (account === undefined) return; // Each save says itself when the account is missing.
+  const opened = checkAfterOpening(
+    { name: String(account.name), openingOn: String(account.opening_on) },
+    postedOn,
+  );
+  if (!opened.ok) throw new SaveRefused(opened.refusal.code, opened.refusal.message);
+}
+
 /** The receipt number this PC gives next (docs/06 §6). */
 export async function nextReceipt(db: LocalDb): Promise<{ receiptNo: string; sequence: number }> {
   const deviceId = await readMeta(db, 'device_id');
@@ -174,6 +195,7 @@ export async function recordPayment(
     termId: term.id as string,
   });
   if (!entry.ok) throw new SaveRefused(entry.refusal.code, entry.refusal.message);
+  await checkAccountOpened(db, input.moneyAccountId, input.postedOn);
 
   const reference = input.reference.trim();
   const sameReference =

@@ -96,6 +96,7 @@ function payrollPage(bands = BANDS) {
             id: CASH,
             name: 'Cash box',
             kind: 'cash',
+            opening_on: '2026-09-01',
             is_active: 'true',
           }),
         ],

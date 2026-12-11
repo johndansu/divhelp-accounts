@@ -98,6 +98,14 @@ describe('saving a payment with no internet (docs/06 §3)', () => {
     const [row] = await db.all(`SELECT payload FROM _queue WHERE id = ?`, [kept.queueId]);
     expect(JSON.parse(row!.payload as string).overrodePaymentIds).toHaveLength(1);
 
+    // Rules §10 (John, 11 Dec 2026): never before the account starts in the app.
+    await expect(
+      recordPayment(db, pay({ postedOn: '2026-08-31' }), ada, clock),
+    ).rejects.toMatchObject({
+      code: 'before_opening',
+      message: 'GTBank Fees starts in this app on 1 Sep 2026. Choose that date or a later one.',
+    });
+
     await db.batch([{ sql: `UPDATE terms SET status = 'closed'` }]);
     await expect(recordPayment(db, pay(), ada, clock)).rejects.toMatchObject({
       code: 'no_open_term',

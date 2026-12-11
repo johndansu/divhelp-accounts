@@ -1,4 +1,4 @@
-import { isOnOrBetween, type IsoDate } from './dates.js';
+import { dayInWords, isOnOrBetween, type IsoDate } from './dates.js';
 import { normalizeReference } from './payments.js';
 import { isBlank, ok, refuse, type Result } from './result.js';
 import { sumKobo } from './money.js';
@@ -46,6 +46,22 @@ export function accountBalance(input: {
       (input.asOf === undefined || movement.postedOn <= input.asOf),
   );
   return input.openingKobo + sumKobo(counted.map(signed));
+}
+
+/**
+ * Rules §10 (John, 11 Dec 2026): money moves in or out of an account only on or after its
+ * opening date. Everything before that date is already in the opening balance, and
+ * accountBalance leaves earlier movements out, so one dated earlier would be lost from it.
+ */
+export function checkAfterOpening(
+  account: { readonly name: string; readonly openingOn: IsoDate },
+  postedOn: IsoDate,
+): Result<true> {
+  if (postedOn >= account.openingOn) return ok(true);
+  return refuse(
+    'before_opening',
+    `${account.name} starts in this app on ${dayInWords(account.openingOn)}. Choose that date or a later one.`,
+  );
 }
 
 /** Rules §10: moving money between accounts is two linked movements, not income or expense. */

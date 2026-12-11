@@ -31,7 +31,7 @@ import {
   type ReadLine,
 } from '@divhelp/shared';
 import { wholeNumber, type LocalDb, type Row, type SqlValue, type Statement } from './db.js';
-import { queueEntry, SaveRefused, type Saver } from './payments.js';
+import { checkAccountOpened, queueEntry, SaveRefused, type Saver } from './payments.js';
 import { insertRow, readMeta, utcText, writeMeta } from './schema.js';
 import { assetRow, nextTag } from './stock.js';
 import { className, fullName } from './students.js';
@@ -387,6 +387,7 @@ export async function recordExpense(
   now: Date,
 ): Promise<{ expenseId: string; queueId: string; tagCode: string | null }> {
   await ready(db);
+  await checkAccountOpened(db, input.moneyAccountId, input.postedOn);
   const asset = input.asset ?? null;
   if (asset !== null && asset.residualKobo > input.amountKobo) {
     throw new SaveRefused('residual', 'The value at the end cannot be more than the amount paid.');
@@ -492,6 +493,7 @@ export async function recordIncome(
   now: Date,
 ): Promise<{ incomeId: string; queueId: string }> {
   await ready(db);
+  await checkAccountOpened(db, input.moneyAccountId, input.postedOn);
   const payload = recordIncomePayload.parse({
     incomeId: newId(),
     cashMovementId: newId(),
@@ -555,6 +557,8 @@ export async function recordTransfer(
   const transferId = newId();
   const built = buildTransfer({ ...input, transferId });
   if (!built.ok) throw new SaveRefused(built.refusal.code, built.refusal.message);
+  await checkAccountOpened(db, input.fromAccountId, input.postedOn);
+  await checkAccountOpened(db, input.toAccountId, input.postedOn);
   const payload = recordTransferPayload.parse({
     transferId,
     outMovementId: newId(),

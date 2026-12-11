@@ -1,4 +1,4 @@
-import { payrollPayouts, payrollTotals } from '@divhelp/accounting';
+import { checkAfterOpening, payrollPayouts, payrollTotals } from '@divhelp/accounting';
 import {
   addStaffLoanPayload,
   adjustPayslipPayload,
@@ -378,6 +378,7 @@ export async function markPayrollPaid(
       name: moneyAccounts.name,
       kind: moneyAccounts.kind,
       isActive: moneyAccounts.isActive,
+      openingOn: moneyAccounts.openingOn,
     })
     .from(moneyAccounts)
     .where(eq(moneyAccounts.id, input.moneyAccountId));
@@ -387,6 +388,8 @@ export async function markPayrollPaid(
   if (input.paidOn < run.month) {
     throw new Refusal('The payment date cannot be before the payroll month starts.');
   }
+  const opened = checkAfterOpening(account, input.paidOn);
+  if (!opened.ok) throw new Refusal(opened.refusal.message);
 
   const { slips, lines } = await storedPayslips(tx, run.id);
   const payouts = payrollPayouts(

@@ -32,7 +32,7 @@ import {
 } from '@divhelp/shared';
 import { rebuildBillNets } from './bills.js';
 import { wholeNumber, type LocalDb, type SqlValue, type Statement } from './db.js';
-import { queueEntry, SaveRefused, type Saver } from './payments.js';
+import { checkAccountOpened, queueEntry, SaveRefused, type Saver } from './payments.js';
 import { insertRow, readMeta, rebuildBalances, utcText } from './schema.js';
 
 // docs/04 A8 Stock & assets, from this PC's copy (John, 6 Dec 2026: everything but setup works
@@ -250,7 +250,7 @@ function wholeQty(qty: number): void {
   }
 }
 
-async function activeAccount(db: LocalDb, accountId: string): Promise<void> {
+async function activeAccount(db: LocalDb, accountId: string, postedOn: string): Promise<void> {
   const [row] = await db.all('SELECT name, is_active FROM money_accounts WHERE id = ?', [
     accountId,
   ]);
@@ -258,6 +258,7 @@ async function activeAccount(db: LocalDb, accountId: string): Promise<void> {
   if (whole(row.is_active) !== 1) {
     throw new SaveRefused('account', `${text(row.name)} is no longer in use.`);
   }
+  await checkAccountOpened(db, accountId, postedOn);
 }
 
 const movementRow = (
@@ -306,7 +307,7 @@ export async function purchaseStock(
   wholeQty(input.qty);
   if (input.totalCostKobo <= 0n) throw new SaveRefused('cost', 'Enter what it cost.');
   const item = await itemFor(db, input.itemId);
-  await activeAccount(db, input.moneyAccountId);
+  await activeAccount(db, input.moneyAccountId, input.postedOn);
   const payload = purchaseStockPayload.parse({
     movementId: newId(),
     cashMovementId: newId(),
@@ -1201,7 +1202,7 @@ export async function disposeAsset(
   if (sold && input.moneyAccountId === null) {
     throw new SaveRefused('account', 'Choose the account the money went into.');
   }
-  if (sold) await activeAccount(db, input.moneyAccountId as string);
+  if (sold) await activeAccount(db, input.moneyAccountId as string, input.disposedOn);
   const payload = disposeAssetPayload.parse({
     approvalId: newId(),
     assetId: asset.id,

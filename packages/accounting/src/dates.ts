@@ -111,3 +111,24 @@ export function weekStart(date: IsoDate): IsoDate {
   const weekday = new Date(Date.UTC(year, month - 1, day)).getUTCDay();
   return addDays(date, -((weekday + 6) % 7));
 }
+
+const MONTH_WORDS = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+];
+
+/** A date as the school writes it, for a refusal's words: "2026-09-01" → "1 Sep 2026". */
+export function dayInWords(date: IsoDate): string {
+  const { year, month, day } = parseIsoDate(date);
+  return `${day} ${MONTH_WORDS[month - 1]!} ${year}`;
+}

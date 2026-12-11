@@ -172,6 +172,23 @@ describe('recording money offline', () => {
     ).rejects.toThrow('Choose two different accounts.');
   });
 
+  it('refuses money dated before its account starts in the app (rules §10)', async () => {
+    const early = 'Cash box starts in this app on 1 Sep 2026. Choose that date or a later one.';
+    await expect(recordExpense(db, diesel({ postedOn: '2026-08-31' }), ada, clock)).rejects.toThrow(
+      early,
+    );
+    await expect(
+      recordTransfer(
+        db,
+        { fromAccountId: CASH, toAccountId: IDS.bank, amountKobo: 100n, postedOn: '2026-08-31' },
+        ada,
+        clock,
+      ),
+    ).rejects.toThrow(early);
+    const [count] = await db.all('SELECT count(*) AS n FROM cash_movements');
+    expect(Number(count!.n)).toBe(0);
+  });
+
   it('moves cash to the bank as a transfer: the total of all accounts does not change', async () => {
     await recordTransfer(
       db,

@@ -70,7 +70,7 @@ export async function purchaseStock(
   const input = parsePayload(purchaseStockPayload, payload);
   const item = await lockItem(tx, input.itemId);
   usable(item);
-  const paidFrom = await account(tx, input.moneyAccountId, 'purchase');
+  const paidFrom = await account(tx, input.moneyAccountId, 'purchase', input.postedOn);
   const qty = BigInt(input.qty);
   const totalCostKobo = BigInt(input.totalCostKobo);
   const after = receiveStock(item.state, qty, totalCostKobo);
@@ -690,7 +690,8 @@ export async function disposeAsset(
   if (input.disposedOn < asset.purchasedOn) {
     throw new Refusal('An asset cannot be disposed of before it was bought.');
   }
-  if (input.moneyAccountId !== null) await account(tx, input.moneyAccountId, 'sale');
+  if (input.moneyAccountId !== null)
+    await account(tx, input.moneyAccountId, 'sale', input.disposedOn);
   try {
     await requestApproval(tx, who(context), {
       id: input.approvalId,
