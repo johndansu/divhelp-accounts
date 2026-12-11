@@ -1,4 +1,5 @@
 import type { Role } from '@divhelp/shared';
+import { noteServerTime } from './clock.js';
 
 /** The server could not be reached at all: not an error on an office PC (docs/04). */
 export class NoConnection extends Error {
@@ -40,6 +41,7 @@ async function send<T>(method: string, path: string, body?: unknown): Promise<T>
   } catch {
     throw new NoConnection();
   }
+  noteServerTime(response.headers.get('date'));
   // A proxy with no API behind it answers 502 to 504: the same as no connection.
   if (response.status >= 502 && response.status <= 504) throw new NoConnection();
   const text = await response.text();

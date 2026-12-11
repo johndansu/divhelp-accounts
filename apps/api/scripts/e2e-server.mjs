@@ -79,10 +79,15 @@ const fixtures = {
   // Codes are off (John, 4 Dec 2026), so these sign in with a password alone.
   admin: await person('Funmi', 'admin'),
   proprietor: await person('Pops', 'proprietor'),
-  pcs: { P: await pc('P'), Q: await pc('Q') },
+  pcs: { P: await pc('P'), Q: await pc('Q'), R: await pc('R') },
   students: debtors,
   bankId: seed.moneyAccounts.find((account) => account.kind === 'bank').id,
 };
+// PC R last synced two hours ago and is never used: the Proprietor's Overview marks it
+// Behind (docs/06 §13, offline scenario 9).
+await pool.query(`UPDATE devices SET last_synced_at = now() - interval '2 hours' WHERE id = $1`, [
+  fixtures.pcs.R.id,
+]);
 await pool.end();
 writeFileSync(FIXTURES, JSON.stringify(fixtures, null, 2));
 

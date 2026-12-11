@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { fixtures } from './office-pc.js';
+import { fixtures, OfficePc } from './office-pc.js';
 import { localRows, openDevice, shot, signInWithScreen } from './ui.js';
 
 // Build step 09: fee and discount setup, the bill on the account page, and Start new term.
@@ -13,7 +13,8 @@ const f = fixtures();
 async function adminAtPc(browser: Browser): Promise<Page> {
   const page = await openDevice(browser, { token: f.pcs.P.token });
   await signInWithScreen(page, f.admin);
-  await expect(page.getByRole('link', { name: 'Setup' })).toBeVisible();
+  // The shell shows once this PC's copy is open; after a term start it holds every new bill.
+  await expect(page.getByRole('link', { name: 'Setup' })).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole('link', { name: /^Synced/ })).toBeVisible({ timeout: 30_000 });
   return page;
 }
@@ -57,6 +58,9 @@ async function applyTuitionDiscount(page: Page, name: string, off: string) {
 test('worked examples A and B, set up and applied on the screens, give the same bill', async ({
   browser,
 }) => {
+  // A fresh PC's first sync, three setup pages and a new student: just over a minute on
+  // John's PC under load (11 Dec 2026).
+  test.setTimeout(120_000);
   const page = await adminAtPc(browser);
 
   // Two discounts on tuition alone, as in the examples.
@@ -156,6 +160,22 @@ test('worked examples A and B, set up and applied on the screens, give the same 
 test('Start new term: one bill per active student, the expected total, and the old term locked', async ({
   browser,
 }) => {
+  // Offline scenario 10 (prompt 20): PC Q is offline and takes a payment in First Term, which
+  // closes on the server before Q is back. John's rule (7 Dec 2026, docs/06 §4): the payment
+  // is kept, posted in the open term and dated as taken, so First Term's figures never move.
+  // Two PCs syncing a whole new term's bills take a while.
+  test.setTimeout(180_000);
+  const pcQ = await OfficePc.start(browser, f.pcs.Q.token, f.bola);
+  const student = f.students[11]!;
+  const [firstTerm] = await pcQ.query<{ id: string }>(`SELECT id FROM terms WHERE status = 'open'`);
+  await pcQ.page.context().setOffline(true);
+  const lateReceipt = await pcQ.pay({
+    studentId: student,
+    amountKobo: '450000',
+    moneyAccountId: f.bankId,
+    reference: `LATE-${Date.now()}`,
+  });
+
   const page = await adminAtPc(browser);
   await page.goto('/setup/terms');
   await expect(page.getByRole('heading', { name: 'Sessions and terms', level: 1 })).toBeVisible();
@@ -221,7 +241,10 @@ test('Start new term: one bill per active student, the expected total, and the o
     `SELECT id FROM terms WHERE status = 'closed' ORDER BY starts_on DESC LIMIT 1`,
   );
   await page.goto(`/setup/fees?term=${closed!.id}`);
-  await expect(page.getByText('This term is closed. Its amounts are locked.')).toBeVisible();
+  // A full page load opens this PC's copy again, now holding a whole term's new bills.
+  await expect(page.getByText('This term is closed. Its amounts are locked.')).toBeVisible({
+    timeout: 30_000,
+  });
   await expect(page.getByRole('button', { name: 'Save amounts' })).toHaveCount(0);
   const refused = await page.evaluate(async (termId) => {
     const response = await fetch(`/api/terms/${termId}/fee-amounts`, {
@@ -232,6 +255,24 @@ test('Start new term: one bill per active student, the expected total, and the o
     return response.status;
   }, closed!.id);
   expect(refused).toBe(409);
+
+  // PC Q comes back: its payment is accepted, not lost, under the same receipt number.
+  await pcQ.page.context().setOffline(false);
+  await pcQ.syncedOnline();
+  const sent = await pcQ.query<{ status: string; reason: string | null }>(
+    `SELECT status, reason FROM _queue WHERE action = 'payment.record' ORDER BY seq DESC LIMIT 1`,
+  );
+  expect(sent).toEqual([{ status: 'accepted', reason: null }]);
+  const [late] = await pcQ.query<{ receipt_no: string; posted_on: string; term_id: string }>(
+    `SELECT p.receipt_no, p.posted_on, e.term_id FROM payments p
+       JOIN ledger_entries e ON e.id = p.ledger_entry_id
+      WHERE p.receipt_no = ?`,
+    [lateReceipt],
+  );
+  const [openNow] = await pcQ.query<{ id: string }>(`SELECT id FROM terms WHERE status = 'open'`);
+  expect(late).toEqual({ receipt_no: lateReceipt, posted_on: '2026-11-30', term_id: openNow!.id });
+  expect(openNow!.id).not.toBe(firstTerm!.id);
+  await pcQ.close();
   await page.context().close();
 });
 

@@ -18,6 +18,7 @@ import type {
 } from '@divhelp/shared';
 import type { LocalDb, Row, SqlValue, Statement } from './db.js';
 import { Offline, SyncEngine, type Transport } from './engine.js';
+import { noteServerTime } from '../session/clock.js';
 import {
   importStatement,
   matchLine,
@@ -115,6 +116,7 @@ export function fetchTransport(base = '/api'): Transport {
     } catch {
       throw new Offline('The server could not be reached.');
     }
+    noteServerTime(response.headers.get('date'));
     // A proxy with no API behind it answers 502-504: treat that as offline too.
     if (response.status >= 502 && response.status <= 504)
       throw new Offline('The server is not answering.');
