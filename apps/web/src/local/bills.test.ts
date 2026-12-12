@@ -5,10 +5,12 @@ import {
   hasBillThisTerm,
   optionalChoices,
   planDiscount,
+  rebuildBillNets,
   waitingRequests,
   withdrawStudent,
 } from './bills.js';
-import type { LocalDb } from './db.js';
+import { billNetFromLines } from '@divhelp/accounting';
+import { wholeNumber, type LocalDb } from './db.js';
 import { SyncEngine } from './engine.js';
 import { SaveRefused } from './payments.js';
 import { asPcA, FakeServer, firstPage, IDS, memoryDb, serverRow } from './test-support.js';
@@ -476,6 +478,26 @@ describe('withdrawing a student', () => {
     expect(await one('SELECT status, left_on FROM students WHERE id = ?', [ADA])).toEqual({
       status: 'active',
       left_on: null,
+    });
+  });
+});
+
+describe('the bill net this PC keeps (a cache, rebuilt in one local save)', () => {
+  it('is what packages/accounting works out from the bill lines, to the kobo', async () => {
+    // Rebuilt in SQL so a sync page stays one quick save; this pins it to the rule (rules §4).
+    await db.batch([{ sql: 'UPDATE bills SET net_kobo = 0' }, rebuildBillNets()]);
+    const lines = await db.all('SELECT line_kind, amount_kobo FROM bill_lines WHERE bill_id = ?', [
+      BILL,
+    ]);
+    const expected = billNetFromLines(
+      lines.map((row) => ({
+        lineKind: row.line_kind === 'charge' ? 'charge' : 'discount',
+        amountKobo: wholeNumber(row.amount_kobo ?? 0),
+      })),
+    );
+    expect(expected).toBe(148_000n * N);
+    expect(await one('SELECT net_kobo FROM bills WHERE id = ?', [BILL])).toEqual({
+      net_kobo: expected,
     });
   });
 });

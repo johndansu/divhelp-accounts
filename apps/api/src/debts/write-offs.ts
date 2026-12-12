@@ -1,5 +1,5 @@
 import { ConflictException, Injectable } from '@nestjs/common';
-import { writeOff } from '@divhelp/accounting';
+import { ledgerBalance, writeOff } from '@divhelp/accounting';
 import { newId, requestWriteOffPayload } from '@divhelp/shared';
 import { eq } from 'drizzle-orm';
 import type { Actor } from '../auth/actor.js';
@@ -39,7 +39,7 @@ async function checkWriteOff(tx: Tx, studentId: string, amountKobo: bigint, post
   if (openTermId === null) throw new Refusal('No term is open. An Admin opens one in Setup.');
   const entries = await studentEntries(tx, studentId);
   const result = writeOff({
-    balanceKobo: entries.reduce((sum, entry) => sum + entry.amountKobo, 0n),
+    balanceKobo: ledgerBalance(entries),
     amountKobo,
     postedOn,
     termId: openTermId,

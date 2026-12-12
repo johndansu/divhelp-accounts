@@ -1,4 +1,9 @@
-import { checkAfterOpening, payrollPayouts, payrollTotals } from '@divhelp/accounting';
+import {
+  checkAfterOpening,
+  loanRemaining,
+  payrollPayouts,
+  payrollTotals,
+} from '@divhelp/accounting';
 import {
   addStaffLoanPayload,
   adjustPayslipPayload,
@@ -496,8 +501,10 @@ export async function settleLoans(tx: Tx, loanIds: readonly string[]): Promise<v
       .from(staffLoans)
       .where(eq(staffLoans.id, row.loanId as string));
     if (loan === undefined) continue;
-    const left = loan.principalKobo - BigInt(row.kobo);
-    const balanceKobo = left > 0n ? left : 0n;
+    const balanceKobo = loanRemaining({
+      principalKobo: loan.principalKobo,
+      deductedBeforeKobo: BigInt(row.kobo),
+    });
     await tx
       .update(staffLoans)
       .set({

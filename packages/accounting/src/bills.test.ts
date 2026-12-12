@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   billEntries,
+  billNetFromLines,
   buildBill,
   needsDiscountApproval,
   type BillLineInput,
@@ -327,5 +328,21 @@ describe('needsDiscountApproval', () => {
       broughtForwardKobo: 0n,
     });
     expect(needsDiscountApproval(bill)).toBe(true);
+  });
+});
+
+describe('billNetFromLines (rules §4)', () => {
+  it('adds the charges and takes off the discounts', () => {
+    expect(
+      billNetFromLines([
+        { lineKind: 'charge', amountKobo: 120_000n * N },
+        { lineKind: 'charge', amountKobo: 30_000n * N },
+        { lineKind: 'discount', amountKobo: 12_000n * N },
+      ]),
+    ).toBe(138_000n * N);
+  });
+
+  it('is zero for a bill with no lines', () => {
+    expect(billNetFromLines([])).toBe(0n);
   });
 });

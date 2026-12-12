@@ -24,6 +24,7 @@ import {
   type MovementSource,
   type PayrollStatus,
   type StockState,
+  sumKobo,
 } from '@divhelp/accounting';
 import type {
   BreakdownFigure,
@@ -245,8 +246,8 @@ export class DashboardService {
         feeItemPriority: facts.feeItemPriority,
         classOrder: names.order,
       });
-      const expected = rows.reduce((sum, row) => sum + row.expectedKobo, 0n);
-      const collected = rows.reduce((sum, row) => sum + row.collectedKobo, 0n);
+      const expected = sumKobo(rows.map((row) => row.expectedKobo));
+      const collected = sumKobo(rows.map((row) => row.collectedKobo));
       term = {
         id: facts.open.id,
         label: facts.open.label,

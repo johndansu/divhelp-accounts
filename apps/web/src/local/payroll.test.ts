@@ -1,6 +1,7 @@
+import { loanRemaining } from '@divhelp/accounting';
 import { PAYROLL_CHANGED_MESSAGE } from '@divhelp/shared';
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { LocalDb } from './db.js';
+import { wholeNumber, type LocalDb } from './db.js';
 import { SyncEngine } from './engine.js';
 import { SaveRefused } from './payments.js';
 import {
@@ -11,6 +12,7 @@ import {
   nextMonth,
   payrollRun,
   payrollRuns,
+  rebuildLoanBalances,
   removeAdjustment,
   staffList,
   staffLoanList,
@@ -490,6 +492,45 @@ describe('marking a month paid (Admin)', () => {
     expect((await payrollRuns(db))[0]).toMatchObject({ status: 'paid', paidOn: '2026-10-28' });
     const [loan] = await staffLoanList(db);
     expect(loan).toMatchObject({ balanceKobo: 5_000n * N, status: 'active' });
+  });
+
+  it('keeps each loan balance as packages/accounting works it out, cleared at zero', async () => {
+    // Rebuilt in SQL inside the same local save as the payment; this pins it to the rule.
+    await markPayrollPaid(
+      db,
+      { runId, moneyAccountId: IDS.bank, paidOn: '2026-10-28' },
+      boss,
+      clock,
+    );
+    const takenOf = async () => {
+      const [row] = await db.all(
+        `SELECT coalesce(sum(l.amount_kobo), 0) AS taken FROM payslip_lines l
+           JOIN payslips p ON p.id = l.payslip_id JOIN payroll_runs r ON r.id = p.payroll_run_id
+          WHERE l.loan_id = ? AND r.status = 'paid'`,
+        [ADVANCE],
+      );
+      return wholeNumber(row!.taken ?? 0);
+    };
+    const balance = async () => {
+      const [row] = await db.all('SELECT balance_kobo, status FROM staff_loans WHERE id = ?', [
+        ADVANCE,
+      ]);
+      return { balanceKobo: wholeNumber(row!.balance_kobo ?? 0), status: row!.status };
+    };
+    for (const principalKobo of [25_000n * N, 20_000n * N, 1n]) {
+      await db.batch([
+        {
+          sql: 'UPDATE staff_loans SET principal_kobo = ? WHERE id = ?',
+          params: [principalKobo, ADVANCE],
+        },
+        rebuildLoanBalances(),
+      ]);
+      const left = loanRemaining({ principalKobo, deductedBeforeKobo: await takenOf() });
+      expect(await balance()).toEqual({
+        balanceKobo: left,
+        status: left === 0n ? 'cleared' : 'active',
+      });
+    }
   });
 
   it('a refused payment is taken off: the month is approved again and nothing left the bank', async () => {

@@ -1,3 +1,4 @@
+import { sumKobo } from '@divhelp/accounting';
 import {
   BadRequestException,
   Body,
@@ -589,7 +590,7 @@ export class PayrollController {
       .innerJoin(staff, eq(staff.id, payslips.staffId))
       .where(and(eq(payslips.payrollRunId, id), sql`${payslips.netKobo} > 0`))
       .orderBy(asc(staff.staffNo));
-    const totalKobo = rows.reduce((sum, row) => sum + row.netKobo, 0n);
+    const totalKobo = sumKobo(rows.map((row) => row.netKobo));
     // Logged before anything is opened, so an export can never go unrecorded.
     await writeAudit(this.database.db, actor, {
       action: 'export',

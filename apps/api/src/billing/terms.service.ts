@@ -1,5 +1,10 @@
 import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { discountsForTerm, feeSourceTerm, type BillSources } from '@divhelp/accounting';
+import {
+  broughtForward,
+  discountsForTerm,
+  feeSourceTerm,
+  type BillSources,
+} from '@divhelp/accounting';
 import { newId, type StartTermRequest } from '@divhelp/shared';
 import { and, asc, eq, isNull, ne, sql } from 'drizzle-orm';
 import type { Actor } from '../auth/actor.js';
@@ -92,11 +97,11 @@ async function sourcesFor(
     tx
       .select({
         studentId: ledgerEntries.studentId,
-        total: sql<string>`sum(${ledgerEntries.amountKobo})`,
+        termId: ledgerEntries.termId,
+        amountKobo: ledgerEntries.amountKobo,
       })
       .from(ledgerEntries)
-      .where(ne(ledgerEntries.termId, termId))
-      .groupBy(ledgerEntries.studentId),
+      .where(ne(ledgerEntries.termId, termId)),
     loadTerms(tx),
   ]);
   const group = <T, K>(rows: readonly T[], key: (row: T) => K) => {
@@ -107,7 +112,7 @@ async function sourcesFor(
   const scheduleOf = group(schedule, (row) => row.classId);
   const optionalOf = group(optional, (row) => row.studentId);
   const givenOf = group(given, (row) => row.studentId);
-  const balanceOf = new Map(balances.map((row) => [row.studentId, BigInt(row.total)]));
+  const entriesOf = group(balances, (row) => row.studentId);
   return new Map(
     pupils.map((pupil) => [
       pupil.studentId,
@@ -118,7 +123,7 @@ async function sourcesFor(
         discounts: discountsForTerm(givenOf.get(pupil.studentId) ?? [], termId, termRank).map(
           discountInput,
         ),
-        broughtForwardKobo: balanceOf.get(pupil.studentId) ?? 0n,
+        broughtForwardKobo: broughtForward(entriesOf.get(pupil.studentId) ?? [], termId),
       },
     ]),
   );
