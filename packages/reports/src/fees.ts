@@ -1,4 +1,5 @@
 import {
+  collectedAgainstOldBalance,
   collectedAgainstTermByFeeItem,
   collectedLines,
   collectionRateBp,
@@ -197,12 +198,22 @@ export async function termFees(source: ReportSource, params: ReportParams): Prom
   const billed = bills.filter((bill) => inClass(bill.class_id));
   const classOf = new Map(billed.map((bill) => [text(bill.student_id), text(bill.class_id)]));
   const studentIds = [...classOf.keys()];
+  const termRank = new Map(terms.map((item, index) => [item.id, index]));
   const collected = collectedAgainstTermByFeeItem({
     students: studentIds.map((id) => ledgers.get(id) ?? []),
     termId: term.id,
-    termRank: new Map(terms.map((item, index) => [item.id, index])),
+    termRank,
     feeItemPriority: priority,
   });
+  // Rules §15 "Old system balance": every student, or the class's billed students when a
+  // class is chosen (a student who left owing can still pay it off).
+  const oldBalanceLedgers =
+    params.classId === undefined
+      ? [...ledgers.values()]
+      : studentIds.map((id) => ledgers.get(id) ?? []);
+  const hasOldBalances = oldBalanceLedgers.some((entries) =>
+    entries.some((entry) => entry.entryType === 'opening_balance'),
+  );
   const expected = expectedFees(billed.map((bill) => ({ netKobo: big(bill.net_kobo) })));
   const collectedTotal = sumKobo(collected.map((row) => row.amountKobo));
   const row = (
@@ -280,6 +291,29 @@ export async function termFees(source: ReportSource, params: ReportParams): Prom
       empty: `No bills for ${term.label} yet.`,
       note: 'Collected counts what was paid against this term’s charges, worked out from entries up to the end of the term. Brought forward is not part of expected.',
     },
+    ...(hasOldBalances
+      ? [
+          {
+            heading: 'Old system balance',
+            columns: [
+              { label: 'What', kind: 'text' as const },
+              { label: 'Collected', kind: 'money' as const },
+            ],
+            rows: [
+              [
+                'Paid towards balances owed in the old system',
+                collectedAgainstOldBalance({
+                  students: oldBalanceLedgers,
+                  termId: term.id,
+                  termRank,
+                  feeItemPriority: priority,
+                }),
+              ],
+            ],
+            note: 'Money that came in this term and paid off what students owed when the app started. It is not part of this term’s fees, so it is not in Collected above.',
+          },
+        ]
+      : []),
   ];
   return {
     report: 'term-fees',

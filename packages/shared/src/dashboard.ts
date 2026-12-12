@@ -25,6 +25,8 @@ export interface DashboardOverview {
     readonly expectedKobo: string;
     readonly collectedKobo: string;
     readonly rateBp: string | null;
+    /** Rules §15 "Old system balance": paid this term towards balances from the old system. */
+    readonly oldBalanceCollectedKobo: string;
   } | null;
   readonly owed: {
     readonly totalOwedKobo: string;

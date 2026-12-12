@@ -57,6 +57,15 @@ interface TermCollectionInput {
   readonly feeItemPriority: ReadonlyMap<string, number>;
 }
 
+/** A term's place in school order; a term with no known place is a bug in the caller. */
+function rankLookup(termRank: ReadonlyMap<string, number>): (termId: string) => number {
+  return (termId) => {
+    const rank = termRank.get(termId);
+    if (rank === undefined) throw new RangeError(`No order is known for term ${termId}.`);
+    return rank;
+  };
+}
+
 /**
  * Rules §15 "Collected against this term, by fee item" (John, 8 Dec 2026): what each
  * student paid against this term's charges, split by the fee item of the charge each
@@ -65,11 +74,7 @@ interface TermCollectionInput {
 export function collectedAgainstTermByFeeItem(
   input: TermCollectionInput,
 ): { studentIndex: number; feeItemId: string | null; amountKobo: bigint }[] {
-  const rankOf = (termId: string): number => {
-    const rank = input.termRank.get(termId);
-    if (rank === undefined) throw new RangeError(`No order is known for term ${termId}.`);
-    return rank;
-  };
+  const rankOf = rankLookup(input.termRank);
   const upTo = rankOf(input.termId);
 
   const rows: { studentIndex: number; feeItemId: string | null; amountKobo: bigint }[] = [];
@@ -107,6 +112,39 @@ export function collectedAgainstTermByFeeItem(
  */
 export function collectedAgainstTerm(input: TermCollectionInput): bigint {
   return sumKobo(collectedAgainstTermByFeeItem(input).map((row) => row.amountKobo));
+}
+
+/**
+ * Rules §15 "Old system balance" (John, 11 Dec 2026): what payments and credit moved in during
+ * this term paid off balances owed in the old system (rules §2). It counts in the term the money
+ * came in and never in that term's fees. Worked out from entries posted in this term and
+ * earlier, so a closed term's figure never moves (rules §8).
+ */
+export function collectedAgainstOldBalance(input: TermCollectionInput): bigint {
+  const rankOf = rankLookup(input.termRank);
+  const upTo = rankOf(input.termId);
+  let total = 0n;
+  for (const studentEntries of input.students) {
+    const entries = studentEntries.filter((entry) => rankOf(entry.termId) <= upTo);
+    const byId = new Map(entries.map((entry) => [entry.id, entry]));
+    const result = allocate({
+      entries,
+      termRank: input.termRank,
+      feeItemPriority: input.feeItemPriority,
+    });
+    for (const allocation of result.allocations) {
+      const from = byId.get(allocation.fromEntryId) as LedgerEntry;
+      const to = byId.get(allocation.toEntryId) as LedgerEntry;
+      if (
+        COLLECTED_TYPES.has(from.entryType) &&
+        from.termId === input.termId &&
+        to.entryType === 'opening_balance'
+      ) {
+        total += allocation.amountKobo;
+      }
+    }
+  }
+  return total;
 }
 
 /**

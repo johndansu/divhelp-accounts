@@ -159,6 +159,12 @@ export function OverviewPage() {
                 term.rateBp === null ? 'Nothing billed yet' : `${percent(term.rateBp)} collected`
               }
             />
+            {/* Rules §15 "Old system balance": not this term's fees, so not in the bar. */}
+            {BigInt(term.oldBalanceCollectedKobo) > 0n && (
+              <p className="dash__old">
+                Also {naira(term.oldBalanceCollectedKobo)} paid towards balances from the old system
+              </p>
+            )}
           </div>
         )}
         <Link to="/overview/figures/owed" className="dash__row dash__owed">

@@ -152,7 +152,8 @@ a.dash__row:hover .dash__label {
 }
 
 .dash__greeting,
-.dash__asof {
+.dash__asof,
+.dash__old {
   margin: 0;
   color: var(--accent-100);
 }

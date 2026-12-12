@@ -2,6 +2,7 @@ import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import {
   allocate,
   assetsValue,
+  collectedAgainstOldBalance,
   collectedAgainstTerm,
   collectedInPeriod,
   collectionByClass,
@@ -254,6 +255,12 @@ export class DashboardService {
         expectedKobo: expected.toString(),
         collectedKobo: collected.toString(),
         rateBp: rateText(collectionRateBp(collected, expected)),
+        oldBalanceCollectedKobo: collectedAgainstOldBalance({
+          students: [...byStudent.values()],
+          termId: facts.open.id,
+          termRank: facts.termRank,
+          feeItemPriority: facts.feeItemPriority,
+        }).toString(),
       };
       classRows = rows.map((row) => ({
         classId: row.classId,
@@ -376,8 +383,8 @@ export class DashboardService {
         a.balance === b.balance ? a.name.localeCompare(b.name) : a.balance > b.balance ? -1 : 1,
       );
 
-    const expected = rows.reduce((sum, row) => sum + row.bill, 0n);
-    const collected = rows.reduce((sum, row) => sum + row.collected, 0n);
+    const expected = sumKobo(rows.map((row) => row.bill));
+    const collected = sumKobo(rows.map((row) => row.collected));
     return {
       classId,
       name,

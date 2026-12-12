@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { LedgerEntry } from './ledger.js';
 import { EMPTY_STOCK, receiveStock } from './inventory.js';
 import {
+  collectedAgainstOldBalance,
   collectedAgainstTerm,
   collectedInPeriod,
   collectionRateBp,
@@ -53,6 +54,40 @@ const studentA = [
   }),
   e('pay', 'payment', -100_000n),
 ];
+
+describe('collectedAgainstOldBalance (rules §15 "Old system balance", John 11 Dec 2026)', () => {
+  const owedBefore = [
+    e('opening', 'opening_balance', 50_000n, { termId: 't0', postedOn: '2026-12-01' }),
+    e('tuition', 'charge', 100_000n, { feeItemId: 'tuition' }),
+  ];
+
+  it("counts what this term's money paid off the old balance, never in the term's fees", () => {
+    const student = [...owedBefore, e('pay', 'payment', -70_000n)];
+    const input = { students: [student], termId: 't1', termRank, feeItemPriority };
+    expect(collectedAgainstOldBalance(input)).toBe(50_000n * N);
+    expect(collectedAgainstTerm(input)).toBe(20_000n * N);
+  });
+
+  it('counts credit moved in, but not a write-off, and only in the term the money came in', () => {
+    const student = [
+      ...owedBefore,
+      e('in', 'credit_transfer_in', -5_000n),
+      e('wo', 'write_off', -10_000n),
+    ];
+    expect(
+      collectedAgainstOldBalance({ students: [student], termId: 't1', termRank, feeItemPriority }),
+    ).toBe(5_000n * N);
+    expect(
+      collectedAgainstOldBalance({ students: [student], termId: 't0', termRank, feeItemPriority }),
+    ).toBe(0n);
+  });
+
+  it('is zero for a school with no balances from the old system', () => {
+    expect(
+      collectedAgainstOldBalance({ students: [studentA], termId: 't1', termRank, feeItemPriority }),
+    ).toBe(0n);
+  });
+});
 
 describe('expected fees and collection rate', () => {
   it('F1: expected fees are the net bills, without brought forward', () => {
