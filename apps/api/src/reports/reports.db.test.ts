@@ -52,6 +52,24 @@ beforeAll(async () => {
   );
   await database.owner.query(`UPDATE payroll_runs SET status = 'submitted' WHERE id = $1`, [runId]);
 
+  // A balance from the old system for the first student who paid this term, so "Old system
+  // balance" has a figure (rules §15, John 11 Dec 2026). It is paid off first (rules §6).
+  const [{ student_id: oldDebtor }] = (
+    await database.owner.query(
+      `SELECT p.student_id FROM payments p ORDER BY p.posted_on, p.id LIMIT 1`,
+    )
+  ).rows;
+  await database.owner.query(
+    `INSERT INTO ledger_entries (id, student_id, term_id, entry_type, amount_kobo, posted_on, reason)
+     VALUES ($1, $2, (SELECT id FROM terms WHERE status = 'open'), 'opening_balance', 2000000,
+             '2026-09-01', 'Balance from the old system')`,
+    [newId(), oldDebtor],
+  );
+  await database.owner.query(
+    `UPDATE students SET balance_kobo = balance_kobo + 2000000 WHERE id = $1`,
+    [oldDebtor],
+  );
+
   overview = await new DashboardService({ db: database.appDb } as Database).overview(NOW);
   api = await startApi(database);
   const admin = await addPerson(database, api.box, 'admin', 'Reports Admin');
@@ -111,6 +129,18 @@ describe('each report total equals the dashboard figure for the same period', ()
     const index = byItem.tables[0]!.columns.findIndex((column) => column.label === 'Expected');
     const items = byItem.tables[0]!.rows.reduce((sum, row) => sum + (row[index] as bigint), 0n);
     expect(items).toBe(total(byItem, 'Total', 'Expected'));
+  });
+
+  it('term fees: what came in against old system balances is shown apart, as on the Overview', async () => {
+    const view = await run({ report: 'term-fees' });
+    const old = view.tables.find((table) => table.heading === 'Old system balance');
+    expect(BigInt(overview.term!.oldBalanceCollectedKobo)).toBe(2_000_000n);
+    expect(old?.rows).toEqual([
+      [
+        'Paid towards balances owed in the old system',
+        BigInt(overview.term!.oldBalanceCollectedKobo),
+      ],
+    ]);
   });
 
   it('debtors and credit held', async () => {

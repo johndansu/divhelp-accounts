@@ -1,3 +1,4 @@
+import { sumKobo } from '@divhelp/accounting';
 import {
   admissionNumbersFrom,
   checkImport,
@@ -149,11 +150,11 @@ export function presentCheck(runId: string, check: ImportCheck) {
     totals: {
       students: check.students.length,
       withDiscount: check.discounts.length,
-      discountKobo: naira(check.discounts.reduce((sum, row) => sum + row.amountKobo, 0n)),
+      discountKobo: naira(sumKobo(check.discounts.map((row) => row.amountKobo))),
       carriedKobo: naira(
-        check.discounts
-          .filter((row) => row.discountTypeId !== null)
-          .reduce((sum, row) => sum + row.amountKobo, 0n),
+        sumKobo(
+          check.discounts.filter((row) => row.discountTypeId !== null).map((row) => row.amountKobo),
+        ),
       ),
       carried: check.discounts.filter((row) => row.discountTypeId !== null).length,
     },

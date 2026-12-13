@@ -153,6 +153,18 @@ export function billFromLines(input: {
   return assemble(charges, discounts, input.broughtForwardKobo, []);
 }
 
+/**
+ * Rules §4: a saved bill's net, from its stored lines. Both kinds of line hold a positive
+ * amount; a charge adds it and a discount takes it off.
+ */
+export function billNetFromLines(
+  lines: readonly { readonly lineKind: 'charge' | 'discount'; readonly amountKobo: bigint }[],
+): bigint {
+  return sumKobo(
+    lines.map((line) => (line.lineKind === 'charge' ? line.amountKobo : -line.amountKobo)),
+  );
+}
+
 export type BillChange =
   | { readonly kind: 'add_line'; readonly line: BillLineInput }
   | { readonly kind: 'add_discount'; readonly discount: DiscountInput };

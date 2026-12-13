@@ -62,6 +62,7 @@ export function firstPage(receiptNextSeq = 1): DownloadPage {
             id: IDS.bank,
             name: 'GTBank Fees',
             kind: 'bank',
+            opening_on: '2026-09-01',
             is_active: 'true',
           }),
         ],

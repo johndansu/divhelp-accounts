@@ -1,4 +1,9 @@
-import { payrollPayouts, payrollTotals } from '@divhelp/accounting';
+import {
+  checkAfterOpening,
+  loanRemaining,
+  payrollPayouts,
+  payrollTotals,
+} from '@divhelp/accounting';
 import {
   addStaffLoanPayload,
   adjustPayslipPayload,
@@ -378,6 +383,7 @@ export async function markPayrollPaid(
       name: moneyAccounts.name,
       kind: moneyAccounts.kind,
       isActive: moneyAccounts.isActive,
+      openingOn: moneyAccounts.openingOn,
     })
     .from(moneyAccounts)
     .where(eq(moneyAccounts.id, input.moneyAccountId));
@@ -387,6 +393,8 @@ export async function markPayrollPaid(
   if (input.paidOn < run.month) {
     throw new Refusal('The payment date cannot be before the payroll month starts.');
   }
+  const opened = checkAfterOpening(account, input.paidOn);
+  if (!opened.ok) throw new Refusal(opened.refusal.message);
 
   const { slips, lines } = await storedPayslips(tx, run.id);
   const payouts = payrollPayouts(
@@ -493,8 +501,10 @@ export async function settleLoans(tx: Tx, loanIds: readonly string[]): Promise<v
       .from(staffLoans)
       .where(eq(staffLoans.id, row.loanId as string));
     if (loan === undefined) continue;
-    const left = loan.principalKobo - BigInt(row.kobo);
-    const balanceKobo = left > 0n ? left : 0n;
+    const balanceKobo = loanRemaining({
+      principalKobo: loan.principalKobo,
+      deductedBeforeKobo: BigInt(row.kobo),
+    });
     await tx
       .update(staffLoans)
       .set({

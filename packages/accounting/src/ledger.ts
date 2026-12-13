@@ -84,6 +84,17 @@ export function ledgerBalance(entries: readonly Pick<LedgerEntry, 'amountKobo'>[
   return sumKobo(entries.map((entry) => entry.amountKobo));
 }
 
+/**
+ * Rules §4: the balance carried into a term's bill is everything on the ledger outside that
+ * term. Debt is positive, credit negative.
+ */
+export function broughtForward(
+  entries: readonly Pick<LedgerEntry, 'amountKobo' | 'termId'>[],
+  termId: string,
+): bigint {
+  return ledgerBalance(entries.filter((entry) => entry.termId !== termId));
+}
+
 /** The balance from entries posted on or before a date. */
 export function balanceAsOf(
   entries: readonly Pick<LedgerEntry, 'amountKobo' | 'postedOn'>[],

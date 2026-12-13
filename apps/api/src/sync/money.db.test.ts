@@ -161,6 +161,36 @@ describe('expenses and other income', () => {
     });
   });
 
+  it('refuses money dated before its account starts in the app (rules §10, John 11 Dec 2026)', async () => {
+    const { opening_on: openingOn } = await one(
+      `SELECT opening_on::text AS opening_on FROM money_accounts WHERE id = $1`,
+      [account.cashBox],
+    );
+    const dayBefore = new Date(`${openingOn}T00:00:00Z`);
+    dayBefore.setUTCDate(dayBefore.getUTCDate() - 1);
+    const early = dayBefore.toISOString().slice(0, 10);
+    const results = await upload(pcM, [
+      entry(ada, 'expense.record', expensePayload({ postedOn: early })),
+      entry(ada, 'transfer.record', {
+        transferId: newId(),
+        outMovementId: newId(),
+        inMovementId: newId(),
+        fromAccountId: account.cashBox,
+        toAccountId: account.zenith,
+        amountKobo: '100000',
+        postedOn: early,
+      }),
+    ]);
+    for (const result of results) {
+      expect(result).toMatchObject({
+        status: 'refused',
+        reason: expect.stringMatching(
+          /starts in this app on .+\. Choose that date or a later one\.$/,
+        ),
+      });
+    }
+  });
+
   it('refuses an entry made by someone not allowed to record money (docs/03)', async () => {
     const [result] = await upload(pcM, [entry(proprietor, 'expense.record', expensePayload())]);
     expect(result).toMatchObject({

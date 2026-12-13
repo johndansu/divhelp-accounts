@@ -3,6 +3,7 @@ import {
   assertEntrySign,
   balanceAsOf,
   balanceStatus,
+  broughtForward,
   ledgerBalance,
   reversedEntryIds,
   type LedgerEntry,
@@ -13,6 +14,27 @@ function entry(
 ): LedgerEntry {
   return { id: partial.id ?? 'e', termId: 't1', postedOn: '2026-09-08', ...partial };
 }
+
+describe('broughtForward (rules §4)', () => {
+  it('is every entry outside the term: arrears owed, or credit as a negative', () => {
+    const entries = [
+      entry({ id: 'old', entryType: 'opening_balance', amountKobo: 2_000_000n, termId: 't0' }),
+      entry({ id: 'paid', entryType: 'payment', amountKobo: -500_000n, termId: 't0' }),
+      entry({ id: 'now', entryType: 'charge', amountKobo: 17_800_000n, termId: 't1' }),
+    ];
+    expect(broughtForward(entries, 't1')).toBe(1_500_000n);
+    expect(
+      broughtForward(
+        [entry({ id: 'over', entryType: 'payment', amountKobo: -300_000n, termId: 't0' })],
+        't1',
+      ),
+    ).toBe(-300_000n);
+  });
+
+  it('is zero for a new student', () => {
+    expect(broughtForward([], 't1')).toBe(0n);
+  });
+});
 
 describe('ledgerBalance', () => {
   it('is the sum of the entries (docs/11 L1)', () => {

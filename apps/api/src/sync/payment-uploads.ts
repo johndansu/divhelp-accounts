@@ -1,4 +1,5 @@
 import {
+  checkAfterOpening,
   checkPaymentTerm,
   duplicatesFoundOnSync,
   formatReceiptNo,
@@ -103,7 +104,11 @@ export async function recordPayment(
   if (student === undefined) throw new Refusal('This student is not on the server. Ask an Admin.');
 
   const [account] = await tx
-    .select({ name: moneyAccounts.name, isActive: moneyAccounts.isActive })
+    .select({
+      name: moneyAccounts.name,
+      isActive: moneyAccounts.isActive,
+      openingOn: moneyAccounts.openingOn,
+    })
     .from(moneyAccounts)
     .where(eq(moneyAccounts.id, input.moneyAccountId));
   if (account === undefined)
@@ -111,6 +116,8 @@ export async function recordPayment(
   if (!account.isActive) {
     throw new Refusal(`${account.name} is no longer in use. Ask an Admin.`);
   }
+  const opened = checkAfterOpening(account, input.postedOn);
+  if (!opened.ok) throw new Refusal(opened.refusal.message);
 
   const [term] = await tx
     .select({ id: terms.id, status: terms.status })

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   addDays,
+  dayInWords,
   daysEmployedInMonth,
   daysInMonth,
   isOnOrBetween,
@@ -90,5 +91,13 @@ describe('addDays and weekStart', () => {
     expect(weekStart('2026-12-06')).toBe('2026-11-30'); // a Sunday counts in the week before
     expect(weekStart('2026-12-09')).toBe('2026-12-07'); // a Wednesday
     expect(weekStart('2027-01-02')).toBe('2026-12-28'); // a Saturday, across the year
+  });
+});
+
+describe('dayInWords', () => {
+  it('writes a date as the school does', () => {
+    expect(dayInWords('2026-09-01')).toBe('1 Sep 2026');
+    expect(dayInWords('2026-12-31')).toBe('31 Dec 2026');
+    expect(dayInWords('2027-01-04')).toBe('4 Jan 2027');
   });
 });

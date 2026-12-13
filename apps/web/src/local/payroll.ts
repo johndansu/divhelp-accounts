@@ -27,7 +27,7 @@ import {
 } from '@divhelp/shared';
 export { PAYROLL_ACTIONS } from './actions.js';
 import { wholeNumber, type LocalDb, type Row, type SqlValue, type Statement } from './db.js';
-import { queueEntry, SaveRefused, type Saver } from './payments.js';
+import { checkAccountOpened, queueEntry, SaveRefused, type Saver } from './payments.js';
 import { insertRow, readMeta, utcText } from './schema.js';
 
 // docs/04 A7 Salaries, from this PC's copy (John, 6 Dec 2026: everything but setup works
@@ -765,6 +765,7 @@ export async function markPayrollPaid(
       'The payment date cannot be before the payroll month starts.',
     );
   }
+  await checkAccountOpened(db, input.moneyAccountId, input.paidOn);
   const payouts = await payoutsOf(db, input.runId);
   if (payouts.netPay.length === 0) {
     throw new SaveRefused(

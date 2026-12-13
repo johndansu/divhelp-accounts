@@ -1,4 +1,5 @@
 import {
+  broughtForward,
   billInputFor,
   buildBill,
   DISCOUNT_APPROVAL_THRESHOLD_KOBO,
@@ -177,10 +178,9 @@ async function billSources(
     `SELECT fee_item_id FROM student_optional_items WHERE student_id = ? AND term_id = ?`,
     [studentId, termId],
   );
-  const [carried] = await db.all(
-    `SELECT coalesce(sum(amount_kobo), 0) AS total FROM ledger_entries
-      WHERE student_id = ? AND term_id <> ?`,
-    [studentId, termId],
+  const entries = await db.all(
+    `SELECT term_id, amount_kobo FROM ledger_entries WHERE student_id = ?`,
+    [studentId],
   );
   return {
     feeItems: items.map((item) => ({
@@ -196,7 +196,10 @@ async function billSources(
     })),
     optionalItemIds: optional.map((row) => String(row.fee_item_id)),
     discounts: await discountsOnTerm(db, studentId, termId),
-    broughtForwardKobo: kobo(carried?.total),
+    broughtForwardKobo: broughtForward(
+      entries.map((row) => ({ termId: String(row.term_id), amountKobo: kobo(row.amount_kobo) })),
+      termId,
+    ),
   };
 }
 

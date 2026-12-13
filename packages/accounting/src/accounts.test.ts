@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   accountBalance,
+  checkAfterOpening,
   buildTransfer,
   canEditReconciliation,
   checkReconciliation,
@@ -266,5 +267,25 @@ describe('statement matching', () => {
     ];
     expect(linesToUnmatch(matches, [{ sourceType: 'payment', sourceId: 'p2' }])).toEqual(['L1']);
     expect(linesToUnmatch(matches, [{ sourceType: 'expense', sourceId: 'p1' }])).toEqual([]);
+  });
+});
+
+describe('checkAfterOpening (rules §10, John 11 Dec 2026)', () => {
+  const gtbank = { name: 'GTBank Fees', openingOn: '2026-09-01' };
+
+  it('allows money on the opening date and after it', () => {
+    expect(checkAfterOpening(gtbank, '2026-09-01')).toEqual({ ok: true, value: true });
+    expect(checkAfterOpening(gtbank, '2026-12-11')).toEqual({ ok: true, value: true });
+  });
+
+  it('refuses money dated before the account starts in the app, and says which date to use', () => {
+    const result = checkAfterOpening(gtbank, '2026-08-31');
+    expect(result).toEqual({
+      ok: false,
+      refusal: {
+        code: 'before_opening',
+        message: 'GTBank Fees starts in this app on 1 Sep 2026. Choose that date or a later one.',
+      },
+    });
   });
 });

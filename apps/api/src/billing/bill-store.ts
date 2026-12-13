@@ -10,9 +10,10 @@ import {
   type DiscountInput,
   type PostedLine,
   type TermName,
+  broughtForward as carriedInto,
 } from '@divhelp/accounting';
 import { newId } from '@divhelp/shared';
-import { and, asc, eq, ne, sql } from 'drizzle-orm';
+import { and, asc, eq, sql } from 'drizzle-orm';
 import type { Tx } from '../db/database.js';
 import {
   academicSessions,
@@ -123,11 +124,11 @@ export function discountInput(row: {
 
 /** Rules §4: the balance carried in, which is everything on the ledger before this term. */
 export async function broughtForward(tx: Tx, studentId: string, termId: string): Promise<bigint> {
-  const [row] = await tx
-    .select({ total: sql<string>`coalesce(sum(${ledgerEntries.amountKobo}), 0)` })
+  const entries = await tx
+    .select({ termId: ledgerEntries.termId, amountKobo: ledgerEntries.amountKobo })
     .from(ledgerEntries)
-    .where(and(eq(ledgerEntries.studentId, studentId), ne(ledgerEntries.termId, termId)));
-  return BigInt(row?.total ?? '0');
+    .where(eq(ledgerEntries.studentId, studentId));
+  return carriedInto(entries, termId);
 }
 
 export async function activeFeeItems(tx: Tx) {
