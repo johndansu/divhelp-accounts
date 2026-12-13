@@ -1,7 +1,15 @@
 import { expect, test, type Page } from '@playwright/test';
 import { PDFDocument } from 'pdf-lib';
 import { fixtures } from './office-pc.js';
-import { accountantAtPc, fitsWidth, localRows, shot, targetsAreBigEnough } from './ui.js';
+import {
+  accountantAtPc,
+  fitsWidth,
+  localRows,
+  nextPrint,
+  shot,
+  stubPrinter,
+  targetsAreBigEnough,
+} from './ui.js';
 
 // The breakdown for parents who owe, and printing many at once (John, 6 Dec 2026):
 // breakdowns from Debtors, a class and the student account; bills for every class; and the
@@ -9,51 +17,11 @@ import { accountantAtPc, fitsWidth, localRows, shot, targetsAreBigEnough } from 
 
 const f = fixtures();
 
-interface Printed {
-  /** Each sheet's name, as its aria-label gives it, in print order. */
-  readonly sheets: string[];
-  readonly text: string;
-}
-
-/**
- * The printer records what reached it, sheet by sheet, instead of opening a dialog. With
- * `keep`, the papers stay ready to print until the test lets them go (see printedPages).
- */
-async function stubPrinter(page: Page, keep = false) {
-  await page.evaluate((keep) => {
-    const record = window as unknown as { printed: Printed[] };
-    record.printed = [];
-    window.print = () => {
-      const area = document.querySelector('.print-area');
-      record.printed.push({
-        sheets: [...(area?.querySelectorAll('.sheet') ?? [])].map(
-          (sheet) => sheet.getAttribute('aria-label') ?? '',
-        ),
-        text: area?.textContent ?? '',
-      });
-      if (!keep) window.dispatchEvent(new Event('afterprint'));
-    };
-  }, keep);
-}
-
 /** The pages a real printer would use: Chromium's own print, A4 with print.css margins. */
 async function printedPages(page: Page): Promise<number> {
   const pdf = await page.pdf({ preferCSSPageSize: true });
   await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
   return (await PDFDocument.load(pdf)).getPageCount();
-}
-
-/** The next print job: printing waits for the sheets to be read and the fonts to load. */
-async function nextPrint(page: Page, before: number): Promise<Printed> {
-  await expect
-    .poll(() => page.evaluate(() => (window as unknown as { printed: Printed[] }).printed.length), {
-      timeout: 60_000,
-    })
-    .toBe(before + 1);
-  return page.evaluate(
-    (index) => (window as unknown as { printed: Printed[] }).printed[index]!,
-    before,
-  );
 }
 
 async function readyPc(page: Page) {

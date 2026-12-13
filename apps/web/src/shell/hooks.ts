@@ -2,6 +2,7 @@ import { waitsFor } from '@divhelp/shared';
 import { useEffect, useState } from 'react';
 import type { SyncStatus } from '../local/engine.js';
 import { api } from '../session/api.js';
+import { clockDifference, clockOffsetMs, onClockChange } from '../session/clock.js';
 import { useSession } from '../session/session.js';
 
 /** The PC's sync status, kept current, and re-read every 30 seconds so "2 min ago" moves. */
@@ -90,4 +91,19 @@ export function useApprovalsCount(): number | null {
     };
   }, [person, local, me]);
   return count;
+}
+
+/** "2 days behind the server" while this PC's clock is wrong, else null; re-read each minute. */
+export function useClockDifference(): string | null {
+  const [difference, setDifference] = useState(() => clockDifference(clockOffsetMs()));
+  useEffect(() => {
+    const read = () => setDifference(clockDifference(clockOffsetMs()));
+    const stop = onClockChange(read);
+    const timer = window.setInterval(read, 60_000);
+    return () => {
+      stop();
+      window.clearInterval(timer);
+    };
+  }, []);
+  return difference;
 }

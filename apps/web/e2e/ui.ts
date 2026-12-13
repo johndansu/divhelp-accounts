@@ -186,3 +186,43 @@ export function localRows<T = Record<string, string | number | null>>(
     { sql, params },
   ) as Promise<T[]>;
 }
+
+export interface Printed {
+  /** Each sheet's name, as its aria-label gives it, in print order. */
+  readonly sheets: string[];
+  readonly text: string;
+}
+
+/**
+ * The printer records what reached it, sheet by sheet, instead of opening a dialog. With
+ * `keep`, the papers stay ready to print until the test lets them go (see printedPages).
+ */
+export async function stubPrinter(page: Page, keep = false) {
+  await page.evaluate((keep) => {
+    const record = window as unknown as { printed: Printed[] };
+    record.printed = [];
+    window.print = () => {
+      const area = document.querySelector('.print-area');
+      record.printed.push({
+        sheets: [...(area?.querySelectorAll('.sheet') ?? [])].map(
+          (sheet) => sheet.getAttribute('aria-label') ?? '',
+        ),
+        text: area?.textContent ?? '',
+      });
+      if (!keep) window.dispatchEvent(new Event('afterprint'));
+    };
+  }, keep);
+}
+
+/** The next print job: printing waits for the sheets to be read and the fonts to load. */
+export async function nextPrint(page: Page, before: number): Promise<Printed> {
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { printed: Printed[] }).printed.length), {
+      timeout: 60_000,
+    })
+    .toBe(before + 1);
+  return page.evaluate(
+    (index) => (window as unknown as { printed: Printed[] }).printed[index]!,
+    before,
+  );
+}

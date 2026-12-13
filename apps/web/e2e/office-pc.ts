@@ -8,7 +8,7 @@ export interface Fixtures {
   readonly admin: Person;
   readonly proprietor: Person;
   readonly pcs: Record<
-    'P' | 'Q',
+    'P' | 'Q' | 'R',
     { readonly id: string; readonly prefix: string; readonly token: string }
   >;
   readonly students: readonly string[];

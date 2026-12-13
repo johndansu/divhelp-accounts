@@ -13,6 +13,8 @@ import {
   type MoneyAccount,
 } from '../local/receipts.js';
 import { ReceiptActions } from '../print/ReceiptActions.js';
+import { clockOffsetMs } from '../session/clock.js';
+import { useClockDifference } from '../shell/hooks.js';
 import { formatDay, todayIso } from '../ui/dates.js';
 import { Button, Dialog, Input, Select, StatusBadge } from '../ui/index.js';
 
@@ -130,7 +132,13 @@ function PaymentForm({
   onCancel: () => void;
   onSaved: (saved: SavedPayment) => void;
 }) {
-  const today = todayIso();
+  // A PC whose clock is wrong would date the payment wrong: then the date starts empty and
+  // must be typed, and the server's today is allowed (docs/06 §10).
+  const clockWrong = useClockDifference();
+  const offset = clockOffsetMs() ?? 0;
+  const pcToday = todayIso();
+  const serverToday = todayIso(new Date(Date.now() + offset));
+  const today = clockWrong !== null && serverToday > pcToday ? serverToday : pcToday;
   const [amount, setAmount] = useState(
     prefill !== undefined
       ? plainNaira(prefill.amountKobo)
@@ -145,7 +153,7 @@ function PaymentForm({
     cash: null,
   });
   const [accountId, setAccountId] = useState(prefill?.moneyAccountId ?? '');
-  const [postedOn, setPostedOn] = useState(prefill?.postedOn ?? today);
+  const [postedOn, setPostedOn] = useState(prefill?.postedOn ?? (clockWrong === null ? today : ''));
   const [reference, setReference] = useState(prefill?.reference ?? '');
   const [earlier, setEarlier] = useState<readonly EarlierPayment[]>([]);
   const [repeats, setRepeats] = useState<readonly EarlierPayment[]>([]);
@@ -428,6 +436,11 @@ function PaymentForm({
         type="date"
         value={postedOn}
         max={today}
+        help={
+          clockWrong === null
+            ? undefined
+            : `This PC's clock is ${clockWrong}, so type the date the money was paid.`
+        }
         error={problems.postedOn}
         onChange={(event) => {
           setPostedOn(event.target.value);

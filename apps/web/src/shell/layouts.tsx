@@ -20,8 +20,8 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router';
 import { useSession, type Person } from '../session/session.js';
 import { syncWords } from '../session/sync-words.js';
-import { Button, ConfirmDialog, MessageArea, StatusBadge } from '../ui/index.js';
-import { useApprovalsCount, useSyncStatus } from './hooks.js';
+import { Button, ConfirmDialog, MessageArea, StatusBadge, Toast } from '../ui/index.js';
+import { useApprovalsCount, useClockDifference, useSyncStatus } from './hooks.js';
 import { SECTIONS } from './screens.js';
 import { SearchBox, SearchProvider } from './search.js';
 
@@ -73,6 +73,23 @@ function SyncLine() {
     <Link to="/sync" className={`sync-line sync-line--${tone}`}>
       {text}
     </Link>
+  );
+}
+
+/**
+ * A PC whose clock is wrong puts the wrong date on what it saves (docs/06 §10), so this stays
+ * on every screen until the clock is put right.
+ */
+function ClockWarning() {
+  const difference = useClockDifference();
+  if (difference === null) return null;
+  return (
+    <div className="messages" role="alert">
+      <Toast
+        tone="warning"
+        text={`This PC's clock is ${difference}. Set the right date and time in Windows, then check the date on anything you save.`}
+      />
+    </div>
   );
 }
 
@@ -324,6 +341,7 @@ export function OfficeLayout({ person, children }: { person: Person; children: R
               <ApprovalsLink />
             </div>
           </header>
+          <ClockWarning />
           <MessageArea />
           <main id="content" className="content" tabIndex={-1}>
             {children}
