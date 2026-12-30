@@ -8,6 +8,7 @@ import { AppModule } from '../../app.module.js';
 import { currentCode, hashPassword, hashToken, newAuthenticator } from '../../auth/credentials.js';
 import { SecretBox } from '../../crypto/secret-box.js';
 import { allowLargeUploads } from '../../http/body-limit.js';
+import { addSecurityHeaders } from '../../http/security-headers.js';
 import { devices, users } from '../schema/index.js';
 import type { TestDatabase } from './database.js';
 
@@ -30,6 +31,7 @@ export async function startApi(
     controllers: extraControllers,
   }).compile();
   const app = moduleRef.createNestApplication<NestExpressApplication>({ logger: false });
+  addSecurityHeaders(app);
   allowLargeUploads(app);
   await app.listen(0, '127.0.0.1');
   return { url: await app.getUrl(), box: new SecretBox(key), close: () => app.close() };

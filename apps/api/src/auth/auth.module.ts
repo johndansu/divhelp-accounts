@@ -9,7 +9,7 @@ import { AssetDisposalApplier, StockAdjustmentApplier } from '../stock/appliers.
 import { SecretBox } from '../crypto/secret-box.js';
 import { LedgerController } from '../ledger/ledger.controller.js';
 import { LedgerReversals } from '../ledger/ledger-reversals.js';
-import { SettingsController, StaffPrivateController } from '../settings/settings.controller.js';
+import { SettingsController } from '../settings/settings.controller.js';
 import { AuthController } from './auth.controller.js';
 import { AuthGuard } from './auth.guard.js';
 import { AuthService } from './auth.service.js';
@@ -29,7 +29,6 @@ import { UsersController } from './users.controller.js';
     ApprovalsController,
     LedgerController,
     SettingsController,
-    StaffPrivateController,
   ],
   providers: [
     { provide: SecretBox, useFactory: () => SecretBox.fromEnv() },

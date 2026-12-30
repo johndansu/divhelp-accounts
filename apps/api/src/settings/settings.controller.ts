@@ -1,14 +1,4 @@
-import {
-  Body,
-  ConflictException,
-  Controller,
-  Get,
-  Inject,
-  NotFoundException,
-  Param,
-  ParseUUIDPipe,
-  Put,
-} from '@nestjs/common';
+import { Body, ConflictException, Controller, Get, Inject, Put } from '@nestjs/common';
 import {
   DISCOUNT_APPROVAL_THRESHOLD_KOBO,
   STOCK_ADJUSTMENT_APPROVAL_THRESHOLD_KOBO,
@@ -17,9 +7,8 @@ import { approvalThresholdsRequest, sessionLockRequest } from '@divhelp/shared';
 import { eq } from 'drizzle-orm';
 import { Can, CurrentActor, SignedIn, type Actor } from '../auth/actor.js';
 import { writeAudit } from '../audit/audit.js';
-import { SecretBox } from '../crypto/secret-box.js';
 import { Database, type Db } from '../db/database.js';
-import { schoolSettings, staff } from '../db/schema/index.js';
+import { schoolSettings } from '../db/schema/index.js';
 import { validate } from '../http/validate.js';
 
 export interface ApprovalThresholds {
@@ -106,41 +95,5 @@ export class SettingsController {
         after,
       });
     });
-  }
-}
-
-/** CLAUDE.md rule 14: staff bank details, pension PINs and tax IDs are opened one person at a time, and every opening is logged. */
-@Controller('staff')
-export class StaffPrivateController {
-  constructor(
-    @Inject(Database) private readonly database: Database,
-    @Inject(SecretBox) private readonly box: SecretBox,
-  ) {}
-
-  @Get(':id/private')
-  @Can('staff.view_private')
-  async privateDetails(@Param('id', ParseUUIDPipe) id: string, @CurrentActor() actor: Actor) {
-    const [member] = await this.database.db
-      .select({
-        bankAccountNumber: staff.bankAccountNumber,
-        pensionPin: staff.pensionPin,
-        taxId: staff.taxId,
-      })
-      .from(staff)
-      .where(eq(staff.id, id));
-    if (member === undefined) throw new NotFoundException('No such staff member.');
-    // Logged before anything is opened, so a view can never go unrecorded.
-    await writeAudit(this.database.db, actor, {
-      action: 'view_private',
-      entityType: 'staff',
-      entityId: id,
-      after: { fields: ['bank_account_number', 'pension_pin', 'tax_id'] },
-    });
-    const open = (value: string | null) => (value === null ? null : this.box.open(value));
-    return {
-      bankAccountNumber: open(member.bankAccountNumber),
-      pensionPin: open(member.pensionPin),
-      taxId: open(member.taxId),
-    };
   }
 }
