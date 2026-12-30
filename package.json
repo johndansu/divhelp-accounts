@@ -18,7 +18,8 @@
     "db:migrate": "pnpm --filter @divhelp/api db:migrate",
     "db:seed": "pnpm --filter @divhelp/api db:seed",
     "db:studio": "pnpm --filter @divhelp/api db:studio",
-    "db:create-admin": "pnpm --filter @divhelp/api db:create-admin"
+    "db:create-admin": "pnpm --filter @divhelp/api db:create-admin",
+    "db:reset-authenticator": "pnpm --filter @divhelp/api db:reset-authenticator"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

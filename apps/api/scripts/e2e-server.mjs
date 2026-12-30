@@ -94,4 +94,7 @@ writeFileSync(FIXTURES, JSON.stringify(fixtures, null, 2));
 process.env.DATABASE_URL = appUrl.toString();
 process.env.DATA_ENCRYPTION_KEY = randomBytes(32).toString('base64');
 process.env.API_PORT = PORT;
+// The flows sign the Proprietor and Admins in with a password alone, whatever .env says; the
+// code screen has its own spec (code.spec.ts) and the server's codes their own db tests.
+process.env.AUTHENTICATOR_REQUIRED = 'false';
 require('../dist/main.js');

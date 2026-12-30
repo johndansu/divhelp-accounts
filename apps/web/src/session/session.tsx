@@ -21,7 +21,14 @@ import type { LocalData } from '../local/browser.js';
 import { localPinStore, peopleWithPins } from '../local/pins.js';
 import { OFFICE_PC_KEY, registerOfflineWorker } from '../offline-worker.js';
 import { setPrinter } from '../print/papers.js';
-import { api, ApiError, NoConnection, type Me, type SignInAnswer } from './api.js';
+import {
+  api,
+  ApiError,
+  NoConnection,
+  type AuthenticatorSetup,
+  type Me,
+  type SignInAnswer,
+} from './api.js';
 
 // docs/03 Sign-in and sessions, docs/04 S1 to S4. The server decides who is signed in; this
 // decides what the screen shows, and keeps one rule: whoever uses the app is the person the
@@ -41,6 +48,8 @@ export type Gate =
   | { readonly kind: 'other_tab' }
   | { readonly kind: 'broken'; readonly message: string }
   | { readonly kind: 'set_pin'; readonly person: Person }
+  /** S2: the password was right; the authenticator code is still to come (or to set up). */
+  | { readonly kind: 'code'; readonly setup: boolean }
   | { readonly kind: 'unlock'; readonly people: readonly PinUser[] }
   | { readonly kind: 'ready' };
 
@@ -58,6 +67,10 @@ export interface Session {
   /** The email typed at sign-in, kept in memory only, to fill in at the lock screen. */
   readonly email: string;
   signIn(email: string, password: string): Promise<void>;
+  /** S2, first time: a new authenticator secret, as a QR code and the key written out. */
+  startAuthenticator(): Promise<AuthenticatorSetup>;
+  /** S2: the 6-digit code from the authenticator app. */
+  enterCode(code: string): Promise<void>;
   setPin(pin: string): Promise<void>;
   unlock(userId: string, pin: string): Promise<UnlockResult>;
   peopleWithPins(): Promise<PinUser[]>;
@@ -270,18 +283,45 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const signIn = useCallback(
     async (address: string, password: string) => {
       const answer = await api<SignInAnswer>('/auth/sign-in', { email: address, password });
-      if (answer.stage !== 'active') {
-        // Codes are off (John, 4 Dec 2026) and there is no code screen yet (docs/04 S2).
-        await endServerSession();
-        throw new Error(
-          'This server asks for an authenticator code, which this version of the app cannot take yet. Ask John to switch codes off.',
-        );
-      }
       localStorage.removeItem(KEY.endSession);
       setEmail(address);
+      if (answer.stage !== 'active') {
+        // The Proprietor or an Admin on a new device, or after 30 days (docs/03).
+        setLocked(null);
+        setGate({ kind: 'code', setup: answer.needsAuthenticatorSetup });
+        return;
+      }
       await enter(await api<Me>('/auth/me'), true);
     },
     [enter],
+  );
+
+  const startAuthenticator = useCallback(
+    () => api<AuthenticatorSetup>('/auth/authenticator/start', {}),
+    [],
+  );
+
+  const enterCode = useCallback(
+    async (code: string) => {
+      if (gate.kind !== 'code') throw new Error('Sign in first.');
+      try {
+        await api<SignInAnswer>(gate.setup ? '/auth/authenticator/confirm' : '/auth/code', {
+          code,
+        });
+      } catch (error) {
+        // The code step lasts 10 minutes (docs/04 S2): then the person starts again at S1.
+        if (error instanceof ApiError && error.message === 'Sign in to continue.') {
+          setGate({
+            kind: 'sign_in',
+            note: 'The code step lasts 10 minutes. Sign in again.',
+          });
+          return;
+        }
+        throw error;
+      }
+      await enter(await api<Me>('/auth/me'), true);
+    },
+    [enter, gate],
   );
 
   const setPin = useCallback(
@@ -373,6 +413,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       locked,
       email,
       signIn,
+      startAuthenticator,
+      enterCode,
       setPin,
       unlock,
       peopleWithPins: listPins,
@@ -389,6 +431,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       locked,
       email,
       signIn,
+      startAuthenticator,
+      enterCode,
       setPin,
       unlock,
       listPins,

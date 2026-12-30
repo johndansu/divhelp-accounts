@@ -1,3 +1,4 @@
+import { Secret, TOTP } from 'otpauth';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { currentCode } from './credentials.js';
 import { createTestDatabase, type TestDatabase } from '../db/test-support/database.js';
@@ -166,8 +167,95 @@ describe('the Proprietor and Admins, while codes are off (John, 4 Dec 2026)', ()
 });
 
 describe('the Proprietor and Admins, once codes are switched on', () => {
-  beforeAll(() => {
+  /** Signed in while codes were off, so it can reset passwords without using a code. */
+  let manager: Browser;
+
+  beforeAll(async () => {
+    manager = browser();
+    await signIn(manager, otherAdmin);
     process.env.AUTHENTICATOR_REQUIRED = 'true';
+  });
+
+  /** The code the person's phone shows 30 seconds from now: still inside the window. */
+  const nextCode = (person: Person) =>
+    new TOTP({
+      secret: Secret.fromBase32(person.secret as string),
+      digits: 6,
+      period: 30,
+      algorithm: 'SHA1',
+    }).generate({ timestamp: Date.now() + 30_000 });
+
+  const waiting = async (person: Person, phone = browser()) => {
+    const reply = await phone.post('/auth/sign-in', {
+      email: person.email,
+      password: person.password,
+    });
+    expect(reply.body.stage).toBe('awaiting_code');
+    return phone;
+  };
+
+  it('take each code only once, even when it is sent twice at once (security review S6)', async () => {
+    const person = await addPerson(database, api.box, 'admin', 'Once Admin');
+    const code = currentCode(person.secret as string);
+    expect((await (await waiting(person)).post('/auth/code', { code })).status).toBe(200);
+
+    const again = await (await waiting(person)).post('/auth/code', { code });
+    expect(again).toEqual({
+      status: 401,
+      body: expect.objectContaining({
+        message:
+          'That code was already used. Wait for the next code on your phone and enter that one.',
+      }),
+    });
+
+    const next = nextCode(person);
+    const [one, two] = [await waiting(person), await waiting(person)];
+    const replies = await Promise.all([
+      one.post('/auth/code', { code: next }),
+      two.post('/auth/code', { code: next }),
+    ]);
+    expect(replies.map((reply) => reply.status).sort()).toEqual([200, 401]);
+    const { rows } = await database.owner.query(
+      `SELECT count(*)::int AS n FROM audit_log
+        WHERE user_id = $1 AND action = 'login' AND after->>'why' = 'used_code'`,
+      [person.id],
+    );
+    expect(rows[0].n).toBe(2);
+  });
+
+  it('ask for the code on a new device, then once every 30 days there (docs/03)', async () => {
+    const person = await addPerson(database, api.box, 'proprietor', 'Remembered Proprietor');
+    const phone = await waiting(person);
+    expect(
+      (await phone.post('/auth/code', { code: currentCode(person.secret as string) })).status,
+    ).toBe(200);
+    expect((await phone.post('/auth/sign-out')).status).toBe(200);
+
+    // The same phone: straight in.
+    const back = await phone.post('/auth/sign-in', {
+      email: person.email,
+      password: person.password,
+    });
+    expect(back.body).toEqual({ stage: 'active', needsAuthenticatorSetup: false });
+    // Another device still needs the code.
+    await waiting(person);
+
+    // After 30 days the phone needs it again.
+    await database.owner.query(
+      `UPDATE sessions SET code_checked_at = now() - interval '31 days' WHERE user_id = $1`,
+      [person.id],
+    );
+    await waiting(person, phone);
+    expect((await phone.post('/auth/code', { code: nextCode(person) })).status).toBe(200);
+
+    // A password reset forgets every remembered device.
+    const reset = await manager.post(`/users/${person.id}/reset-password`, {});
+    expect(reset.status).toBe(200);
+    const fresh = await phone.post('/auth/sign-in', {
+      email: person.email,
+      password: reset.body.temporaryPassword,
+    });
+    expect(fresh.body).toEqual({ stage: 'awaiting_code', needsAuthenticatorSetup: false });
   });
   afterAll(() => {
     delete process.env.AUTHENTICATOR_REQUIRED;
@@ -209,6 +297,7 @@ describe('the Proprietor and Admins, once codes are switched on', () => {
 
     const setup = await phone.post('/auth/authenticator/start');
     expect(setup.body.qrDataUrl).toMatch(/^data:image\/png;base64,/);
+    expect(setup.body.uri).toMatch(/^otpauth:\/\/totp\/.+secret=/);
     expect((await phone.post('/auth/authenticator/confirm', { code: '123456' })).status).toBe(401);
     const done = await phone.post('/auth/authenticator/confirm', {
       code: currentCode(setup.body.secret),

@@ -53,6 +53,8 @@ export const users = pgTable(
     passwordHash: text('password_hash'),
     // Set while the authenticator app is being added, then kept once mfa_enabled is true.
     totpSecret: text('totp_secret'),
+    // The 30-second step of the last code taken, so a code works once (security review S6).
+    totpLastStep: integer('totp_last_step'),
     // After 5 wrong passwords in a row the login waits until locked_until.
     failedSignIns: integer('failed_sign_ins').notNull().default(0),
     lockedUntil: stamp('locked_until'),
@@ -151,6 +153,9 @@ export const sessions = pgTable(
     lastSeenAt: stamp('last_seen_at').notNull().defaultNow(),
     endedAt: stamp('ended_at'),
     endReason: text('end_reason'),
+    // When an authenticator code was last given on this sign-in: the device is then
+    // remembered for 30 days (docs/03). Cleared when the password or authenticator is reset.
+    codeCheckedAt: stamp('code_checked_at'),
   },
   (t) => [index('sessions_user').on(t.userId)],
 );

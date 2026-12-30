@@ -8,7 +8,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { newId, type Role, type SignInRequest } from '@divhelp/shared';
-import { and, eq, gt, isNull, lte, ne, or, sql } from 'drizzle-orm';
+import { and, eq, gt, isNull, lt, lte, ne, or, sql } from 'drizzle-orm';
 import { writeAudit } from '../audit/audit.js';
 import { authenticatorRequired } from './authenticator-setting.js';
 import { SecretBox } from '../crypto/secret-box.js';
@@ -21,7 +21,7 @@ import {
   hashToken,
   newAuthenticator,
   newToken,
-  verifyCode,
+  codeStep,
   verifyPassword,
 } from './credentials.js';
 
@@ -33,6 +33,8 @@ export const LOCKOUT_MINUTES = 15;
 const OFFICE_PC_SESSION_MS = 7 * 24 * 60 * 60 * 1000;
 const OTHER_SESSION_MS = 12 * 60 * 60 * 1000;
 const AWAITING_CODE_MS = 10 * 60 * 1000;
+/** docs/03: the code is asked on a new device, then once every 30 days on a remembered one. */
+const REMEMBER_DEVICE_MS = 30 * 24 * 60 * 60 * 1000;
 
 const LAST_SEEN_EVERY_MS = 60 * 1000;
 const DEFAULT_LOCK = { officePcMinutes: 15, otherMinutes: 30 };
@@ -132,9 +134,12 @@ export class AuthService {
     }
 
     // The Proprietor and Admins finish with a code from their authenticator app, once codes
-    // are switched on (docs/03).
-    const stage =
-      user.role === 'accountant' || !authenticatorRequired() ? 'active' : 'awaiting_code';
+    // are switched on (docs/03): on a new device, then once every 30 days on this one.
+    const askCode =
+      user.role !== 'accountant' &&
+      authenticatorRequired() &&
+      !(user.mfaEnabled && (await this.remembered(user.id, deviceId)));
+    const stage = askCode ? 'awaiting_code' : 'active';
     const lifetime = stage === 'awaiting_code' ? AWAITING_CODE_MS : sessionLifetime(officePc);
     const sessionToken = newToken();
     await this.db.insert(sessions).values({
@@ -163,19 +168,21 @@ export class AuthService {
     if (!user.mfaEnabled || user.totpSecret === null) {
       throw new ConflictException('Set up your authenticator app first.');
     }
-    const tries = await this.takeTry(user.id, actor, 'wrong_code');
-    if (!verifyCode(this.box.open(user.totpSecret), code)) {
-      await this.countFailure(user.id, tries, actor, 'wrong_code');
-      throw new UnauthorizedException(
-        'That code is wrong. Check the time on your phone and try again.',
-      );
-    }
-    await this.clearTries(user.id);
+    await this.takeCode(
+      user.id,
+      user.totpSecret,
+      code,
+      actor,
+      'wrong_code',
+      'That code is wrong. Check the time on your phone and try again.',
+    );
     return this.activate(actor);
   }
 
   /** First sign-in of the Proprietor or an Admin: a new secret, shown as a QR code once. */
-  async startAuthenticatorSetup(actor: Actor): Promise<{ qrDataUrl: string; secret: string }> {
+  async startAuthenticatorSetup(
+    actor: Actor,
+  ): Promise<{ qrDataUrl: string; secret: string; uri: string }> {
     const user = await this.userById(actor.userId);
     if (user.mfaEnabled) {
       throw new ConflictException('An authenticator app is already set up. An Admin can reset it.');
@@ -185,7 +192,12 @@ export class AuthService {
       .update(users)
       .set({ totpSecret: this.box.seal(authenticator.secret), updatedAt: new Date() })
       .where(eq(users.id, user.id));
-    return { qrDataUrl: authenticator.qrDataUrl, secret: authenticator.secret };
+    // The link too: on a phone, the QR code cannot be scanned by the same phone.
+    return {
+      qrDataUrl: authenticator.qrDataUrl,
+      secret: authenticator.secret,
+      uri: authenticator.uri,
+    };
   }
 
   /** The first code proves the app was set up; it also finishes this sign-in. */
@@ -194,11 +206,14 @@ export class AuthService {
     if (user.mfaEnabled || user.totpSecret === null) {
       throw new ConflictException('Start the authenticator setup first.');
     }
-    const tries = await this.takeTry(user.id, actor, 'wrong_setup_code');
-    if (!verifyCode(this.box.open(user.totpSecret), code)) {
-      await this.countFailure(user.id, tries, actor, 'wrong_setup_code');
-      throw new UnauthorizedException('That code is wrong. Scan the QR code again and retry.');
-    }
+    await this.takeCode(
+      user.id,
+      user.totpSecret,
+      code,
+      actor,
+      'wrong_setup_code',
+      'That code is wrong. Scan the QR code again and retry.',
+    );
     await this.db
       .update(users)
       .set({ mfaEnabled: true, failedSignIns: 0, lockedUntil: null, updatedAt: new Date() })
@@ -339,6 +354,8 @@ export class AuthService {
         stage: 'active',
         tokenHash: hashToken(sessionToken),
         expiresAt: new Date(Date.now() + lifetime),
+        // Every way to activate a waiting session takes a code, so this device is remembered.
+        codeCheckedAt: new Date(),
         updatedAt: new Date(),
       })
       .where(eq(sessions.id, actor.sessionId));
@@ -350,6 +367,57 @@ export class AuthService {
       sessionMaxAgeMs: lifetime,
       deviceToken: null,
     };
+  }
+
+  /** Has this person given a code on this device in the last 30 days? */
+  private async remembered(userId: string, deviceId: string): Promise<boolean> {
+    const [row] = await this.db
+      .select({ id: sessions.id })
+      .from(sessions)
+      .where(
+        and(
+          eq(sessions.userId, userId),
+          eq(sessions.deviceId, deviceId),
+          gt(sessions.codeCheckedAt, new Date(Date.now() - REMEMBER_DEVICE_MS)),
+        ),
+      )
+      .limit(1);
+    return row !== undefined;
+  }
+
+  /**
+   * Checks an authenticator code as one of the person's 5 tries, and takes it only once: the
+   * step it belongs to must be later than the last one taken, set in the same database step
+   * so two sends of one code cannot both pass (security review S6, 30 Dec 2026).
+   */
+  private async takeCode(
+    userId: string,
+    sealedSecret: string,
+    code: string,
+    who: Who,
+    why: string,
+    wrongWords: string,
+  ): Promise<void> {
+    const tries = await this.takeTry(userId, who, why);
+    const step = codeStep(this.box.open(sealedSecret), code);
+    if (step === null) {
+      await this.countFailure(userId, tries, who, why);
+      throw new UnauthorizedException(wrongWords);
+    }
+    const [taken] = await this.db
+      .update(users)
+      .set({ totpLastStep: step })
+      .where(
+        and(eq(users.id, userId), or(isNull(users.totpLastStep), lt(users.totpLastStep, step))),
+      )
+      .returning({ id: users.id });
+    if (taken === undefined) {
+      await this.countFailure(userId, tries, who, 'used_code');
+      throw new UnauthorizedException(
+        'That code was already used. Wait for the next code on your phone and enter that one.',
+      );
+    }
+    await this.clearTries(userId);
   }
 
   private async recordSignIn(userId: string, deviceId: string): Promise<void> {

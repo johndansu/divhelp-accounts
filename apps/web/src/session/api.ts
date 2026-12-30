@@ -73,3 +73,13 @@ export interface SignInAnswer {
   readonly stage: 'awaiting_code' | 'active';
   readonly needsAuthenticatorSetup: boolean;
 }
+
+/** POST /auth/authenticator/start: shown once, at the first sign-in with codes on. */
+export interface AuthenticatorSetup {
+  /** The link the authenticator app reads, as a PNG data URL. */
+  readonly qrDataUrl: string;
+  /** The same secret written out, for typing into the app by hand. */
+  readonly secret: string;
+  /** otpauth:// link: opens the authenticator app when set up on the phone itself. */
+  readonly uri: string;
+}

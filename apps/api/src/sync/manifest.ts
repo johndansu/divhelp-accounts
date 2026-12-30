@@ -77,6 +77,7 @@ const KEPT_ON_SERVER: Record<string, readonly string[]> = {
     'phone',
     'password_hash',
     'totp_secret',
+    'totp_last_step',
     'failed_sign_ins',
     'locked_until',
     'last_login_at',

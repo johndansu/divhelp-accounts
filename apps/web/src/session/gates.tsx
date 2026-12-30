@@ -1,5 +1,5 @@
 import { logoPath, SCHOOLS } from '@divhelp/shared';
-import { KeyRound, LockKeyhole, LogIn, WifiOff } from 'lucide-react';
+import { KeyRound, LockKeyhole, LogIn, ShieldCheck, WifiOff } from 'lucide-react';
 import {
   Fragment,
   useEffect,
@@ -11,7 +11,7 @@ import {
 } from 'react';
 import { MAX_WRONG_PINS, OFFLINE_DAYS, type PinUser } from '../auth/offline-pin.js';
 import { Button, Input, Skeleton } from '../ui/index.js';
-import { ApiError, NoConnection } from './api.js';
+import { ApiError, NoConnection, type AuthenticatorSetup } from './api.js';
 import { useSession } from './session.js';
 
 // docs/04 S1, S3, S4 and the screens with no shell around them.
@@ -247,6 +247,153 @@ export function SignInScreen() {
           Unlock with your PIN instead
         </Button>
       )}
+    </GatePanel>
+  );
+}
+
+/** The secret written out in groups of four, as authenticator apps show it. */
+function grouped(secret: string): string {
+  return secret.replace(/(.{4})/g, '$1 ').trim();
+}
+
+/**
+ * S2: the code from the authenticator app (Proprietor and Admins, John, 4 Dec 2026). The first
+ * time, the QR code to scan comes first; the first code then proves the app was set up.
+ */
+export function CodeScreen({ setup }: { setup: boolean }) {
+  const session = useSession();
+  const [code, setCode] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [secret, setSecret] = useState<AuthenticatorSetup | null>(null);
+  const [setupFailed, setSetupFailed] = useState<string | null>(null);
+  // A second start would give a new secret and make the QR code on screen wrong.
+  const started = useRef(false);
+
+  const start = () => {
+    setSetupFailed(null);
+    session.startAuthenticator().then(setSecret, (failure: unknown) => {
+      setSetupFailed(messageOf(failure));
+    });
+  };
+
+  useEffect(() => {
+    if (!setup || started.current) return;
+    started.current = true;
+    start();
+    // Once, when the screen opens: start is left out of the dependencies on purpose.
+  }, [setup]);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!/^\d{6}$/.test(code)) {
+      setError('Enter the 6 digits your authenticator app shows.');
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await session.enterCode(code);
+    } catch (failure) {
+      setError(messageOf(failure));
+      setCode('');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const ready = !setup || secret !== null;
+  return (
+    <GatePanel
+      title={setup ? 'Set up your authenticator app' : 'Enter your code'}
+      intro={
+        setup
+          ? 'Scan this with an authenticator app such as Google Authenticator or Microsoft Authenticator.'
+          : 'Enter the 6-digit code from your authenticator app.'
+      }
+      aside={
+        <GateHelp
+          items={[
+            setup
+              ? [
+                  'No authenticator app yet',
+                  'Install Google Authenticator or Microsoft Authenticator from your phone’s app store, then scan the code.',
+                ]
+              : [
+                  'Never set up an authenticator app for Divhelp',
+                  'Tell an Admin now. Someone else may have used your temporary password.',
+                ],
+            [
+              'The code is not accepted',
+              'Check that your phone sets its time automatically, then enter the next code it shows. Each code works once.',
+            ],
+            [
+              'Lost your phone',
+              'Ask an Admin to reset your authenticator app. You set it up again when you next sign in.',
+            ],
+            [
+              'Asked for a code again',
+              'Each phone or PC asks for a code the first time, then once every 30 days.',
+            ],
+          ]}
+        />
+      }
+    >
+      {setup && secret === null && setupFailed === null && (
+        <Skeleton lines={4} label="Getting your QR code" />
+      )}
+      {setup && setupFailed !== null && (
+        <div className="gate__actions">
+          <p className="field__error" role="alert">
+            {setupFailed}
+          </p>
+          <Button onClick={start}>Try again</Button>
+        </div>
+      )}
+      {setup && secret !== null && (
+        <div className="gate__qr">
+          <img src={secret.qrDataUrl} alt="QR code for your authenticator app" />
+          <p>
+            Cannot scan it? Type this key into the app instead:
+            <br />
+            <span className="code">{grouped(secret.secret)}</span>
+          </p>
+          <p>
+            Setting up on this phone? <a href={secret.uri}>Open it in your authenticator app</a>
+          </p>
+        </div>
+      )}
+      {ready && (
+        <form onSubmit={(event) => void submit(event)} noValidate>
+          <Input
+            label={setup ? 'Code shown in the app' : 'Code'}
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            value={code}
+            error={error}
+            autoFocus
+            onChange={(event) => {
+              // A pasted code may come with a space in the middle.
+              setCode(event.target.value.replace(/\D/g, '').slice(0, 6));
+              setError(null);
+            }}
+          />
+          <div className="gate__actions">
+            <Button
+              type="submit"
+              variant="primary"
+              icon={ShieldCheck}
+              busy={busy}
+              busyLabel="Checking…"
+            >
+              Continue
+            </Button>
+          </div>
+        </form>
+      )}
+      <Button variant="quiet" onClick={session.goToSignIn}>
+        Start again
+      </Button>
     </GatePanel>
   );
 }

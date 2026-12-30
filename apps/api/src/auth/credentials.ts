@@ -72,9 +72,13 @@ export async function newAuthenticator(label: string): Promise<{
   return { secret, uri, qrDataUrl: await QRCode.toDataURL(uri) };
 }
 
-/** Accepts the current code and the ones either side, for phones whose clock is a little off. */
-export function verifyCode(secretBase32: string, code: string): boolean {
-  return totpFor(secretBase32, 'check').validate({ token: code, window: 1 }) !== null;
+/**
+ * Accepts the current code and the ones either side, for phones whose clock is a little off.
+ * Returns the 30-second step the code belongs to, so it can be taken only once, or null.
+ */
+export function codeStep(secretBase32: string, code: string, now = Date.now()): number | null {
+  const delta = totpFor(secretBase32, 'check').validate({ token: code, timestamp: now, window: 1 });
+  return delta === null ? null : Math.floor(now / 30_000) + delta;
 }
 
 /** For tests and the create-admin script: the code an authenticator app would show now. */

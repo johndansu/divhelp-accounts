@@ -1,6 +1,7 @@
 import { TOTP, Secret } from 'otpauth';
 import { describe, expect, it } from 'vitest';
 import {
+  codeStep,
   currentCode,
   decoyHash,
   hashPassword,
@@ -8,7 +9,6 @@ import {
   newAuthenticator,
   newToken,
   temporaryPassword,
-  verifyCode,
   verifyPassword,
 } from './credentials.js';
 
@@ -68,7 +68,7 @@ describe('authenticator codes', () => {
     expect(qrDataUrl).toMatch(/^data:image\/png;base64,/);
   });
 
-  it('accepts the current code and the one either side, and nothing else', async () => {
+  it('accepts the current code and the one either side, and says which 30 seconds it is', async () => {
     const { secret } = await newAuthenticator('x');
     const totp = new TOTP({
       secret: Secret.fromBase32(secret),
@@ -76,21 +76,25 @@ describe('authenticator codes', () => {
       period: 30,
       algorithm: 'SHA1',
     });
-    const now = Date.now();
-    expect(verifyCode(secret, currentCode(secret))).toBe(true);
-    expect(verifyCode(secret, totp.generate({ timestamp: now - 30_000 }))).toBe(true);
-    expect(verifyCode(secret, totp.generate({ timestamp: now + 30_000 }))).toBe(true);
-    const old = totp.generate({ timestamp: now - 120_000 });
-    const nearby = [-30_000, 0, 30_000].map((offset) => totp.generate({ timestamp: now + offset }));
-    if (!nearby.includes(old)) expect(verifyCode(secret, old)).toBe(false);
+    const now = 1_800_000_015_000;
+    const step = Math.floor(now / 30_000);
+    const at = (offset: number) => totp.generate({ timestamp: now + offset });
+    expect(codeStep(secret, at(0), now)).toBe(step);
+    expect(codeStep(secret, at(-30_000), now)).toBe(step - 1);
+    expect(codeStep(secret, at(30_000), now)).toBe(step + 1);
+    const old = at(-120_000);
+    if (![at(-30_000), at(0), at(30_000)].includes(old)) {
+      expect(codeStep(secret, old, now)).toBeNull();
+    }
+    expect(codeStep(secret, currentCode(secret))).toBe(Math.floor(Date.now() / 30_000));
   });
 
   it("refuses another person's code and anything that is not six digits", async () => {
     const mine = await newAuthenticator('me');
     const theirs = await newAuthenticator('them');
     const code = currentCode(theirs.secret);
-    if (code !== currentCode(mine.secret)) expect(verifyCode(mine.secret, code)).toBe(false);
-    expect(verifyCode(mine.secret, '')).toBe(false);
-    expect(verifyCode(mine.secret, 'abcdef')).toBe(false);
+    if (code !== currentCode(mine.secret)) expect(codeStep(mine.secret, code)).toBeNull();
+    expect(codeStep(mine.secret, '')).toBeNull();
+    expect(codeStep(mine.secret, 'abcdef')).toBeNull();
   });
 });
