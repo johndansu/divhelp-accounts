@@ -353,7 +353,13 @@ export type UploadEntry = z.infer<typeof uploadEntry>;
 
 export type UploadResult =
   | { readonly id: string; readonly status: 'accepted' }
-  | { readonly id: string; readonly status: 'flagged' | 'refused'; readonly reason: string };
+  | { readonly id: string; readonly status: 'flagged' | 'refused'; readonly reason: string }
+  /**
+   * Not taken yet, and nothing kept on the server: the record was made by someone other than
+   * the person signed in, so it stays on the PC until its author signs in there (security
+   * review S1). Every record after it in the same upload waits too, so none jumps the queue.
+   */
+  | { readonly id: string; readonly status: 'waiting'; readonly reason: string };
 
 /** One page of a download (docs/06 §5). Every value is text or null; SYNC_TABLES says how to read it. */
 export interface DownloadPage {

@@ -334,6 +334,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(async () => {
     const { person: current, local: copy } = state.current;
+    // Records are only taken from their author's own sign-in (security review S1), so send
+    // this person's work while they are still signed in. Offline, it waits for their next one.
+    if (copy && navigator.onLine) await copy.engine.syncNow();
     if (current && copy && current.role === 'accountant') {
       await forgetPin(localPinStore(copy.db), current.userId);
     }

@@ -6,11 +6,11 @@ import {
   type UploadEntry,
   type UploadResult,
 } from '@divhelp/shared';
-import { and, eq } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import type { Actor } from '../auth/actor.js';
 import { Database, type Tx } from '../db/database.js';
-import { devices, sessions, syncUploads, users } from '../db/schema/index.js';
-import { Refusal, type Saved, type UploadContext } from './context.js';
+import { devices, syncUploads, users } from '../db/schema/index.js';
+import { NotYet, Refusal, type Saved, type UploadContext } from './context.js';
 import {
   importStatement,
   matchStatementLine,
@@ -111,10 +111,25 @@ export class SyncUploads {
       .where(eq(devices.id, uploader.deviceId));
     if (device?.receiptPrefix == null) throw new Error('Uploads come only from office PCs.');
     const results: UploadResult[] = [];
+    let holding = false;
     for (const entry of entries) {
-      results.push(
-        await this.one(uploader, { id: device.id, receiptPrefix: device.receiptPrefix }, entry),
+      // Later records may use one that is waiting (a student added, then paid for), so they
+      // keep their place behind it rather than go ahead of it.
+      if (holding) {
+        results.push({
+          id: entry.id,
+          status: 'waiting',
+          reason: 'Waiting for an earlier record on this PC to go up first.',
+        });
+        continue;
+      }
+      const result = await this.one(
+        uploader,
+        { id: device.id, receiptPrefix: device.receiptPrefix },
+        entry,
       );
+      results.push(result);
+      holding = result.status === 'waiting';
     }
     return results;
   }
@@ -133,7 +148,7 @@ export class SyncUploads {
     const madeAt = made.getTime() > now.getTime() ? now : made;
 
     try {
-      const author = await this.author(entry, device.id);
+      const author = await this.author(entry, uploader, device.id);
       const context: UploadContext = { entryId: entry.id, author, device, madeAt };
       const saved = await this.database.db.transaction(async (tx) => {
         const result = await HANDLERS[entry.action](tx, context, entry.payload);
@@ -157,6 +172,8 @@ export class SyncUploads {
         ? { id: entry.id, status: 'accepted' }
         : { id: entry.id, status: 'flagged', reason: saved.flag };
     } catch (error) {
+      if (error instanceof NotYet)
+        return { id: entry.id, status: 'waiting', reason: error.message };
       if (!(error instanceof Refusal)) {
         const integrity = integrityError(error);
         // The same entry arrived twice at once: the first one's answer stands.
@@ -173,25 +190,35 @@ export class SyncUploads {
     }
   }
 
-  /** The author must be active, allowed to do this, and have signed in on this PC before. */
-  private async author(entry: UploadEntry, deviceId: string): Promise<UploadContext['author']> {
+  /**
+   * The author must be active, be the person signed in on this upload (so signed in on this
+   * PC), and be allowed to do this.
+   */
+  private async author(
+    entry: UploadEntry,
+    uploader: Actor,
+    deviceId: string,
+  ): Promise<UploadContext['author']> {
     const [person] = await this.database.db
-      .select({ id: users.id, role: users.role, isActive: users.isActive })
+      .select({
+        id: users.id,
+        fullName: users.fullName,
+        role: users.role,
+        isActive: users.isActive,
+      })
       .from(users)
       .where(eq(users.id, entry.authorId));
     if (person === undefined || !person.isActive) {
       throw new Refusal('The person who made this is no longer an active user. Ask an Admin.');
     }
+    // Security review S1 (John, 30 Dec 2026): the author named in a record is only trusted
+    // from the author's own sign-in, so nobody can send a record in someone else's name.
+    // A deactivated author is refused above, so a person who has left cannot hold up a PC.
+    if (person.id !== uploader.userId) {
+      throw new NotYet(`Waiting for ${person.fullName} to sign in on this PC.`);
+    }
     if (!canStart(person.role, SYNC_ACTION_PERMISSION[entry.action])) {
       throw new Refusal('The person who made this is not allowed to do it.');
-    }
-    const [signedIn] = await this.database.db
-      .select({ id: sessions.id })
-      .from(sessions)
-      .where(and(eq(sessions.userId, person.id), eq(sessions.deviceId, deviceId)))
-      .limit(1);
-    if (signedIn === undefined) {
-      throw new Refusal('The person who made this has never signed in on this PC.');
     }
     return { userId: person.id, role: person.role, deviceId };
   }

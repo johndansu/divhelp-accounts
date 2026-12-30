@@ -69,8 +69,25 @@ afterAll(async () => {
   await database?.drop();
 });
 
+const signedIn = new Map<string, Browser>();
+
+/**
+ * Sends the entries from their author's own sign-in on that PC: the server takes a record only
+ * from the person who made it (security review S1). Every entry in one call has one author.
+ */
 const upload = async (pc: Browser, entries: UploadEntry[]) => {
-  const reply = await pc.post('/sync/upload', { entries });
+  const device = pc.cookies.get('divhelp_device') as string;
+  const author = [ada, bola, admin, proprietor].find((p) => p.id === entries[0]?.authorId);
+  if (author === undefined) throw new Error('Unknown author');
+  const key = `${device}:${author.id}`;
+  let browser = signedIn.get(key);
+  if (browser === undefined) {
+    browser = new Browser(api.url);
+    browser.cookies.set('divhelp_device', device);
+    await signIn(browser, author);
+    signedIn.set(key, browser);
+  }
+  const reply = await browser.post('/sync/upload', { entries });
   expect(reply.status).toBe(200);
   return reply.body.results as { id: string; status: string; reason?: string }[];
 };

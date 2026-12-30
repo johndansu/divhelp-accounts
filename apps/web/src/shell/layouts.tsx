@@ -143,7 +143,12 @@ function SignOutDialog({ open, onClose }: { open: boolean; onClose: () => void }
           ? 'Your PIN on this PC will be cleared, so you will need the internet to sign in again.'
           : 'You will need your password to sign in again.'}
       </p>
-      {session.local !== null && <p>Work waiting to sync stays on this PC and is still sent.</p>}
+      {session.local !== null && (
+        <p>
+          Your work is sent first if the internet is on. Anything still waiting stays on this PC and
+          is sent the next time you sign in here.
+        </p>
+      )}
     </ConfirmDialog>
   );
 }

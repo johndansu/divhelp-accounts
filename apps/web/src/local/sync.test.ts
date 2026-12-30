@@ -1,3 +1,4 @@
+import type { UploadEntry, UploadResult } from '@divhelp/shared';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { LocalDb } from './db.js';
 import { RETRY_DELAYS_MS, SyncEngine } from './engine.js';
@@ -174,6 +175,67 @@ describe('uploading', () => {
     expect((await engine.syncNow()).state).toBe('offline');
     clock = new Date(clock.getTime() + RETRY_DELAYS_MS[0]);
     expect(await engine.syncNow()).toMatchObject({ state: 'synced', waiting: 0 });
+  });
+
+  it('keeps work by someone else until they sign in here, without sending it again and again (S1)', async () => {
+    const bola = { userId: '0190a000-0000-7000-8000-0000000000a2', deviceId: IDS.device };
+    server.offline = true;
+    const bolas = await recordPayment(db, pay(), bola, clock);
+    const adas = await recordPayment(db, pay({ reference: 'FT 2' }), ada, clock);
+    server.offline = false;
+    // The server as security review S1 has it, with Ada signed in.
+    let signedIn = IDS.ada;
+    server.answer = (entry) => {
+      if (entry.authorId === signedIn) return { id: entry.id, status: 'accepted' };
+      const name = entry.authorId === IDS.ada ? 'Ada' : 'Bola';
+      return {
+        id: entry.id,
+        status: 'waiting',
+        reason: `Waiting for ${name} to sign in on this PC.`,
+      };
+    };
+    // A real server holds back everything after a waiting record.
+    const answer = server.answer;
+    server.post = async (_path, body) => {
+      const { entries } = body as { entries: UploadEntry[] };
+      server.received.push(...entries);
+      let holding = false;
+      const results = entries.map((entry): UploadResult => {
+        const result: UploadResult = holding
+          ? { id: entry.id, status: 'waiting', reason: 'Waiting for an earlier record.' }
+          : answer(entry);
+        holding ||= result.status === 'waiting';
+        return result;
+      });
+      return { status: 200, body: { results } };
+    };
+
+    expect(await engine.syncNow()).toMatchObject({ state: 'synced', waiting: 2, flagged: 0 });
+    // Sent once this round, not in a loop, and still counted in the balance.
+    expect(server.received.map((entry) => entry.id)).toEqual([bolas.queueId, adas.queueId]);
+    expect(await localBalance(db, IDS.amaka)).toBe(15_000_000n - 10_000_000n);
+    expect(await queue()).toEqual([
+      {
+        action: 'payment.record',
+        status: 'waiting',
+        reason: 'Waiting for Bola to sign in on this PC.',
+      },
+      { action: 'payment.record', status: 'waiting', reason: 'Waiting for an earlier record.' },
+    ]);
+
+    signedIn = bola.userId;
+    clock = new Date(clock.getTime() + 60_000);
+    await engine.syncNow();
+    expect(await queue()).toEqual([
+      { action: 'payment.record', status: 'accepted', reason: null },
+      {
+        action: 'payment.record',
+        status: 'waiting',
+        reason: 'Waiting for Ada to sign in on this PC.',
+      },
+    ]);
+    signedIn = IDS.ada;
+    expect(await engine.syncNow()).toMatchObject({ state: 'synced', waiting: 0, flagged: 0 });
   });
 
   it('takes a refused payment out of the balance, flags it, and refuses what depends on it', async () => {

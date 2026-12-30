@@ -4,6 +4,9 @@ import type { Actor } from '../auth/actor.js';
 /** Why the server will not take an entry, in words for the PC's Sync status. */
 export class Refusal extends Error {}
 
+/** Not taken from this person's upload; the PC keeps it until its author signs in there. */
+export class NotYet extends Error {}
+
 /** Everything a handler needs about who made the entry and where. */
 export interface UploadContext {
   readonly entryId: string;

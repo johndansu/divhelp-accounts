@@ -27,8 +27,9 @@ import {
 
 let database: TestDatabase;
 let api: RunningApi;
-let pc: Browser;
 const people = new Map<Role, Person>();
+/** Each person signed in on the same office PC, so each uploads their own work (S1). */
+const browsers = new Map<Role, Browser>();
 
 beforeAll(async () => {
   database = await createTestDatabase();
@@ -36,11 +37,16 @@ beforeAll(async () => {
   for (const role of ROLES)
     people.set(role, await addPerson(database, api.box, role, `Sync ${role}`));
   const admin = people.get('admin') as Person;
-  pc = new Browser(api.url);
+  const pc = new Browser(api.url);
   await registerOfficePc(database, pc, admin, 'S');
-  // Everyone has signed in on this PC, so only the role can be the reason for a refusal.
-  for (const person of people.values()) await signIn(pc, person);
-  await signIn(pc, admin);
+  // Everyone signs in on this PC and sends their own work, so only the role can be the
+  // reason for a refusal.
+  for (const [role, person] of people) {
+    const browser = new Browser(api.url);
+    browser.cookies.set('divhelp_device', pc.cookies.get('divhelp_device') as string);
+    await signIn(browser, person);
+    browsers.set(role, browser);
+  }
 });
 
 afterAll(async () => {
@@ -87,7 +93,9 @@ describe('a queue entry is refused when its author’s role may not do it (docs/
       madeAt: new Date().toISOString(),
       payload: {},
     } as UploadEntry;
-    const reply = await pc.post('/sync/upload', { entries: [entry] });
+    const reply = await (browsers.get(role) as Browser).post('/sync/upload', {
+      entries: [entry],
+    });
     expect(reply.status).toBe(200);
     expect(reply.body.results).toEqual([
       {
