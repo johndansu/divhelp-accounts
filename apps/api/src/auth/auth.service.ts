@@ -8,7 +8,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { newId, type Role, type SignInRequest } from '@divhelp/shared';
-import { and, eq, gt, isNull, ne } from 'drizzle-orm';
+import { and, eq, gt, isNull, lte, ne, or, sql } from 'drizzle-orm';
 import { writeAudit } from '../audit/audit.js';
 import { authenticatorRequired } from './authenticator-setting.js';
 import { SecretBox } from '../crypto/secret-box.js';
@@ -49,6 +49,8 @@ export interface SignInResult {
   /** A new device cookie, when this browser was not known yet. */
   readonly deviceToken: string | null;
 }
+
+type Who = { readonly userId: string | null; readonly deviceId: string | null };
 
 interface FoundSession {
   readonly stage: 'awaiting_code' | 'active';
@@ -93,13 +95,13 @@ export class AuthService {
       });
       throw new UnauthorizedException(WRONG_SIGN_IN);
     }
-    if (user.lockedUntil !== null && user.lockedUntil > new Date()) {
-      throw tooManyTries(user.lockedUntil);
-    }
+    const tries = await this.takeTry(user.id, who, 'wrong_password');
     if (!(await verifyPassword(user.passwordHash, input.password))) {
-      await this.countFailure(user.id, user.failedSignIns, who, 'wrong_password');
+      await this.countFailure(user.id, tries, who, 'wrong_password');
       throw new UnauthorizedException(WRONG_SIGN_IN);
     }
+    // The right password: the tries start again, even if this device is then refused.
+    await this.clearTries(user.id);
 
     // Rules for the device (docs/03): accountants only on a registered office PC; anyone
     // else's browser is registered quietly so their sessions can be listed and ended.
@@ -128,11 +130,6 @@ export class AuthService {
         createdBy: user.id,
       });
     }
-
-    await this.db
-      .update(users)
-      .set({ failedSignIns: 0, lockedUntil: null, updatedAt: new Date() })
-      .where(eq(users.id, user.id));
 
     // The Proprietor and Admins finish with a code from their authenticator app, once codes
     // are switched on (docs/03).
@@ -166,19 +163,14 @@ export class AuthService {
     if (!user.mfaEnabled || user.totpSecret === null) {
       throw new ConflictException('Set up your authenticator app first.');
     }
-    if (user.lockedUntil !== null && user.lockedUntil > new Date()) {
-      throw tooManyTries(user.lockedUntil);
-    }
+    const tries = await this.takeTry(user.id, actor, 'wrong_code');
     if (!verifyCode(this.box.open(user.totpSecret), code)) {
-      await this.countFailure(user.id, user.failedSignIns, actor, 'wrong_code');
+      await this.countFailure(user.id, tries, actor, 'wrong_code');
       throw new UnauthorizedException(
         'That code is wrong. Check the time on your phone and try again.',
       );
     }
-    await this.db
-      .update(users)
-      .set({ failedSignIns: 0, lockedUntil: null, updatedAt: new Date() })
-      .where(eq(users.id, user.id));
+    await this.clearTries(user.id);
     return this.activate(actor);
   }
 
@@ -202,12 +194,14 @@ export class AuthService {
     if (user.mfaEnabled || user.totpSecret === null) {
       throw new ConflictException('Start the authenticator setup first.');
     }
+    const tries = await this.takeTry(user.id, actor, 'wrong_setup_code');
     if (!verifyCode(this.box.open(user.totpSecret), code)) {
+      await this.countFailure(user.id, tries, actor, 'wrong_setup_code');
       throw new UnauthorizedException('That code is wrong. Scan the QR code again and retry.');
     }
     await this.db
       .update(users)
-      .set({ mfaEnabled: true, updatedAt: new Date() })
+      .set({ mfaEnabled: true, failedSignIns: 0, lockedUntil: null, updatedAt: new Date() })
       .where(eq(users.id, user.id));
     await writeAudit(this.db, actor, {
       action: 'update_setup',
@@ -353,32 +347,65 @@ export class AuthService {
     );
   }
 
-  private async countFailure(
-    userId: string,
-    failedSoFar: number,
-    who: { userId: string | null; deviceId: string | null },
-    why: string,
-  ): Promise<void> {
-    const failed = failedSoFar + 1;
-    const lock = failed >= MAX_FAILED_SIGN_INS;
-    const lockedUntil = lock ? new Date(Date.now() + LOCKOUT_MINUTES * 60 * 1000) : null;
+  /**
+   * Takes one of the person's 5 tries before a password or code is checked, in one database
+   * step. Tries sent at the same moment each take their own, so no more than 5 are ever
+   * checked before sign-in pauses (security review S2, 30 Dec 2026). Returns this try's number.
+   */
+  private async takeTry(userId: string, who: Who, why: string): Promise<number> {
+    const now = new Date();
+    const [taken] = await this.db
+      .update(users)
+      .set({ failedSignIns: sql`${users.failedSignIns} + 1`, updatedAt: now })
+      .where(and(eq(users.id, userId), or(isNull(users.lockedUntil), lte(users.lockedUntil, now))))
+      .returning({ tries: users.failedSignIns });
+    if (taken === undefined) {
+      const [user] = await this.db
+        .select({ lockedUntil: users.lockedUntil })
+        .from(users)
+        .where(eq(users.id, userId));
+      throw tooManyTries(user?.lockedUntil ?? now);
+    }
+    // Other tries took the 5 first: this one is not checked at all.
+    if (taken.tries > MAX_FAILED_SIGN_INS) await this.pause(userId, who, why);
+    return taken.tries;
+  }
+
+  private async clearTries(userId: string): Promise<void> {
     await this.db
       .update(users)
-      .set({ failedSignIns: lock ? 0 : failed, lockedUntil, updatedAt: new Date() })
+      .set({ failedSignIns: 0, lockedUntil: null, updatedAt: new Date() })
+      .where(eq(users.id, userId));
+  }
+
+  /** A wrong password or code: the fifth pauses sign-in for 15 minutes. */
+  private async countFailure(userId: string, tries: number, who: Who, why: string): Promise<void> {
+    if (tries >= MAX_FAILED_SIGN_INS) await this.pause(userId, who, why);
+    await writeAudit(this.db, who, {
+      action: 'login',
+      entityType: 'users',
+      entityId: userId,
+      after: { result: 'refused', why, paused: false },
+    });
+  }
+
+  private async pause(userId: string, who: Who, why: string): Promise<never> {
+    const lockedUntil = new Date(Date.now() + LOCKOUT_MINUTES * 60 * 1000);
+    await this.db
+      .update(users)
+      .set({ failedSignIns: 0, lockedUntil, updatedAt: new Date() })
       .where(eq(users.id, userId));
     await writeAudit(this.db, who, {
       action: 'login',
       entityType: 'users',
       entityId: userId,
-      after: { result: 'refused', why, paused: lock },
+      after: { result: 'refused', why, paused: true },
     });
-    if (lockedUntil !== null) {
-      await this.endSessions(
-        and(eq(sessions.userId, userId), eq(sessions.stage, 'awaiting_code')),
-        'too_many_tries',
-      );
-      throw tooManyTries(lockedUntil);
-    }
+    await this.endSessions(
+      and(eq(sessions.userId, userId), eq(sessions.stage, 'awaiting_code')),
+      'too_many_tries',
+    );
+    throw tooManyTries(lockedUntil);
   }
 
   private async deviceByToken(token: string) {

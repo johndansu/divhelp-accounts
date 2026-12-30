@@ -124,6 +124,33 @@ describe('wrong passwords', () => {
       (await pc.post('/auth/sign-in', { email: person.email, password: person.password })).status,
     ).toBe(200);
   });
+
+  it('sent all at once, still get only 5 checks before the pause (security review S2)', async () => {
+    const person = await addPerson(database, api.box, 'accountant', 'Many At Once');
+    const pc = browser();
+    await registerOfficePc(database, pc, admin, 'K');
+    const replies = await Promise.all(
+      Array.from({ length: 20 }, () =>
+        pc.post('/auth/sign-in', { email: person.email, password: 'wrong-guess' }),
+      ),
+    );
+    const statuses = replies.map((reply) => reply.status);
+    expect(statuses.filter((status) => status === 401).length).toBeLessThanOrEqual(4);
+    expect(statuses.filter((status) => status === 429).length).toBeGreaterThanOrEqual(16);
+    expect(statuses.every((status) => status === 401 || status === 429)).toBe(true);
+    // At most 4 wrong passwords were checked and refused without pausing; the fifth try paused.
+    const logged = (await auditRows(person.id)).map((row) => row.after as { paused: boolean });
+    expect(logged.filter((after) => !after.paused).length).toBeLessThanOrEqual(4);
+    expect(logged.some((after) => after.paused)).toBe(true);
+    const { rows } = await database.owner.query(
+      'SELECT locked_until > now() AS paused FROM users WHERE id = $1',
+      [person.id],
+    );
+    expect(rows[0].paused).toBe(true);
+    expect(
+      (await pc.post('/auth/sign-in', { email: person.email, password: person.password })).status,
+    ).toBe(429);
+  });
 });
 
 describe('the Proprietor and Admins, while codes are off (John, 4 Dec 2026)', () => {
