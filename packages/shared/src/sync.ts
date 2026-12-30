@@ -95,7 +95,10 @@ export const recordTransferPayload = z
 
 export const STATEMENT_LINES_MAX = 5000;
 
-/** A bank statement read on the PC. Its lines are a checklist: they change no balance. */
+/**
+ * A bank statement read on the PC and sent to POST /bank/statements (online only, security
+ * review S5). Its lines are a checklist: they change no balance.
+ */
 export const importStatementPayload = z.object({
   importId: id,
   moneyAccountId: id,
@@ -244,10 +247,8 @@ export const SYNC_ACTIONS = [
   'expense.record',
   'income.record',
   'transfer.record',
-  'statement.import',
-  'statement.match',
-  'statement.skip',
-  'reconciliation.save',
+  // Bank statements and reconciliations are not queued: they are saved online, by an Admin
+  // (security review S5), through /bank on the API.
   'discount.apply',
   'optional_item.add',
   'student.withdraw',
@@ -283,11 +284,6 @@ export const SYNC_ACTION_PERMISSION: Readonly<Record<SyncAction, Action>> = {
   // One permission covers both: "Record an expense or other income".
   'income.record': 'expense.record',
   'transfer.record': 'transfer.record',
-  // "Import a bank statement, match or skip its lines".
-  'statement.import': 'statement.import',
-  'statement.match': 'statement.import',
-  'statement.skip': 'statement.import',
-  'reconciliation.save': 'reconciliation.save',
   // Below the threshold it is done at once; above it, or a waiver, it becomes a request for
   // discount.apply_large, which every role that can apply a small one may ask for.
   'discount.apply': 'discount.apply_small',
@@ -353,7 +349,13 @@ export type UploadEntry = z.infer<typeof uploadEntry>;
 
 export type UploadResult =
   | { readonly id: string; readonly status: 'accepted' }
-  | { readonly id: string; readonly status: 'flagged' | 'refused'; readonly reason: string };
+  | { readonly id: string; readonly status: 'flagged' | 'refused'; readonly reason: string }
+  /**
+   * Not taken yet, and nothing kept on the server: the record was made by someone other than
+   * the person signed in, so it stays on the PC until its author signs in there (security
+   * review S1). Every record after it in the same upload waits too, so none jumps the queue.
+   */
+  | { readonly id: string; readonly status: 'waiting'; readonly reason: string };
 
 /** One page of a download (docs/06 §5). Every value is text or null; SYNC_TABLES says how to read it. */
 export interface DownloadPage {

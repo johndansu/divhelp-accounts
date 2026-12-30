@@ -15,7 +15,8 @@ import {
 // leaves GTBank's November statement worked through to the 20th, with six lines waiting: a
 // cash deposit (the cash box transfer), three parents' transfers, diesel bought by card and the
 // month's SMS charges. The tests below share that one database, in this order.
-// Only Admins see the bank (John, 5 Dec 2026): bank work is done by the Admin at a PC.
+// Only Admins see the bank (John, 5 Dec 2026), and bank statements are worked on online and
+// kept on the server only (security review S5, 30 Dec 2026): no PC holds a copy.
 
 const f = fixtures();
 
@@ -37,15 +38,6 @@ async function openMoney(page: Page) {
   await expect(page.getByRole('heading', { name: 'Recent transactions' })).toBeVisible();
 }
 
-/** Entries on this PC still waiting to be sent. */
-async function waiting(page: Page): Promise<number> {
-  const [row] = await localRows<{ n: number }>(
-    page,
-    "SELECT count(*) AS n FROM _queue WHERE status = 'waiting'",
-  );
-  return row!.n;
-}
-
 const linesTable = (page: Page) =>
   page.getByRole('region', { name: 'Bank lines waiting, oldest first' });
 
@@ -55,15 +47,6 @@ async function line(page: Page, text: string | RegExp): Promise<Locator> {
   const more = page.getByRole('button', { name: /^Show all \d+ lines$/ });
   if (await more.isVisible()) await more.click();
   return linesTable(page).getByRole('row').filter({ hasText: text });
-}
-
-async function lineStatus(page: Page, narration: string): Promise<string | undefined> {
-  const rows = await localRows<{ status: string }>(
-    page,
-    'SELECT status FROM bank_statement_lines WHERE narration = ?',
-    [narration],
-  );
-  return rows[0]?.status;
 }
 
 /** "₦85,000" or "−₦1,075.50" as kobo. */
@@ -133,7 +116,6 @@ test('accepts a suggestion, records a new payment from a line, and chooses anoth
     .click();
   await expect(page.getByText(/^Matched to /)).toBeVisible();
   await expect(await line(page, 'CASH DEPOSIT BY CHIAMAKA OBI')).toHaveCount(0);
-  await expect.poll(() => lineStatus(page, 'CASH DEPOSIT BY CHIAMAKA OBI')).toBe('matched');
 
   // A parent's transfer naming a student: Accept opens Record payment, filled from the line.
   const fees = 'NIP TRF FROM MRS ADAEZE ABUBAKAR FOR ONYINYE FEES';
@@ -147,7 +129,6 @@ test('accepts a suggestion, records a new payment from a line, and chooses anoth
   await expect(saved).toContainText(/Receipt P-\d{6}/);
   await saved.getByRole('button', { name: 'Done' }).click();
   await expect(await line(page, fees)).toHaveCount(0);
-  await expect.poll(() => lineStatus(page, fees)).toBe('matched');
   const [payment] = await localRows<{ amount: string; account: string }>(
     page,
     `SELECT CAST(amount_kobo AS TEXT) AS amount, money_account_id AS account
@@ -167,7 +148,7 @@ test('accepts a suggestion, records a new payment from a line, and chooses anoth
   await choose.getByRole('button', { name: 'Match' }).click();
   // Messages stay until closed, so the deposit's "Matched to" is still showing: wait for this one.
   await expect(page.getByText(/^Matched to Receipt /)).toBeVisible();
-  await expect.poll(() => lineStatus(page, parent)).toBe('matched');
+  await expect(await line(page, parent)).toHaveCount(0);
   await page.context().close();
 });
 
@@ -185,8 +166,7 @@ test('skips a line only with a reason, and it stays on file', async ({ browser }
   await expect(
     page.getByText('The line is skipped. It stays on file with your reason.'),
   ).toBeVisible();
-  await expect.poll(() => lineStatus(page, charges)).toBe('skipped');
-  await readyPc(page);
+  await expect(await line(page, charges)).toHaveCount(0);
   await page.context().close();
 });
 
@@ -241,12 +221,13 @@ test('imports a CSV statement: columns guessed, preview shown, a second import a
       'Every line in this file was already imported for Zenith Bank. Nothing was added.',
     ),
   ).toBeVisible();
-  await readyPc(page);
-  const held = await localRows<{ n: number }>(
+  await expect(await line(page, 'STAMP DUTY')).toHaveCount(1);
+  // Nothing of the statement is kept on the PC (security review S5).
+  const tables = await localRows<{ n: number }>(
     page,
-    "SELECT count(*) AS n FROM bank_statement_lines WHERE narration = 'STAMP DUTY'",
+    "SELECT count(*) AS n FROM sqlite_master WHERE name LIKE 'bank_statement%'",
   );
-  expect(held[0]!.n).toBe(1);
+  expect(tables[0]!.n).toBe(0);
   await page.context().close();
 });
 
@@ -288,9 +269,16 @@ test('reconciles last month: agreeing balances lock it; a difference needs a not
   await expect(table.getByRole('row').filter({ hasText: 'Access Bank' })).toContainText(
     'Difference −₦1,000',
   );
-  await readyPc(page);
-  const saved = await localRows<{ n: number }>(page, 'SELECT count(*) AS n FROM reconciliations');
-  expect(saved[0]!.n).toBeGreaterThanOrEqual(4);
+  // Bank balances asks the server for each account's last reconciled month.
+  await page.getByRole('link', { name: 'Bank balances' }).click();
+  await expect(
+    page
+      .getByRole('region', { name: 'Every money account' })
+      .getByRole('row')
+      .filter({ hasText: 'Zenith Bank' }),
+  ).toContainText(
+    /(January|February|March|April|May|June|July|August|September|October|November|December) \d{4}/,
+  );
   await page.context().close();
 });
 
@@ -354,10 +342,9 @@ test('offline, an expense saves on the PC, then syncs', async ({ browser }) => {
   await page.context().close();
 });
 
-test('two PCs skip the same line: the second is refused, undone and explained', async ({
+test('two Admins skip the same line: the second is told, and the list is asked again', async ({
   browser,
 }) => {
-  // Two PCs signing in and syncing take longer than one.
   test.setTimeout(150_000);
   const card = 'POS PURCHASE TOTAL NIG PLC IKEJA';
   const p = await adminAtPc(browser, f.pcs.P.token);
@@ -365,49 +352,70 @@ test('two PCs skip the same line: the second is refused, undone and explained', 
   await readyPc(p);
   await readyPc(q);
   await openMoney(q);
-  await q.context().setOffline(true);
   await (await line(q, card)).getByRole('button', { name: 'Skip' }).click();
-  let dialog = q.getByRole('dialog', { name: 'Skip this bank line' });
-  await dialog.getByLabel('Reason').fill('Diesel paid by card, recorded with the cash expenses.');
-  await dialog.getByRole('button', { name: 'Skip line' }).click();
-  await expect(q.getByRole('link', { name: /^Offline/ })).toContainText('1 waiting');
+  const late = q.getByRole('dialog', { name: 'Skip this bank line' });
+  await late.getByLabel('Reason').fill('Diesel paid by card, recorded with the cash expenses.');
 
   await openMoney(p);
   await (await line(p, card)).getByRole('button', { name: 'Skip' }).click();
-  dialog = p.getByRole('dialog', { name: 'Skip this bank line' });
-  await dialog.getByLabel('Reason').fill('Recorded once with the month’s diesel.');
-  await dialog.getByRole('button', { name: 'Skip line' }).click();
+  const first = p.getByRole('dialog', { name: 'Skip this bank line' });
+  await first.getByLabel('Reason').fill('Recorded once with the month’s diesel.');
+  await first.getByRole('button', { name: 'Skip line' }).click();
   await expect(p.getByText('The line is skipped.', { exact: false })).toBeVisible();
-  // The status line reads "Syncing" on the way, so wait on the PC's own queue instead.
-  await expect.poll(() => waiting(p), { timeout: 30_000 }).toBe(0);
 
-  await q.context().setOffline(false);
-  await expect.poll(() => waiting(q), { timeout: 30_000 }).toBe(0);
-  // P's skip came down; Q's own was taken off, so the line is skipped once, with P's reason.
-  await expect
-    .poll(
-      async () =>
-        (
-          await localRows<{ status: string; reason: string }>(
-            q,
-            'SELECT status, skip_reason AS reason FROM bank_statement_lines WHERE narration = ?',
-            [card],
-          )
-        )[0],
-      { timeout: 30_000 },
-    )
-    .toEqual({ status: 'skipped', reason: 'Recorded once with the month’s diesel.' });
-  await q.goto('/sync');
-  await expect(
-    q.getByText('This statement line was already skipped on another PC. It was taken off this PC.'),
-  ).toBeVisible();
-  await shot(q, 'money-refused-in-sync-status');
-  await q.getByRole('button', { name: 'Mark as seen' }).first().click();
-  await expect(
-    q.getByText('Marked as seen. Record it again in Money if it is still needed.'),
-  ).toBeVisible();
+  await late.getByRole('button', { name: 'Skip line' }).click();
+  await expect(late.getByRole('alert')).toHaveText(
+    'This statement line was already skipped, maybe by the other Admin. Reload the list.',
+  );
+  await shot(q, 'money-skipped-by-other-admin');
+  await late.getByRole('button', { name: 'Go back' }).click();
+  await expect(await line(q, card)).toHaveCount(0);
   await p.context().close();
   await q.context().close();
+});
+
+test('offline, an Admin still sees the cash, and is told the bank work needs the internet', async ({
+  browser,
+}) => {
+  const page = await adminAtPc(browser, f.pcs.P.token);
+  await readyPc(page);
+  await openMoney(page);
+  await page.context().setOffline(true);
+  // Opened again inside the app, as the page cannot be loaded from the server offline.
+  await page.getByRole('link', { name: 'Bank balances' }).click();
+  await expect(
+    page
+      .getByRole('region', { name: 'Every money account' })
+      .getByRole('row')
+      .filter({ hasText: 'Zenith Bank' }),
+  ).toContainText('Needs internet');
+  await page.getByRole('link', { name: 'Overview' }).click();
+  await expect(
+    page.getByRole('heading', { name: 'Connect to the internet to see bank lines' }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'Connect to the internet to see reconciliation' }),
+  ).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Cash position', level: 2 })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Cash book, newest first' })).toBeVisible();
+  await shot(page, 'money-bank-needs-internet');
+  await page.getByRole('button', { name: 'Import bank statement' }).first().click();
+  const dialog = page.getByRole('dialog', { name: 'Import bank statement' });
+  await dialog.getByLabel('Bank account').selectOption({ label: 'Zenith Bank' });
+  await dialog.getByLabel('Statement file').setInputFiles({
+    name: 'zenith.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from(
+      'Trans Date,Narration,Reference,Debit,Credit,Balance\r\n04/12/2026,NIP TRF FROM ADA OBI,FT26340009,,"5,000.00","5,000.00"',
+    ),
+  });
+  await dialog.getByRole('button', { name: 'Import lines' }).click();
+  await expect(dialog.getByRole('alert')).toHaveText(
+    'Bank statements are kept on the server. Connect to the internet, then try again.',
+  );
+  await page.context().setOffline(false);
+  await expect(linesTable(page)).toBeVisible({ timeout: 30_000 });
+  await page.context().close();
 });
 
 test('the other tabs: expenses, transfers and an account with its month', async ({ browser }) => {

@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ScheduleModule } from '@nestjs/schedule';
 import { AuthModule } from './auth/auth.module.js';
+import { BankModule } from './money/bank.module.js';
 import { BillingModule } from './billing/billing.module.js';
 import { DashboardModule } from './dashboard/dashboard.module.js';
 import { ReportsModule } from './reports/reports.module.js';
@@ -21,6 +22,7 @@ import { SyncModule } from './sync/sync.module.js';
     CategoriesModule,
     ClassesModule,
     AuthModule,
+    BankModule,
     BillingModule,
     DashboardModule,
     ReportsModule,

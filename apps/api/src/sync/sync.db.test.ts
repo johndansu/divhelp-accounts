@@ -339,12 +339,56 @@ describe('uploading a payment made offline', () => {
     });
   });
 
-  it('refuses a payment by someone who never signed in on this PC', async () => {
-    const reply = await upload(pcM, [payment(bola, 'M')]);
-    expect(reply.body.results[0]).toMatchObject({
-      status: 'refused',
-      reason: expect.stringContaining('never signed in on this PC'),
-    });
+  it('takes a record only from its author, and keeps the rest in order (security review S1)', async () => {
+    // Ada is signed in on PC M. A record "made by" Bola, then one by Ada behind it.
+    const bolas = payment(bola, 'M');
+    const adas = payment(ada, 'M');
+    const first = await upload(pcM, [bolas, adas]);
+    expect(first.body.results).toEqual([
+      { id: bolas.id, status: 'waiting', reason: 'Waiting for Bola Sync to sign in on this PC.' },
+      {
+        id: adas.id,
+        status: 'waiting',
+        reason: 'Waiting for an earlier record on this PC to go up first.',
+      },
+    ]);
+    // Nothing is kept for either, so each can still be taken later.
+    expect(
+      await count('SELECT count(*) AS n FROM sync_uploads WHERE id IN ($1, $2)', [
+        bolas.id,
+        adas.id,
+      ]),
+    ).toBe(0);
+
+    // Admin-only work in an Admin's name, sent from an accountant's sign-in, is not taken.
+    // Before S1 it passed the role check once the Admin had ever signed in on this PC.
+    const adminWork: UploadEntry = {
+      id: newId(),
+      action: 'term.start',
+      authorId: admin.id,
+      madeAt: new Date().toISOString(),
+      payload: {},
+    } as UploadEntry;
+    expect((await upload(pcM, [adminWork])).body.results).toEqual([
+      {
+        id: adminWork.id,
+        status: 'waiting',
+        reason: 'Waiting for Sync Admin to sign in on this PC.',
+      },
+    ]);
+    expect(
+      await count('SELECT count(*) AS n FROM sync_uploads WHERE id = $1', [adminWork.id]),
+    ).toBe(0);
+
+    // Bola signs in on PC M: her record goes up, and Ada's now waits for Ada.
+    const asBola = new Browser(api.url);
+    asBola.cookies.set('divhelp_device', pcM.cookies.get('divhelp_device') as string);
+    await signIn(asBola, bola);
+    expect((await upload(asBola, [bolas, adas])).body.results).toEqual([
+      { id: bolas.id, status: 'accepted' },
+      { id: adas.id, status: 'waiting', reason: 'Waiting for Ada Sync to sign in on this PC.' },
+    ]);
+    expect((await upload(pcM, [adas])).body.results).toEqual([{ id: adas.id, status: 'accepted' }]);
   });
 
   it('refuses ids that are already used, without a server error', async () => {
@@ -356,13 +400,16 @@ describe('uploading a payment made offline', () => {
     expect(reply.body.results[0].status).toBe('refused');
   });
 
-  it('sends work made by someone who has since signed out (docs/06 §4)', async () => {
+  it('keeps work made by someone who has since signed out until they sign in again (docs/06 §4)', async () => {
     const shared = new Browser(api.url);
     shared.cookies.set('divhelp_device', pcN.cookies.get('divhelp_device') as string);
     await signIn(shared, ada); // Ada works on PC N, then Bola signs in there and syncs.
     const entry = payment(ada, 'N');
-    const reply = await upload(pcN, [entry]);
-    expect(reply.body.results).toEqual([{ id: entry.id, status: 'accepted' }]);
+    expect((await upload(pcN, [entry])).body.results[0]).toMatchObject({ status: 'waiting' });
+    // Ada signs in on PC N again.
+    expect((await upload(shared, [entry])).body.results).toEqual([
+      { id: entry.id, status: 'accepted' },
+    ]);
   });
 });
 
@@ -440,10 +487,13 @@ describe('cancelling a refused payment (docs/06 §4)', () => {
         reason: 'Entered by mistake',
       },
     });
+    await signIn(pcM, ada);
     expect((await upload(pcM, [cancel(ada)])).body.results[0]).toMatchObject({ status: 'refused' });
+    await signIn(pcM, admin);
     expect((await upload(pcM, [cancel(admin)])).body.results[0]).toMatchObject({
       status: 'accepted',
     });
+    await signIn(pcM, ada);
     expect(
       await count('SELECT count(*) AS n FROM cancelled_receipts WHERE receipt_no = $1', [
         refused.payload.receiptNo,
@@ -452,7 +502,6 @@ describe('cancelling a refused payment (docs/06 §4)', () => {
     // The number can never be used again.
     const reuse = payment(ada, 'M', { receiptNo: refused.payload.receiptNo });
     expect((await upload(pcM, [reuse])).body.results[0].reason).toContain('already been used');
-    await signIn(pcM, ada);
   });
 });
 

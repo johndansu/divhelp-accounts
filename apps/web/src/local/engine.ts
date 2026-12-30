@@ -15,7 +15,7 @@ import {
 import { rebuildBillNets, undoRefusedBill } from './bills.js';
 import { undoRefusedWriteOff } from './debtors.js';
 import type { LocalDb, Statement } from './db.js';
-import { MONEY_ACTIONS, reapplyWaitingLine, undoRefusedMoney } from './money.js';
+import { MONEY_ACTIONS, undoRefusedMoney } from './money.js';
 import { removePayment } from './payments.js';
 import { undoRefusedPayroll } from './payroll.js';
 import { readMeta, rebuildBalances, toLocal, UPSERT, writeMeta } from './schema.js';
@@ -172,10 +172,22 @@ export class SyncEngine {
       check(reply.status);
       const { results } = reply.body as { results: UploadResult[] };
       await this.db.batch(results.flatMap((result) => this.answer(result, waiting)));
+      // A record made by someone else waits for its author to sign in on this PC (security
+      // review S1), and everything after it waits too: sending again now gets the same answer.
+      if (results.some((result) => result.status === 'waiting')) return;
     }
   }
 
   private answer(result: UploadResult, sent: readonly Record<string, unknown>[]): Statement[] {
+    if (result.status === 'waiting') {
+      // Still to go up: only the words on Sync status change.
+      return [
+        {
+          sql: `UPDATE _queue SET reason = ? WHERE id = ? AND status = 'waiting'`,
+          params: [result.reason, result.id],
+        },
+      ];
+    }
     const answeredAt = this.now().toISOString();
     const reason = result.status === 'accepted' ? null : result.reason;
     const statements: Statement[] = [
@@ -298,20 +310,6 @@ export class SyncEngine {
             edit.payload as string,
             this.who(edit),
             new Date(edit.made_at as string),
-          ),
-        );
-      }
-      const lines = await this.db.all(
-        `SELECT action, author_id, made_at, payload FROM _queue
-          WHERE status = 'waiting' AND action IN ('statement.match', 'statement.skip') ORDER BY seq`,
-      );
-      for (const line of lines) {
-        statements.push(
-          ...reapplyWaitingLine(
-            String(line.action),
-            line.payload as string,
-            String(line.author_id),
-            new Date(line.made_at as string),
           ),
         );
       }

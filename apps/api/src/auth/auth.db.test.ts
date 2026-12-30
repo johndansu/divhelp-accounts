@@ -1,3 +1,4 @@
+import { Secret, TOTP } from 'otpauth';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { currentCode } from './credentials.js';
 import { createTestDatabase, type TestDatabase } from '../db/test-support/database.js';
@@ -124,6 +125,33 @@ describe('wrong passwords', () => {
       (await pc.post('/auth/sign-in', { email: person.email, password: person.password })).status,
     ).toBe(200);
   });
+
+  it('sent all at once, still get only 5 checks before the pause (security review S2)', async () => {
+    const person = await addPerson(database, api.box, 'accountant', 'Many At Once');
+    const pc = browser();
+    await registerOfficePc(database, pc, admin, 'K');
+    const replies = await Promise.all(
+      Array.from({ length: 20 }, () =>
+        pc.post('/auth/sign-in', { email: person.email, password: 'wrong-guess' }),
+      ),
+    );
+    const statuses = replies.map((reply) => reply.status);
+    expect(statuses.filter((status) => status === 401).length).toBeLessThanOrEqual(4);
+    expect(statuses.filter((status) => status === 429).length).toBeGreaterThanOrEqual(16);
+    expect(statuses.every((status) => status === 401 || status === 429)).toBe(true);
+    // At most 4 wrong passwords were checked and refused without pausing; the fifth try paused.
+    const logged = (await auditRows(person.id)).map((row) => row.after as { paused: boolean });
+    expect(logged.filter((after) => !after.paused).length).toBeLessThanOrEqual(4);
+    expect(logged.some((after) => after.paused)).toBe(true);
+    const { rows } = await database.owner.query(
+      'SELECT locked_until > now() AS paused FROM users WHERE id = $1',
+      [person.id],
+    );
+    expect(rows[0].paused).toBe(true);
+    expect(
+      (await pc.post('/auth/sign-in', { email: person.email, password: person.password })).status,
+    ).toBe(429);
+  });
 });
 
 describe('the Proprietor and Admins, while codes are off (John, 4 Dec 2026)', () => {
@@ -139,8 +167,95 @@ describe('the Proprietor and Admins, while codes are off (John, 4 Dec 2026)', ()
 });
 
 describe('the Proprietor and Admins, once codes are switched on', () => {
-  beforeAll(() => {
+  /** Signed in while codes were off, so it can reset passwords without using a code. */
+  let manager: Browser;
+
+  beforeAll(async () => {
+    manager = browser();
+    await signIn(manager, otherAdmin);
     process.env.AUTHENTICATOR_REQUIRED = 'true';
+  });
+
+  /** The code the person's phone shows 30 seconds from now: still inside the window. */
+  const nextCode = (person: Person) =>
+    new TOTP({
+      secret: Secret.fromBase32(person.secret as string),
+      digits: 6,
+      period: 30,
+      algorithm: 'SHA1',
+    }).generate({ timestamp: Date.now() + 30_000 });
+
+  const waiting = async (person: Person, phone = browser()) => {
+    const reply = await phone.post('/auth/sign-in', {
+      email: person.email,
+      password: person.password,
+    });
+    expect(reply.body.stage).toBe('awaiting_code');
+    return phone;
+  };
+
+  it('take each code only once, even when it is sent twice at once (security review S6)', async () => {
+    const person = await addPerson(database, api.box, 'admin', 'Once Admin');
+    const code = currentCode(person.secret as string);
+    expect((await (await waiting(person)).post('/auth/code', { code })).status).toBe(200);
+
+    const again = await (await waiting(person)).post('/auth/code', { code });
+    expect(again).toEqual({
+      status: 401,
+      body: expect.objectContaining({
+        message:
+          'That code was already used. Wait for the next code on your phone and enter that one.',
+      }),
+    });
+
+    const next = nextCode(person);
+    const [one, two] = [await waiting(person), await waiting(person)];
+    const replies = await Promise.all([
+      one.post('/auth/code', { code: next }),
+      two.post('/auth/code', { code: next }),
+    ]);
+    expect(replies.map((reply) => reply.status).sort()).toEqual([200, 401]);
+    const { rows } = await database.owner.query(
+      `SELECT count(*)::int AS n FROM audit_log
+        WHERE user_id = $1 AND action = 'login' AND after->>'why' = 'used_code'`,
+      [person.id],
+    );
+    expect(rows[0].n).toBe(2);
+  });
+
+  it('ask for the code on a new device, then once every 30 days there (docs/03)', async () => {
+    const person = await addPerson(database, api.box, 'proprietor', 'Remembered Proprietor');
+    const phone = await waiting(person);
+    expect(
+      (await phone.post('/auth/code', { code: currentCode(person.secret as string) })).status,
+    ).toBe(200);
+    expect((await phone.post('/auth/sign-out')).status).toBe(200);
+
+    // The same phone: straight in.
+    const back = await phone.post('/auth/sign-in', {
+      email: person.email,
+      password: person.password,
+    });
+    expect(back.body).toEqual({ stage: 'active', needsAuthenticatorSetup: false });
+    // Another device still needs the code.
+    await waiting(person);
+
+    // After 30 days the phone needs it again.
+    await database.owner.query(
+      `UPDATE sessions SET code_checked_at = now() - interval '31 days' WHERE user_id = $1`,
+      [person.id],
+    );
+    await waiting(person, phone);
+    expect((await phone.post('/auth/code', { code: nextCode(person) })).status).toBe(200);
+
+    // A password reset forgets every remembered device.
+    const reset = await manager.post(`/users/${person.id}/reset-password`, {});
+    expect(reset.status).toBe(200);
+    const fresh = await phone.post('/auth/sign-in', {
+      email: person.email,
+      password: reset.body.temporaryPassword,
+    });
+    expect(fresh.body).toEqual({ stage: 'awaiting_code', needsAuthenticatorSetup: false });
   });
   afterAll(() => {
     delete process.env.AUTHENTICATOR_REQUIRED;
@@ -182,6 +297,7 @@ describe('the Proprietor and Admins, once codes are switched on', () => {
 
     const setup = await phone.post('/auth/authenticator/start');
     expect(setup.body.qrDataUrl).toMatch(/^data:image\/png;base64,/);
+    expect(setup.body.uri).toMatch(/^otpauth:\/\/totp\/.+secret=/);
     expect((await phone.post('/auth/authenticator/confirm', { code: '123456' })).status).toBe(401);
     const done = await phone.post('/auth/authenticator/confirm', {
       code: currentCode(setup.body.secret),
@@ -205,6 +321,39 @@ describe('sessions', () => {
     await signIn(phone, otherAdmin);
     expect((await phone.post('/auth/sign-out')).status).toBe(200);
     expect((await phone.get('/auth/me')).status).toBe(401);
+  });
+
+  it('on a phone or browser, end on the server once idle past the lock time (security review S4)', async () => {
+    const phone = browser();
+    await signIn(phone, otherAdmin);
+    const idleFor = async (minutes: number) =>
+      database.owner.query(
+        `UPDATE sessions SET last_seen_at = now() - make_interval(mins => $2)
+          WHERE user_id = $1 AND ended_at IS NULL`,
+        [otherAdmin.id, minutes],
+      );
+    // Within the 30 minutes (and the minute's grace): still signed in, and the clock restarts.
+    await idleFor(30);
+    expect((await phone.get('/auth/me')).status).toBe(200);
+    await idleFor(32);
+    expect((await phone.get('/auth/me')).status).toBe(401);
+    const { rows } = await database.owner.query(
+      `SELECT end_reason FROM sessions WHERE user_id = $1 ORDER BY created_at DESC LIMIT 1`,
+      [otherAdmin.id],
+    );
+    expect(rows[0].end_reason).toBe('idle');
+  });
+
+  it('on an office PC, stay through idle time: the offline PIN needs them', async () => {
+    const person = await addPerson(database, api.box, 'accountant', 'Idle At The PC');
+    const pc = browser();
+    await registerOfficePc(database, pc, admin, 'I');
+    await signIn(pc, person);
+    await database.owner.query(
+      `UPDATE sessions SET last_seen_at = now() - interval '3 days' WHERE user_id = $1`,
+      [person.id],
+    );
+    expect((await pc.get('/auth/me')).status).toBe(200);
   });
 
   it('keep tokens out of reach of page scripts and out of the database', async () => {

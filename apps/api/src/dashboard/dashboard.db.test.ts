@@ -1,6 +1,3 @@
-import 'reflect-metadata';
-import { RequestMethod, type Type } from '@nestjs/common';
-import { METHOD_METADATA, MODULE_METADATA, PATH_METADATA } from '@nestjs/common/constants.js';
 import {
   assetsValue,
   collectedAgainstTerm,
@@ -12,6 +9,7 @@ import { newId, type DashboardBreakdown, type DashboardOverview } from '@divhelp
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AppModule } from '../app.module.js';
+import { appRoutes } from '../auth/route-access.js';
 import type { Database } from '../db/database.js';
 import { payrollRuns, payslips } from '../db/schema/index.js';
 import { buildSeedData, type SeedData } from '../db/seed/build.js';
@@ -328,40 +326,6 @@ describe('the Proprietor reads the dashboard over the API', () => {
   });
 });
 
-/** Every route of every controller the app loads, read from Nest's own metadata. */
-function allRoutes(): { method: string; path: string }[] {
-  const seen = new Set<Type>();
-  const controllers: Type[] = [];
-  const visit = (module: Type) => {
-    if (seen.has(module)) return;
-    seen.add(module);
-    for (const imported of (Reflect.getMetadata(MODULE_METADATA.IMPORTS, module) ?? []) as Type[]) {
-      if (typeof imported === 'function') visit(imported);
-    }
-    controllers.push(
-      ...((Reflect.getMetadata(MODULE_METADATA.CONTROLLERS, module) ?? []) as Type[]),
-    );
-  };
-  visit(AppModule);
-  const routes: { method: string; path: string }[] = [];
-  for (const controller of controllers) {
-    const base = String(Reflect.getMetadata(PATH_METADATA, controller) ?? '');
-    const prototype = controller.prototype as Record<string, unknown>;
-    for (const name of Object.getOwnPropertyNames(prototype)) {
-      const handler = prototype[name];
-      if (name === 'constructor' || typeof handler !== 'function') continue;
-      const method = Reflect.getMetadata(METHOD_METADATA, handler) as RequestMethod | undefined;
-      if (method === undefined) continue;
-      const path = String(Reflect.getMetadata(PATH_METADATA, handler) ?? '');
-      routes.push({
-        method: RequestMethod[method],
-        path: `/${[base, path].filter((part) => part !== '' && part !== '/').join('/')}`,
-      });
-    }
-  }
-  return routes;
-}
-
 // Approvals and thresholds are his to decide (prompt 13). Signing in and out and his own
 // password are not changes to the school's records, and Show on a staff member's bank
 // details (docs/03, docs/04 A7) is a view: a POST only because each one is logged. So is a
@@ -377,7 +341,7 @@ const PROPRIETOR_MAY = [
 ];
 
 describe('no write endpoint is reachable from the Proprietor except approvals and thresholds', () => {
-  const writes = allRoutes().filter((route) => route.method !== 'GET');
+  const writes = appRoutes(AppModule).filter((route) => route.method !== 'GET');
 
   it('finds the routes to check', () => {
     expect(writes.length).toBeGreaterThan(30);

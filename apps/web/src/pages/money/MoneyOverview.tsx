@@ -3,19 +3,21 @@ import { canStart, formatBalance, kobo } from '@divhelp/shared';
 import { FileUp, Printer } from 'lucide-react';
 import { useCallback, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
+import {
+  linesToMatch,
+  reconciliations,
+  type LineToMatch,
+  type ReconciliationRow,
+  type StatementLineRow,
+} from '../../local/bank.js';
 import type { LocalData } from '../../local/browser.js';
 import {
   accounts as loadAccounts,
   cashBook,
   cashPosition,
-  linesToMatch,
-  reconciliations,
   type AccountRow,
   type CashBookRow,
   type CashPositionRow,
-  type LineToMatch,
-  type ReconciliationRow,
-  type StatementLineRow,
 } from '../../local/money.js';
 import { usePrint } from '../../print/PrintArea.js';
 import { ReceiptSheet } from '../../print/sheets.js';
@@ -83,11 +85,18 @@ function Overview({ local }: { local: LocalData }) {
   const { notify } = useMessages();
   const role = person?.role ?? 'accountant';
   const [open, setOpen] = useState<Open | null>(null);
+  // Bank work is saved on the server, not on this PC, so this PC's copy does not change and
+  // the bank parts would not read again by themselves. Each bump asks the server again.
+  const [bankAsked, setBankAsked] = useState(0);
+  const close = () => {
+    setOpen(null);
+    setBankAsked((count) => count + 1);
+  };
   const today = todayIso();
   const lastMonth = `${previousMonth(today.slice(0, 7))}-01`;
 
   const done = (message: string) => {
-    setOpen(null);
+    close();
     notify(message);
   };
   const match =
@@ -135,6 +144,7 @@ function Overview({ local }: { local: LocalData }) {
         await local.matchLine(line.id, [
           { sourceType: suggestion.sourceType, sourceId: suggestion.sourceId },
         ]);
+        setBankAsked((count) => count + 1);
         notify(`Matched to ${line.suggested?.label ?? 'the record'}.`);
       } catch (error) {
         notify(error instanceof Error ? error.message : 'The line was not matched.', {
@@ -172,7 +182,7 @@ function Overview({ local }: { local: LocalData }) {
     <MoneyPage
       intro={
         canImport
-          ? "Cash in every account, bank lines to match, last month's reconciliation and the cash book. Everything here works offline."
+          ? "Cash in every account, bank lines to match, last month's reconciliation and the cash book. Bank lines and reconciliation need the internet; the rest works offline."
           : 'Cash in every account, from what has been recorded, and the cash book. Everything here works offline.'
       }
       actions={
@@ -200,6 +210,7 @@ function Overview({ local }: { local: LocalData }) {
       {canImport && (
         <LinesPart
           local={local}
+          asked={bankAsked}
           onAccept={(line) => void accept(line)}
           onChoose={(line) => setOpen({ kind: 'choose', lineId: line.id })}
           onSkip={(line) => setOpen({ kind: 'skip', line })}
@@ -209,6 +220,7 @@ function Overview({ local }: { local: LocalData }) {
       {canReconcile && (
         <ReconciliationPart
           local={local}
+          asked={bankAsked}
           month={lastMonth}
           onReconcile={(row) => setOpen({ kind: 'reconcile', row })}
         />
@@ -216,14 +228,14 @@ function Overview({ local }: { local: LocalData }) {
       <RecentPart local={local} />
 
       {open?.kind === 'import' && (
-        <ImportStatementDialog local={local} onClose={() => setOpen(null)} onImported={done} />
+        <ImportStatementDialog local={local} onClose={close} onImported={done} />
       )}
       {(open?.kind === 'expense' || open?.kind === 'income') && (
         <RecordMoneyDialog
           local={local}
           kind={open.kind}
           fromLine={open.fromLine}
-          onClose={() => setOpen(null)}
+          onClose={close}
           onSaved={done}
         />
       )}
@@ -231,7 +243,7 @@ function Overview({ local }: { local: LocalData }) {
         <RecordTransferDialog
           local={local}
           fromLine={open.fromLine}
-          onClose={() => setOpen(null)}
+          onClose={close}
           onSaved={done}
         />
       )}
@@ -239,7 +251,7 @@ function Overview({ local }: { local: LocalData }) {
         <ChooseMatchDialog
           local={local}
           lineId={open.lineId}
-          onClose={() => setOpen(null)}
+          onClose={close}
           onMatched={done}
           onRecordNew={startNew}
         />
@@ -257,9 +269,9 @@ function Overview({ local }: { local: LocalData }) {
             reference: open.line.reference,
             afterSave: match(open.line.id)('payment'),
           }}
-          onClose={() => setOpen(null)}
+          onClose={close}
           onSaved={() => undefined}
-          onDone={() => setOpen(null)}
+          onDone={close}
         />
       )}
       <ConfirmDialog
@@ -271,7 +283,7 @@ function Overview({ local }: { local: LocalData }) {
           label: 'Reason',
           help: 'For example: a bank charge recorded once a month, or money returned to the sender.',
         }}
-        onClose={() => setOpen(null)}
+        onClose={close}
         onConfirm={async (reason) => {
           if (open?.kind !== 'skip') return;
           await local.skipLine(open.line.id, reason);
@@ -292,7 +304,7 @@ function Overview({ local }: { local: LocalData }) {
           account={open.row.account}
           month={open.row.month}
           appKobo={open.row.appKobo}
-          onClose={() => setOpen(null)}
+          onClose={close}
           onSaved={done}
         />
       )}
@@ -313,6 +325,14 @@ function PartState<T>({
 }) {
   if (loaded.state === 'loading')
     return <Skeleton label={`Loading ${title.toLowerCase()}`} lines={lines} />;
+  if (loaded.state === 'failed' && loaded.offline) {
+    return (
+      <ErrorState title={`Connect to the internet to see ${title.toLowerCase()}`}>
+        Bank statements and reconciliations are kept on the server, not on this PC. Connect to the
+        internet and they show here.
+      </ErrorState>
+    );
+  }
   if (loaded.state === 'failed') {
     return (
       <ErrorState title={`${title} could not be shown`}>
@@ -399,18 +419,21 @@ const SHOWN = 10;
 
 function LinesPart({
   local,
+  asked,
   onAccept,
   onChoose,
   onSkip,
   onImport,
 }: {
   local: LocalData;
+  asked: number;
   onAccept: (line: LineToMatch) => void;
   onChoose: (line: LineToMatch) => void;
   onSkip: (line: LineToMatch) => void;
   onImport: () => void;
 }) {
-  const read = useCallback(() => linesToMatch(local.db), [local]);
+  // A new `asked` makes a new read, so the list is asked for again after each bank action.
+  const read = useCallback(() => linesToMatch(), [asked]);
   const { loaded } = useLocalRead(local, read);
   const [all, setAll] = useState(false);
   const count = loaded.state === 'ready' ? loaded.data.length : null;
@@ -529,14 +552,17 @@ function LinesPart({
 
 function ReconciliationPart({
   local,
+  asked,
   month,
   onReconcile,
 }: {
   local: LocalData;
+  asked: number;
   month: string;
   onReconcile: (row: ReconciliationRow) => void;
 }) {
-  const read = useCallback(() => reconciliations(local.db, month), [local, month]);
+  // A new `asked` asks the server again after a reconciliation is saved.
+  const read = useCallback(() => reconciliations(local.db, month), [local, month, asked]);
   const { loaded } = useLocalRead(local, read);
   const columns: Column<ReconciliationRow>[] = [
     {

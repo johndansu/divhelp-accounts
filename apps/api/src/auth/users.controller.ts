@@ -98,7 +98,11 @@ export class UsersController {
   @Can('user.manage')
   @HttpCode(200)
   async resetAuthenticator(@Param('id', ParseUUIDPipe) id: string, @CurrentActor() actor: Actor) {
-    await this.change(id, actor, 'authenticator_reset', { totpSecret: null, mfaEnabled: false });
+    await this.change(id, actor, 'authenticator_reset', {
+      totpSecret: null,
+      totpLastStep: null,
+      mfaEnabled: false,
+    });
     return { reset: true };
   }
 
@@ -131,6 +135,8 @@ export class UsersController {
         .update(sessions)
         .set({ endedAt: new Date(), endReason: what, updatedAt: new Date() })
         .where(and(eq(sessions.userId, id), isNull(sessions.endedAt)));
+      // No device stays remembered for the authenticator code (docs/03).
+      await tx.update(sessions).set({ codeCheckedAt: null }).where(eq(sessions.userId, id));
       await writeAudit(tx, actor, {
         action: 'update_setup',
         entityType: 'users',

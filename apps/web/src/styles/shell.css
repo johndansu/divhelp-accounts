@@ -512,6 +512,24 @@
   width: 100%;
 }
 
+/* S2: the QR code to scan, with the key written out beside it for typing by hand. */
+.gate__qr {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-4);
+}
+
+.gate__qr img {
+  width: calc(var(--space-16) * 3);
+  height: auto;
+  border: var(--rule) solid var(--line);
+}
+
+.gate__qr .code {
+  font-size: var(--text-lg);
+  overflow-wrap: anywhere;
+}
+
 .gate__aside {
   display: grid;
   align-content: start;

@@ -134,14 +134,14 @@ describe('staff bank details, pension PIN and tax ID', () => {
   });
 
   it('are refused to accountants (docs/03)', async () => {
-    expect((await as(accountant).get(`/staff/${staffId}/private`)).status).toBe(403);
+    expect((await as(accountant).post(`/staff/${staffId}/private`, {})).status).toBe(403);
   });
 
   it('open for an Admin or the Proprietor, and every opening is logged without the values', async () => {
     for (const person of [admin, proprietor]) {
-      const reply = await as(person).get(`/staff/${staffId}/private`);
+      const reply = await as(person).post(`/staff/${staffId}/private`, {});
       expect(reply).toEqual({
-        status: 200,
+        status: 201,
         body: {
           bankAccountNumber: '0123456789',
           pensionPin: 'PEN100200300400',
@@ -161,7 +161,7 @@ describe('staff bank details, pension PIN and tax ID', () => {
 
   it('answer 404 for someone who is not on the staff list', async () => {
     expect(
-      (await as(admin).get('/staff/0190a000-0000-7000-8000-000000000000/private')).status,
+      (await as(admin).post('/staff/0190a000-0000-7000-8000-000000000000/private', {})).status,
     ).toBe(404);
   });
 });

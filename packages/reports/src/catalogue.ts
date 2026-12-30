@@ -111,9 +111,11 @@ export const REPORTS: readonly ReportInfo[] = [
     'bank-cash',
     'Bank and cash',
     'Money',
-    'Each account’s month, and every reconciliation saved.',
+    'Each account’s month, and every reconciliation saved. Needs internet.',
     'month',
     ADMIN_AND_PROPRIETOR,
+    // Reconciliations are kept on the server only (security review S5).
+    true,
   ),
   report(
     'stock',

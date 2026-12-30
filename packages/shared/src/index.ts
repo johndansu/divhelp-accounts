@@ -28,6 +28,7 @@ export {
   type Role,
 } from './permissions.js';
 export * from './approvals.js';
+export * from './bank.js';
 export * from './import.js';
 export * from './billing.js';
 export * from './classes.js';

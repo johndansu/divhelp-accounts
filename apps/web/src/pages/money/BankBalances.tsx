@@ -2,16 +2,9 @@ import { monthBounds, previousMonth } from '@divhelp/accounting';
 import { canStart } from '@divhelp/shared';
 import { useCallback, useState } from 'react';
 import { Link, useParams } from 'react-router';
+import { reconciliations, type ReconciliationRow } from '../../local/bank.js';
 import type { LocalData } from '../../local/browser.js';
-import {
-  accountMonth,
-  cashBook,
-  cashPosition,
-  reconciledMonths,
-  reconciliations,
-  type CashPositionRow,
-  type ReconciliationRow,
-} from '../../local/money.js';
+import { accountMonth, cashBook, cashPosition, type CashPositionRow } from '../../local/money.js';
 import { useSession } from '../../session/session.js';
 import { todayIso } from '../../ui/dates.js';
 import {
@@ -50,15 +43,14 @@ function Balances({ local }: { local: LocalData }) {
   const today = todayIso();
   const read = useCallback(async () => {
     const position = await cashPosition(local.db, today);
-    const last = new Map<string, string | null>();
-    for (const row of position.rows) {
-      last.set(row.account.id, (await reconciledMonths(local.db, row.account.id))[0] ?? null);
-    }
+    // Reconciliations are kept on the server (security review S5): asked for only by Admins,
+    // and the balances still show when the internet is off. null means it could not be asked.
+    const last = seesBank ? await lastReconciled(local, today) : new Map<string, string | null>();
     return { position, last };
-  }, [local, today]);
+  }, [local, today, seesBank]);
   const { loaded } = useLocalRead(local, read);
 
-  const columns = (last: Map<string, string | null>): Column<CashPositionRow>[] => [
+  const columns = (last: Map<string, string | null> | null): Column<CashPositionRow>[] => [
     {
       key: 'account',
       header: 'Account',
@@ -81,6 +73,7 @@ function Balances({ local }: { local: LocalData }) {
             header: 'Last reconciled',
             cell: (row: CashPositionRow) => {
               if (row.account.kind === 'cash') return <span className="muted">Not reconciled</span>;
+              if (last === null) return <span className="muted">Needs internet</span>;
               const month = last.get(row.account.id);
               return month ? monthName(month) : <span className="muted">Never</span>;
             },
@@ -128,6 +121,19 @@ function Balances({ local }: { local: LocalData }) {
   );
 }
 
+/** Each bank account's latest reconciled month, or null when the server could not be asked. */
+async function lastReconciled(
+  local: LocalData,
+  today: string,
+): Promise<Map<string, string | null> | null> {
+  try {
+    const rows = await reconciliations(local.db, `${previousMonth(today.slice(0, 7))}-01`);
+    return new Map(rows.map((row) => [row.account.id, row.reconciledMonths[0] ?? null]));
+  } catch {
+    return null;
+  }
+}
+
 export function AccountPage() {
   return <OnOfficePc>{(local) => <Account local={local} />}</OnOfficePc>;
 }
@@ -141,21 +147,26 @@ function Account({ local }: { local: LocalData }) {
   const [month, setMonth] = useState(previousMonth(today.slice(0, 7)));
   const [reconciling, setReconciling] = useState<ReconciliationRow | null>(null);
 
+  // Reconciliation is bank work, which only Admins see (John, 5 Dec 2026).
+  const seesBank = canStart(person?.role ?? 'accountant', 'reconciliation.save');
+
   const read = useCallback(async () => {
     const summary = await accountMonth(local.db, id, month);
     if (summary === null) return null;
     const { from, to } = monthRange(month);
-    const [rows, status] = await Promise.all([
+    const [rows, reconciliation] = await Promise.all([
       cashBook(local.db, { accountId: id, from, to, limit: 2000 }),
-      reconciliations(local.db, `${month}-01`),
+      // Kept on the server (security review S5); 'offline' when it could not be asked.
+      seesBank && summary.account.kind === 'bank'
+        ? reconciliations(local.db, `${month}-01`).then(
+            (status) => status.find((row) => row.account.id === id) ?? null,
+            (): 'offline' => 'offline',
+          )
+        : Promise.resolve(null),
     ]);
-    return {
-      summary,
-      rows,
-      reconciliation: status.find((row) => row.account.id === id) ?? null,
-    };
-  }, [local, id, month]);
-  const { loaded } = useLocalRead(local, read);
+    return { summary, rows, reconciliation };
+  }, [local, id, month, seesBank]);
+  const { loaded, reload } = useLocalRead(local, read);
 
   if (loaded.state === 'loading') {
     return (
@@ -193,12 +204,10 @@ function Account({ local }: { local: LocalData }) {
 
   const { summary, rows, reconciliation } = loaded.data;
   const ended = monthBounds(month).last < today;
-  const seesBank = canStart(person?.role ?? 'accountant', 'reconciliation.save');
   const canReconcile =
-    seesBank &&
-    summary.account.kind === 'bank' &&
     ended &&
     reconciliation !== null &&
+    reconciliation !== 'offline' &&
     reconciliation.saved === null;
 
   return (
@@ -245,7 +254,12 @@ function Account({ local }: { local: LocalData }) {
           <dt className="money__summary-total">{ended ? 'Balance at the end' : 'Balance today'}</dt>
           <dd className="money money__summary-total">{naira(summary.endKobo)}</dd>
         </dl>
-        {seesBank && summary.account.kind === 'bank' && reconciliation !== null && (
+        {reconciliation === 'offline' && (
+          <p className="row">
+            Reconciliation: <span className="muted">Needs internet</span>
+          </p>
+        )}
+        {reconciliation !== null && reconciliation !== 'offline' && (
           <p className="row">
             Reconciliation: <ReconcileStatus row={reconciliation} />
             {reconciliation.saved?.note && (
@@ -276,6 +290,8 @@ function Account({ local }: { local: LocalData }) {
           onClose={() => setReconciling(null)}
           onSaved={(message) => {
             setReconciling(null);
+            // Saved on the server: this PC's copy did not change, so ask again.
+            reload();
             notify(message);
           }}
         />

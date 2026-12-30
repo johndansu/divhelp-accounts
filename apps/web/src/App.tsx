@@ -15,6 +15,7 @@ import {
   NoConnectionScreen,
   OtherTabScreen,
   SetPinScreen,
+  CodeScreen,
   SignInScreen,
   StartingScreen,
   UnlockScreen,
@@ -158,7 +159,7 @@ function Shell() {
   );
 }
 
-/** What shows before the shell: docs/04 S1, S3, S4 and the screens around them. */
+/** What shows before the shell: docs/04 S1 to S4 and the screens around them. */
 function Gate() {
   const { gate } = useSession();
   switch (gate.kind) {
@@ -172,6 +173,8 @@ function Gate() {
       return <OtherTabScreen />;
     case 'broken':
       return <BrokenScreen message={gate.message} />;
+    case 'code':
+      return <CodeScreen setup={gate.setup} />;
     case 'set_pin':
       return <SetPinScreen />;
     case 'unlock':

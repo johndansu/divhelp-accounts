@@ -2,6 +2,7 @@ import { monthBounds } from '@divhelp/accounting';
 import { formatNaira, kobo, NairaParseError, parseNaira } from '@divhelp/shared';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router';
+import { NeedsInternet } from '../../local/bank.js';
 import type { LocalData } from '../../local/browser.js';
 import { useSession } from '../../session/session.js';
 import { OfficeOnly } from '../StudentAccountPage.js';
@@ -79,7 +80,7 @@ export function OnOfficePc({ children }: { children: (local: LocalData) => React
 
 export type Loaded<T> =
   | { readonly state: 'loading' }
-  | { readonly state: 'failed' }
+  | { readonly state: 'failed'; readonly offline: boolean }
   | { readonly state: 'ready'; readonly data: T };
 
 /** Reads from this PC's copy, and again after every sync or save. */
@@ -94,8 +95,8 @@ export function useLocalRead<T>(
       .then((data) => {
         if (current) setLoaded({ state: 'ready', data });
       })
-      .catch(() => {
-        if (current) setLoaded({ state: 'failed' });
+      .catch((error: unknown) => {
+        if (current) setLoaded({ state: 'failed', offline: error instanceof NeedsInternet });
       });
     return () => {
       current = false;

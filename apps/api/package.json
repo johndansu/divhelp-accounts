@@ -15,7 +15,8 @@
     "db:seed": "tsc -p tsconfig.build.json && node --env-file-if-exists=../../.env dist/db/seed-cli.js",
     "db:studio": "drizzle-kit studio",
     "sync:manifest": "tsc -p tsconfig.build.json && node dist/sync/manifest-cli.js && prettier --write src/sync",
-    "db:create-admin": "tsc -p tsconfig.build.json && node --env-file-if-exists=../../.env dist/db/create-admin-cli.js"
+    "db:create-admin": "tsc -p tsconfig.build.json && node --env-file-if-exists=../../.env dist/db/create-admin-cli.js",
+    "db:reset-authenticator": "tsc -p tsconfig.build.json && node --env-file-if-exists=../../.env dist/db/reset-authenticator-cli.js"
   },
   "dependencies": {
     "@divhelp/accounting": "workspace:*",

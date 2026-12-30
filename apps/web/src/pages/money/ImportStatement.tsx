@@ -169,7 +169,7 @@ export function ImportStatementDialog({
       onImported(
         result.imported === 0
           ? `Every line in this file was already imported for ${account}. Nothing was added.`
-          : `${result.imported} lines imported for ${account}.${result.alreadyHeld > 0 ? ` ${result.alreadyHeld} were already on this PC and were left out.` : ''}`,
+          : `${result.imported} lines imported for ${account}.${result.alreadyHeld > 0 ? ` ${result.alreadyHeld} were already imported and were left out.` : ''}`,
       );
     } catch (error) {
       setBusy(false);

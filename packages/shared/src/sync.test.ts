@@ -14,7 +14,8 @@ describe('queue actions', () => {
   it('each needs a permission that exists', () => {
     for (const action of SYNC_ACTIONS) expect(isAction(SYNC_ACTION_PERMISSION[action])).toBe(true);
     expect(SYNC_ACTION_PERMISSION['income.record']).toBe('expense.record');
-    expect(SYNC_ACTION_PERMISSION['statement.match']).toBe('statement.import');
+    // Bank statements are saved online only (security review S5), never queued on a PC.
+    expect(SYNC_ACTIONS.filter((action) => /statement|reconciliation/.test(action))).toEqual([]);
     expect(SYNC_ACTION_PERMISSION['export.record']).toBe('report.view');
   });
 });

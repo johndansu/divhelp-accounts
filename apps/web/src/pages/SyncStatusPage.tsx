@@ -38,6 +38,8 @@ interface Waiting {
   readonly student: string;
   readonly amountKobo: bigint | null;
   readonly madeAt: string;
+  /** Set when the server said why it is not taking it yet, e.g. its author must sign in here. */
+  readonly note: string;
 }
 
 interface Attention {
@@ -222,6 +224,7 @@ export function SyncStatusPage() {
             student,
             amountKobo,
             madeAt: String(row.made_at),
+            note: String(row.reason ?? ''),
           });
         } else {
           const reason = String(row.reason ?? 'The server refused it.');
@@ -428,6 +431,9 @@ export function SyncStatusPage() {
                   header: 'Saved',
                   cell: (row) => timeFormat.format(new Date(row.madeAt)),
                 },
+                ...(lists.waiting.some((row) => row.note !== '')
+                  ? [{ key: 'note', header: 'Note', cell: (row: Waiting) => row.note }]
+                  : []),
               ]}
             />
           )}
