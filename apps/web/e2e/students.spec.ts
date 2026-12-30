@@ -399,16 +399,18 @@ test('adds students from a sheet: problems first, then everyone at once (docs/04
   await expect(page.getByText('2 students added.')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Students', level: 1 })).toBeVisible();
 
-  // Each went up as its own Add student, and the server took both.
-  await readyPc(page);
-  const queued = await localRows<{ action: string; status: string }>(
-    page,
-    `SELECT action, status FROM _queue WHERE action = 'student.add'
-      AND json_extract(payload, '$.studentId') IN (SELECT id FROM students WHERE last_name = ?)
-      ORDER BY seq`,
-    [surname],
-  );
-  expect(queued).toEqual([
+  // Each went up as its own Add student, and the server took both. The top bar can still say
+  // "Synced" from before the save while the sync it started is on its way, so wait on the
+  // PC's own queue instead.
+  const queued = () =>
+    localRows<{ action: string; status: string }>(
+      page,
+      `SELECT action, status FROM _queue WHERE action = 'student.add'
+        AND json_extract(payload, '$.studentId') IN (SELECT id FROM students WHERE last_name = ?)
+        ORDER BY seq`,
+      [surname],
+    );
+  await expect.poll(queued, { timeout: 30_000 }).toEqual([
     { action: 'student.add', status: 'accepted' },
     { action: 'student.add', status: 'accepted' },
   ]);

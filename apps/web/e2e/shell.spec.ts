@@ -161,7 +161,9 @@ test.describe('an accountant on an office PC', () => {
     const dialog = page.getByRole('dialog', { name: 'Sign out of this PC?' });
     await expect(dialog).toContainText('Your PIN on this PC will be cleared');
     await dialog.getByRole('button', { name: 'Sign out' }).click();
-    await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+    // Sign out sends this PC's waiting work first (security review S1), so it takes as long as
+    // a sync, longer than 5 seconds when the PC is busy.
+    await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible({ timeout: 30_000 });
     await expect(page.getByRole('button', { name: 'Unlock with your PIN instead' })).toHaveCount(0);
     await page.context().close();
   });
