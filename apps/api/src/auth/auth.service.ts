@@ -282,7 +282,21 @@ export class AuthService {
       )
       .limit(1);
     if (row === undefined) return null;
-    if (now.getTime() - row.lastSeenAt.getTime() > LAST_SEEN_EVERY_MS) {
+    const officePc = row.receiptPrefix !== null;
+    // A phone or browser left alone longer than its lock time is signed out here too, not
+    // only by the app, which cannot act while the browser is closed (security review S4).
+    // Office PC sessions stay: the offline PIN needs them, and removing the PC ends them.
+    // The app asks the server at least once a minute while open (the Approvals count), and
+    // last_seen_at moves at most once a minute, hence the minute's grace.
+    const idleMs = now.getTime() - row.lastSeenAt.getTime();
+    if (!officePc && row.stage === 'active' && idleMs > LAST_SEEN_EVERY_MS) {
+      const idleLimitMs = (await this.lockTimings()).otherMinutes * 60_000 + LAST_SEEN_EVERY_MS;
+      if (idleMs > idleLimitMs) {
+        await this.endSessions(eq(sessions.id, row.sessionId), 'idle');
+        return null;
+      }
+    }
+    if (idleMs > LAST_SEEN_EVERY_MS) {
       await this.db.update(sessions).set({ lastSeenAt: now }).where(eq(sessions.id, row.sessionId));
     }
     return {
@@ -293,7 +307,7 @@ export class AuthService {
         fullName: row.fullName,
         sessionId: row.sessionId,
         deviceId: row.deviceId,
-        officePc: row.receiptPrefix !== null,
+        officePc,
       },
     };
   }

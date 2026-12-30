@@ -234,6 +234,39 @@ describe('sessions', () => {
     expect((await phone.get('/auth/me')).status).toBe(401);
   });
 
+  it('on a phone or browser, end on the server once idle past the lock time (security review S4)', async () => {
+    const phone = browser();
+    await signIn(phone, otherAdmin);
+    const idleFor = async (minutes: number) =>
+      database.owner.query(
+        `UPDATE sessions SET last_seen_at = now() - make_interval(mins => $2)
+          WHERE user_id = $1 AND ended_at IS NULL`,
+        [otherAdmin.id, minutes],
+      );
+    // Within the 30 minutes (and the minute's grace): still signed in, and the clock restarts.
+    await idleFor(30);
+    expect((await phone.get('/auth/me')).status).toBe(200);
+    await idleFor(32);
+    expect((await phone.get('/auth/me')).status).toBe(401);
+    const { rows } = await database.owner.query(
+      `SELECT end_reason FROM sessions WHERE user_id = $1 ORDER BY created_at DESC LIMIT 1`,
+      [otherAdmin.id],
+    );
+    expect(rows[0].end_reason).toBe('idle');
+  });
+
+  it('on an office PC, stay through idle time: the offline PIN needs them', async () => {
+    const person = await addPerson(database, api.box, 'accountant', 'Idle At The PC');
+    const pc = browser();
+    await registerOfficePc(database, pc, admin, 'I');
+    await signIn(pc, person);
+    await database.owner.query(
+      `UPDATE sessions SET last_seen_at = now() - interval '3 days' WHERE user_id = $1`,
+      [person.id],
+    );
+    expect((await pc.get('/auth/me')).status).toBe(200);
+  });
+
   it('keep tokens out of reach of page scripts and out of the database', async () => {
     const phone = browser();
     const response = await fetch(`${api.url}/auth/sign-in`, {
