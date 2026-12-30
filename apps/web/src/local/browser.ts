@@ -17,16 +17,13 @@ import type {
   StudentField,
 } from '@divhelp/shared';
 import type { LocalDb, Row, SqlValue, Statement } from './db.js';
+import { importStatement, matchLine, saveReconciliation, skipLine } from './bank.js';
 import { Offline, SyncEngine, type Transport } from './engine.js';
 import { noteServerTime } from '../session/clock.js';
 import {
-  importStatement,
-  matchLine,
   recordExpense,
   recordIncome,
   recordTransfer,
-  saveReconciliation,
-  skipLine,
   type ExpenseInput,
   type IncomeInput,
   type TransferInput,
@@ -170,8 +167,9 @@ export interface LocalData {
     moneyAccountId: string;
     month: string;
     statementKobo: bigint;
+    /** The app balance the screen showed; the server checks it. */
+    appKobo: bigint;
     note: string;
-    today: string;
   }): Promise<{ differenceKobo: bigint }>;
   applyDiscount(input: DiscountInputForm): Promise<{ waiting: boolean; amountKobo: bigint }>;
   addOptionalItem(input: {
@@ -338,16 +336,11 @@ async function open(): Promise<LocalData> {
       afterSave(await recordIncome(db, input, await saver(), new Date())),
     recordTransfer: async (input) =>
       afterSave(await recordTransfer(db, input, await saver(), new Date())),
-    importStatement: async (input) =>
-      afterSave(await importStatement(db, input, await saver(), new Date())),
-    matchLine: async (lineId, records) => {
-      afterSave(await matchLine(db, lineId, records, await saver(), new Date()));
-    },
-    skipLine: async (lineId, reason) => {
-      afterSave(await skipLine(db, lineId, reason, await saver(), new Date()));
-    },
-    saveReconciliation: async ({ today, ...input }) =>
-      afterSave(await saveReconciliation(db, input, await saver(), new Date(), today)),
+    // Bank statements are saved online, straight to the server (security review S5).
+    importStatement: (input) => importStatement(input),
+    matchLine: (lineId, records) => matchLine({ db, engine }, lineId, records),
+    skipLine: (lineId, reason) => skipLine(lineId, reason),
+    saveReconciliation: (input) => saveReconciliation({ db, engine }, input),
     applyDiscount: async (input) =>
       afterSave(await applyDiscount(db, input, await saver(), new Date())),
     addOptionalItem: async (input) =>

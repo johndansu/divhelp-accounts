@@ -11,15 +11,7 @@ import type { Actor } from '../auth/actor.js';
 import { Database, type Tx } from '../db/database.js';
 import { devices, syncUploads, users } from '../db/schema/index.js';
 import { NotYet, Refusal, type Saved, type UploadContext } from './context.js';
-import {
-  importStatement,
-  matchStatementLine,
-  recordExpense,
-  recordIncome,
-  recordTransfer,
-  saveReconciliation,
-  skipStatementLine,
-} from './money-uploads.js';
+import { recordExpense, recordIncome, recordTransfer } from './money-uploads.js';
 import { recordExport } from '../audit/export-uploads.js';
 import { requestWriteOff } from '../debts/write-offs.js';
 import {
@@ -57,10 +49,6 @@ const HANDLERS: Record<SyncAction, Handler> = {
   'expense.record': recordExpense,
   'income.record': recordIncome,
   'transfer.record': recordTransfer,
-  'statement.import': importStatement,
-  'statement.match': matchStatementLine,
-  'statement.skip': skipStatementLine,
-  'reconciliation.save': saveReconciliation,
   'discount.apply': applyDiscount,
   'optional_item.add': addOptionalItem,
   'student.withdraw': withdraw,

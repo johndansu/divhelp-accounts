@@ -623,8 +623,8 @@ export function ReconcileDialog({
         moneyAccountId: account.id,
         month,
         statementKobo: read.kobo,
+        appKobo,
         note: note.trim(),
-        today: todayIso(),
       });
       onSaved(
         difference === 0n

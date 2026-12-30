@@ -67,15 +67,10 @@ describe('a queue entry is refused when its author’s role may not do it (docs/
     expect(new Set(refused.map((item) => item.role))).toEqual(
       new Set(['accountant', 'proprietor']),
     );
-    // The Admin-only work in docs/03 is among what an accountant is refused.
+    // The Admin-only work in docs/03 is among what an accountant is refused. Bank statements
+    // and reconciliations are not queue work at all: they are online only (money/bank.db.test).
     const accountant = refused.filter((item) => item.role === 'accountant').map((i) => i.action);
-    for (const action of [
-      'receipt.cancel_refused',
-      'statement.import',
-      'reconciliation.save',
-      'payroll.mark_paid',
-      'term.start',
-    ] as const) {
+    for (const action of ['receipt.cancel_refused', 'payroll.mark_paid', 'term.start'] as const) {
       expect(accountant).toContain(action);
     }
     // The Proprietor "changes nothing directly": he may only have an export logged.

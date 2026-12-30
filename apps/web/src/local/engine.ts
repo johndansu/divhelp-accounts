@@ -15,7 +15,7 @@ import {
 import { rebuildBillNets, undoRefusedBill } from './bills.js';
 import { undoRefusedWriteOff } from './debtors.js';
 import type { LocalDb, Statement } from './db.js';
-import { MONEY_ACTIONS, reapplyWaitingLine, undoRefusedMoney } from './money.js';
+import { MONEY_ACTIONS, undoRefusedMoney } from './money.js';
 import { removePayment } from './payments.js';
 import { undoRefusedPayroll } from './payroll.js';
 import { readMeta, rebuildBalances, toLocal, UPSERT, writeMeta } from './schema.js';
@@ -310,20 +310,6 @@ export class SyncEngine {
             edit.payload as string,
             this.who(edit),
             new Date(edit.made_at as string),
-          ),
-        );
-      }
-      const lines = await this.db.all(
-        `SELECT action, author_id, made_at, payload FROM _queue
-          WHERE status = 'waiting' AND action IN ('statement.match', 'statement.skip') ORDER BY seq`,
-      );
-      for (const line of lines) {
-        statements.push(
-          ...reapplyWaitingLine(
-            String(line.action),
-            line.payload as string,
-            String(line.author_id),
-            new Date(line.made_at as string),
           ),
         );
       }

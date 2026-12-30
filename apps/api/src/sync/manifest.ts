@@ -37,10 +37,9 @@ const COPIED = [
   'refunds',
   'money_accounts',
   'cash_movements',
-  'reconciliations',
-  'bank_statement_imports',
-  'bank_statement_lines',
-  'bank_statement_matches',
+  // Not bank_statement_imports, bank_statement_lines, bank_statement_matches or
+  // reconciliations: accountants do not see the school's bank statements (docs/03), so they
+  // stay on the server and an Admin works on them online (security review S5).
   'expense_categories',
   'expenses',
   'income_categories',

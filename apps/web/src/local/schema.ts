@@ -64,9 +64,48 @@ const INDEXES = [
   'CREATE INDEX IF NOT EXISTS cash_movements_account ON cash_movements (money_account_id, posted_on)',
   'CREATE INDEX IF NOT EXISTS cash_movements_source ON cash_movements (source_type, source_id)',
   'CREATE INDEX IF NOT EXISTS cash_movements_reverses ON cash_movements (reverses_movement_id)',
-  'CREATE INDEX IF NOT EXISTS bank_statement_lines_status ON bank_statement_lines (status, money_account_id)',
-  'CREATE INDEX IF NOT EXISTS bank_statement_matches_source ON bank_statement_matches (source_type, source_id)',
 ];
+
+/**
+ * Security review S5 (John, 30 Dec 2026): bank statements and reconciliations are no longer
+ * copied to office PCs, because accountants do not see them (docs/03). A PC that held them
+ * from an older version deletes them, and wipes the space they used so they cannot be read
+ * back from the file. Work on them still waiting here cannot be sent any more: the server
+ * takes statements online only, so it is marked as not sent, with the reason.
+ */
+const NO_LONGER_COPIED = [
+  'bank_statement_matches',
+  'bank_statement_lines',
+  'bank_statement_imports',
+  'reconciliations',
+] as const;
+
+async function forgetBankStatements(db: LocalDb): Promise<void> {
+  const held = await db.all(
+    `SELECT name FROM sqlite_master WHERE type = 'table' AND name IN (${NO_LONGER_COPIED.map(() => '?').join(', ')})`,
+    [...NO_LONGER_COPIED],
+  );
+  const queued = await db.all(
+    `SELECT count(*) AS n FROM _queue WHERE status = 'waiting'
+        AND action IN ('statement.import', 'statement.match', 'statement.skip', 'reconciliation.save')`,
+  );
+  if (held.length === 0 && Number(queued[0]?.n ?? 0) === 0) return;
+  // Freed pages are overwritten with zeros, so the rows cannot be read back from the file.
+  await db.all('PRAGMA secure_delete = ON');
+  await db.batch([
+    {
+      sql: `UPDATE _queue SET status = 'refused', resolved = 1, answered_at = ?,
+              reason = 'Bank statements are now saved online by an Admin. Do this again on the Money screen.'
+            WHERE status = 'waiting'
+              AND action IN ('statement.import', 'statement.match', 'statement.skip', 'reconciliation.save')`,
+      params: [new Date().toISOString()],
+    },
+    ...NO_LONGER_COPIED.map((table) => ({ sql: `DROP TABLE IF EXISTS ${quote(table)}` })),
+  ]);
+  // Shrinks the file too. It runs outside a transaction (all() is not one); if the browser
+  // cannot, the pages are already zeroed, so nothing is lost but the space.
+  if (held.length > 0) await db.all('VACUUM').catch(() => []);
+}
 
 export async function readMeta(db: LocalDb, key: string): Promise<string | null> {
   const [row] = await db.all('SELECT value FROM _meta WHERE key = ?', [key]);
@@ -89,6 +128,7 @@ export function writeMeta(key: string, value: string | null): Statement {
  */
 export async function prepareSchema(db: LocalDb): Promise<boolean> {
   await db.batch(LOCAL_DDL.map((sql) => ({ sql })));
+  await forgetBankStatements(db);
   const stored = await readMeta(db, 'schema_version');
   const rebuild = stored !== null && stored !== String(SCHEMA_VERSION);
   const statements: Statement[] = [];

@@ -1,7 +1,12 @@
 import { sumKobo, type MatchSource } from '@divhelp/accounting';
 import { useEffect, useState, type FormEvent } from 'react';
 import type { LocalData } from '../../local/browser.js';
-import { recordsForLine, type Candidate, type StatementLineRow } from '../../local/money.js';
+import {
+  NeedsInternet,
+  recordsForLine,
+  type Candidate,
+  type StatementLineRow,
+} from '../../local/bank.js';
 import { searchStudents, type StudentHit } from '../../local/students.js';
 import { formatDay } from '../../ui/dates.js';
 import { Button, Dialog, Input } from '../../ui/index.js';
@@ -28,7 +33,7 @@ export function ChooseMatchDialog({
   onRecordNew: (line: StatementLineRow, record: NewRecord) => void;
 }) {
   const [found, setFound] = useState<{ line: StatementLineRow; records: Candidate[] } | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
   const [typed, setTyped] = useState('');
   const [students, setStudents] = useState<readonly StudentHit[]>([]);
@@ -37,12 +42,22 @@ export function ChooseMatchDialog({
 
   useEffect(() => {
     let current = true;
-    recordsForLine(local.db, lineId)
+    // Send this PC's waiting records first, so one just recorded here can be chosen.
+    local.engine
+      .syncNow()
+      .catch(() => undefined)
+      .then(() => recordsForLine(lineId))
       .then((result) => {
         if (current) setFound(result);
       })
-      .catch(() => {
-        if (current) setFailed(true);
+      .catch((error: unknown) => {
+        if (current) {
+          setFailed(
+            error instanceof NeedsInternet
+              ? error.message
+              : 'This line could not be read. Close this and try again.',
+          );
+        }
       });
     return () => {
       current = false;
@@ -98,8 +113,8 @@ export function ChooseMatchDialog({
   const line = found?.line;
   return (
     <Dialog open title="Choose a match" onClose={onClose}>
-      {failed ? (
-        <p role="alert">This line could not be read. Close this and try again.</p>
+      {failed !== null ? (
+        <p role="alert">{failed}</p>
       ) : line === undefined ? (
         <p role="status">Loading the records…</p>
       ) : (
