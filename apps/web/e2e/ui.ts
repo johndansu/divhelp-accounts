@@ -57,8 +57,11 @@ export async function accountantAtPc(
   const page = await openDevice(browser, { token, size });
   await signInWithScreen(page, person);
   await setPinWithScreen(page);
-  // The top bar's search box shows only in the shell, at every size.
-  await expect(page.getByRole('combobox', { name: /Search students/ })).toBeVisible();
+  // The top bar's search box shows only in the shell, at every size. Saving the PIN hashes it
+  // and writes to this PC's database; on John's PC that sat on "Saving PIN…" past 5 s (12 Dec 2026).
+  await expect(page.getByRole('combobox', { name: /Search students/ })).toBeVisible({
+    timeout: 30_000,
+  });
   return page;
 }
 
