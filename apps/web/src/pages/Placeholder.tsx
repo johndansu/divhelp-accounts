@@ -46,6 +46,7 @@ export function NotAllowed({ what }: { what: string }) {
     <div className="page">
       <EmptyState
         title="Not available to you"
+        level={1}
         action={
           <Link to="/" className="btn btn--secondary">
             Go to Students
@@ -63,6 +64,7 @@ export function NotFound() {
     <div className="page">
       <EmptyState
         title="Page not found"
+        level={1}
         action={
           <Link to="/" className="btn btn--secondary">
             Go to the start

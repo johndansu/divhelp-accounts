@@ -239,7 +239,9 @@ function Account({ local }: { local: LocalData }) {
           options={recentMonths(today).map((value) => ({ value, label: monthName(value) }))}
           onChange={(event) => setMonth(event.target.value)}
         />
-        <Link to="/money/accounts">All accounts</Link>
+        <Link to="/money/accounts" className="row back-link">
+          All accounts
+        </Link>
       </div>
 
       <section className="money__part" aria-labelledby="month-heading">

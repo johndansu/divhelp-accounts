@@ -59,7 +59,7 @@ function Asset({ local }: { local: LocalData }) {
   };
 
   const back = (
-    <Link to="/stock/assets" className="row muted">
+    <Link to="/stock/assets" className="row muted back-link">
       <ChevronLeft className="icon" strokeWidth={1.5} aria-hidden />
       Assets
     </Link>

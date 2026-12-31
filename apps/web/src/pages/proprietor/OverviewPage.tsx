@@ -120,7 +120,7 @@ export function OverviewPage() {
   if (problem !== null && data === null) {
     return (
       <div className="page dash">
-        <ErrorState title="The figures could not load" onRetry={reload}>
+        <ErrorState title="The figures could not load" onRetry={reload} level={1}>
           {problem}
         </ErrorState>
       </div>

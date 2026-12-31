@@ -118,10 +118,11 @@
   white-space: nowrap;
 }
 
+/* Padded rather than made flex, so the open and closed marker stays: 24 + 2 × 12 = 48 px. */
 .value-chart__table summary {
   cursor: pointer;
   color: var(--primary-700);
-  min-height: var(--space-6);
+  padding-block: var(--space-3);
 }
 
 /* "This is an asset" on Record expense: the asset's own fields, grouped under a rule. */

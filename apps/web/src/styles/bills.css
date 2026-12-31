@@ -60,6 +60,7 @@
 
 /* Setup: the amounts grid, classes down the side and fee items across. */
 .fee-grid {
+  position: relative;
   overflow-x: auto;
 }
 
@@ -92,6 +93,13 @@
   font: inherit;
   font-variant-numeric: tabular-nums;
   text-align: right;
+}
+
+/* Dense on an office PC; a full-size target on a phone (docs/05 §5). */
+@media (max-width: 40em) {
+  .fee-grid input {
+    min-height: var(--control-height);
+  }
 }
 
 .fee-grid input[aria-invalid='true'] {

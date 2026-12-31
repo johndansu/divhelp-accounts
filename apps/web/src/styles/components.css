@@ -155,7 +155,10 @@ select.field__control {
 /* Tables are ruled straight onto the page, like a ledger, not boxed: a rule under the
    column names, a light rule between rows, a double rule over the totals. Money is
    right-aligned in tabular figures. */
+/* Positioned so the screen-reader words hidden inside its buttons (.visually-hidden is
+   absolute) scroll with the table instead of stretching the whole page sideways. */
 .table-wrap {
+  position: relative;
   overflow-x: auto;
 }
 
@@ -194,7 +197,8 @@ select.field__control {
 }
 
 /* A link that opens the row's record: tall enough to tap (44 px, docs/05). */
-.table td > a {
+.table td > a,
+.table td > .money__narration > a {
   display: inline-flex;
   align-items: center;
   min-height: var(--control-height);
@@ -363,10 +367,18 @@ select.field__control {
   text-decoration: line-through;
 }
 
-.badge--left {
+/* Left school, and states that ask nothing of anyone: Not started, Closed, Draft. */
+.badge--left,
+.badge--neutral {
   color: var(--ink-2);
   background: var(--surface);
   box-shadow: inset 0 0 0 var(--rule) var(--line-strong);
+}
+
+/* A whole sentence in a badge wraps on a narrow screen instead of running off it. */
+.badge--sentence {
+  white-space: normal;
+  max-width: 100%;
 }
 
 .badge--count {
@@ -478,6 +490,7 @@ select.field__control {
   color: var(--ink-2);
 }
 
+.state--error h1,
 .state--error h2 {
   color: var(--red);
 }

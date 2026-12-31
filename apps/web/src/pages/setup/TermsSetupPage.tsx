@@ -35,10 +35,12 @@ export interface SessionRow {
   readonly endsOn: string;
 }
 
-const STATUS: Record<TermRow['status'], { words: string; badge: 'count' | 'paid' | 'reversed' }> = {
-  planned: { words: 'Not started', badge: 'count' },
+// Brass is for counts and a strike-through for reversed entries (docs/05), so a term not yet
+// started and a closed one are both plain.
+const STATUS: Record<TermRow['status'], { words: string; badge: 'neutral' | 'paid' }> = {
+  planned: { words: 'Not started', badge: 'neutral' },
   open: { words: 'Open', badge: 'paid' },
-  closed: { words: 'Closed', badge: 'reversed' },
+  closed: { words: 'Closed', badge: 'neutral' },
 };
 
 const dates = (row: { startsOn: string; endsOn: string }) =>
@@ -108,9 +110,9 @@ export function TermsSetupPage() {
               internet; adding a term or changing dates needs a connection.
             </p>
           )}
-          <section className="setup-section" aria-labelledby="terms-head">
+          <section className="setup-section">
             <div className="setup-section__head">
-              <h2 id="terms-head">Terms</h2>
+              <h2>Terms</h2>
               <div className="row" hidden={offline}>
                 <Button onClick={() => setEditing({ kind: 'session' })}>Add session</Button>
                 {next !== null && (
@@ -158,9 +160,9 @@ export function TermsSetupPage() {
               ]}
             />
           </section>
-          <section className="setup-section" aria-labelledby="sessions-head">
+          <section className="setup-section">
             <div className="setup-section__head">
-              <h2 id="sessions-head">Sessions</h2>
+              <h2>Sessions</h2>
             </div>
             <Table
               caption="Sessions"

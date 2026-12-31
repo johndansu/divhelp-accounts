@@ -138,7 +138,7 @@ function Count({ local }: { local: LocalData }) {
   }
 
   const back = (
-    <Link to="/stock" className="row muted">
+    <Link to="/stock" className="row muted back-link">
       <ChevronLeft className="icon" strokeWidth={1.5} aria-hidden />
       Stock
     </Link>

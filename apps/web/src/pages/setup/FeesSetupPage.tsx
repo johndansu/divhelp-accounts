@@ -78,9 +78,9 @@ export function FeesSetupPage() {
         <Skeleton label="Loading fee setup" lines={5} />
       ) : (
         <>
-          <section className="setup-section" aria-labelledby="items-heading">
+          <section className="setup-section">
             <div className="setup-section__head">
-              <h2 id="items-heading">Fee items</h2>
+              <h2>Fee items</h2>
               <Button variant="secondary" onClick={() => setEditing('new')}>
                 Add fee item
               </Button>

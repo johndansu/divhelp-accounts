@@ -114,8 +114,8 @@ export function PaySetupPage() {
         <Skeleton label="Loading staff pay" lines={6} />
       ) : (
         <>
-          <section className="money__part" aria-labelledby="items-heading">
-            <h2 id="items-heading">Pay items and deductions</h2>
+          <section className="money__part">
+            <h2>Pay items and deductions</h2>
             <Table
               caption="Pay items and deductions"
               hideCaption

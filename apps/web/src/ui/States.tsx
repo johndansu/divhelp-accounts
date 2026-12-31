@@ -6,14 +6,18 @@ export function EmptyState({
   title,
   children,
   action,
+  level = 2,
 }: {
   title: string;
   children: ReactNode;
   action?: ReactNode;
+  /** 1 when the state is the whole screen, so the page still has its one main heading. */
+  level?: 1 | 2;
 }) {
+  const Heading = level === 1 ? 'h1' : 'h2';
   return (
     <section className="state" aria-label={title}>
-      <h2>{title}</h2>
+      <Heading>{title}</Heading>
       <p>{children}</p>
       {action}
     </section>
@@ -25,14 +29,18 @@ export function ErrorState({
   title,
   children,
   onRetry,
+  level = 2,
 }: {
   title: string;
   children: ReactNode;
   onRetry?: () => void;
+  /** 1 when the state is the whole screen, so the page still has its one main heading. */
+  level?: 1 | 2;
 }) {
+  const Heading = level === 1 ? 'h1' : 'h2';
   return (
     <section className="state state--error" role="alert" aria-label={title}>
-      <h2>{title}</h2>
+      <Heading>{title}</Heading>
       <p>{children}</p>
       {onRetry && (
         <Button variant="secondary" onClick={onRetry}>

@@ -181,7 +181,14 @@ function ClassScreen({ local }: { local: LocalData }) {
               key: 'balance',
               header: 'Balance',
               money: true,
-              cell: (row) => formatBalance(kobo(row.balanceKobo)),
+              // A status is a word plus a colour (docs/05 §1), as on the student's account.
+              cell: (row) => (
+                <StatusBadge
+                  status={row.balanceKobo > 0n ? 'owing' : row.balanceKobo < 0n ? 'credit' : 'paid'}
+                >
+                  {formatBalance(kobo(row.balanceKobo))}
+                </StatusBadge>
+              ),
             },
           ]}
         />

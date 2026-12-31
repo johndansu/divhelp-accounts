@@ -46,15 +46,19 @@ async function send<T>(method: string, path: string, body?: unknown): Promise<T>
   if (response.status >= 502 && response.status <= 504) throw new NoConnection();
   const text = await response.text();
   const parsed: unknown = text === '' ? null : JSON.parse(text);
-  if (!response.ok) throw new ApiError(response.status, messageOf(parsed));
+  if (!response.ok) throw new ApiError(response.status, messageOf(response.status, parsed));
   return parsed as T;
 }
 
-function messageOf(body: unknown): string {
+const SERVER_FAULT = 'Something went wrong on the server. Try again.';
+
+function messageOf(status: number, body: unknown): string {
+  // A fault on the server says "Internal server error": jargon on the screen, so plain words.
+  if (status >= 500) return SERVER_FAULT;
   const message = (body as { message?: unknown } | null)?.message;
   if (typeof message === 'string') return message;
   if (Array.isArray(message) && typeof message[0] === 'string') return message[0];
-  return 'Something went wrong on the server. Try again.';
+  return SERVER_FAULT;
 }
 
 /** GET /auth/me (apps/api auth.service me()). */
