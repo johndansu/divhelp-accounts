@@ -317,7 +317,7 @@ export function SyncStatusPage() {
       </div>
 
       {status?.state === 'offline' && (
-        <p className="badge badge--warning">
+        <p className="badge badge--warning badge--sentence">
           Offline · saved on this PC. These will be sent when the connection comes back.
         </p>
       )}

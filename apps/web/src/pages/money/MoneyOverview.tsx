@@ -473,7 +473,7 @@ function LinesPart({
           <span className="money__narration">
             {line.suggested.label}
             {line.suggested.student && (
-              <span className="muted">
+              <span className="muted money">
                 {formatBalance(kobo(line.suggested.student.balanceKobo))}
               </span>
             )}
@@ -633,7 +633,8 @@ function ReconciliationPart({
 }
 
 export function ReconcileStatus({ row }: { row: ReconciliationRow }) {
-  if (row.saved === null) return <StatusBadge status="owing">Not started</StatusBadge>;
+  // Still to do, not an error: red is for owing and errors (docs/05).
+  if (row.saved === null) return <StatusBadge status="warning">Not started</StatusBadge>;
   if (row.saved.differenceKobo === 0n) return <StatusBadge status="paid">Reconciled</StatusBadge>;
   return <StatusBadge status="warning">Difference {naira(row.saved.differenceKobo)}</StatusBadge>;
 }

@@ -81,9 +81,10 @@ function Staff({ local }: { local: LocalData }) {
       header: 'Staff',
       cell: (row) => (
         <span className="money__narration">
-          <Button variant="quiet" onClick={() => setOpen(row.id)}>
+          {/* Opens the profile, like a name link: lines up with the column, unlike a padded button. */}
+          <button type="button" className="link-button" onClick={() => setOpen(row.id)}>
             {row.fullName}
-          </Button>
+          </button>
           <span className="muted">
             {row.staffNo}
             {row.roleTitle && ` · ${row.roleTitle}`}

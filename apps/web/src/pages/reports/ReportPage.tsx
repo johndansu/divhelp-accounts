@@ -11,6 +11,7 @@ import {
   type ReportTable,
   type ReportView,
 } from '@divhelp/reports';
+import { addDays } from '@divhelp/accounting';
 import type { ExportKind } from '@divhelp/shared';
 import { ChevronLeft, FileDown, FileSpreadsheet, FileText, Printer, Share2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -39,7 +40,8 @@ function firstChoices(info: ReportInfo, today: string): Choices {
   if (info.period === 'month') return { month: today.slice(0, 7) };
   if (info.period === 'term') return info.id === 'term-fees' ? { view: 'class' } : {};
   if (info.id === 'daily-collections') return { from: today, to: today };
-  if (info.id === 'audit-log') return { to: today };
+  // The same last 7 days the report uses when From is left out, shown in the boxes.
+  if (info.id === 'audit-log') return { from: addDays(today, -6), to: today };
   return { from: `${today.slice(0, 8)}01`, to: today };
 }
 

@@ -237,7 +237,7 @@ function Payroll({ local }: { local: LocalData }) {
               {monthName(run.month)} payroll{' '}
               <StatusBadge
                 status={
-                  run.status === 'paid' ? 'paid' : run.status === 'draft' ? 'count' : 'warning'
+                  run.status === 'paid' ? 'paid' : run.status === 'draft' ? 'neutral' : 'warning'
                 }
               >
                 {STATUS_WORDS[run.status]}

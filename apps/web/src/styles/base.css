@@ -75,6 +75,20 @@ textarea {
   color: inherit;
 }
 
+/* Tab steps through a date box's day, month and year, then its calendar button, where the
+   box itself no longer counts as focused: keep the outline on the box the whole way. */
+input:is([type='date'], [type='month']):focus-within {
+  outline: var(--focus-width) solid var(--primary-600);
+  outline-offset: 2px;
+}
+
+/* A control scrolled into view by Tab stops clear of the sticky top bar and of the phone's
+   tab bar, never under them (WCAG 2.4.11). */
+html {
+  scroll-padding-top: calc(var(--control-height) + var(--space-8) + var(--space-4));
+  scroll-padding-bottom: calc(var(--control-height) + var(--space-8));
+}
+
 .code {
   font-family: var(--font-mono);
 }
