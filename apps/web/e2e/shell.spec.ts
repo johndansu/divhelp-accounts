@@ -207,7 +207,7 @@ test.describe('small screens and large text', () => {
 });
 
 test.describe('an Admin', () => {
-  test('signs in with a password alone, sees Setup, and its list says who builds each page', async ({
+  test('signs in with a password alone and sees Setup, every page in it built', async ({
     browser,
   }) => {
     const page = await openDevice(browser, { token: f.pcs.P.token });
@@ -215,7 +215,7 @@ test.describe('an Admin', () => {
     await page.getByRole('link', { name: 'Setup' }).click();
     await expect(page.getByRole('heading', { name: 'Setup', level: 1 })).toBeVisible();
     await expect(
-      page.getByRole('link', { name: /School details and letterhead\s*Not planned yet/ }),
+      page.getByRole('link', { name: 'School details and letterhead', exact: true }),
     ).toBeVisible();
     await expect(
       page.getByRole('link', { name: 'Users and office PCs', exact: true }),

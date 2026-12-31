@@ -99,6 +99,17 @@
   margin: 0;
 }
 
+/* Written details, not amounts: each value sits by its label, not out at the far edge. */
+.facts--details {
+  grid-template-columns: max-content 1fr;
+}
+
+/* A long email or address breaks inside its box, not past the edge of a phone. */
+.facts--details dd {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .money__summary {
   max-width: calc(var(--space-16) * 7);
   padding: var(--space-4);

@@ -99,6 +99,11 @@ const ThresholdsSetupPage = page(
   () => import('./pages/setup/ThresholdsSetupPage.js'),
   'ThresholdsSetupPage',
 );
+const SchoolSetupPage = page(() => import('./pages/setup/SchoolSetupPage.js'), 'SchoolSetupPage');
+const MoneyAccountsSetupPage = page(
+  () => import('./pages/setup/MoneyAccountsSetupPage.js'),
+  'MoneyAccountsSetupPage',
+);
 const CategoriesSetupPage = page(
   () => import('./pages/setup/CategoriesSetupPage.js'),
   'CategoriesSetupPage',
@@ -246,11 +251,13 @@ function Built({ screen }: { screen: Screen }) {
 }
 
 const SETUP_BUILT: Record<string, () => ReactNode> = {
+  '/setup/school': () => <SchoolSetupPage />,
   '/setup/terms': () => <TermsSetupPage />,
   '/setup/classes': () => <ClassesSetupPage />,
   '/setup/categories': () => <CategoriesSetupPage />,
   '/setup/fees': () => <FeesSetupPage />,
   '/setup/discounts': () => <DiscountTypesPage />,
+  '/setup/money-accounts': () => <MoneyAccountsSetupPage />,
   '/setup/pay': () => <PaySetupPage />,
   '/setup/stock-items': () => <StockItemsSetupPage />,
   '/setup/asset-categories': () => <AssetCategoriesSetupPage />,

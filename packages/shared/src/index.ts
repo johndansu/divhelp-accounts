@@ -44,3 +44,4 @@ export * from './sync-tables.js';
 export * from './categories.js';
 export * from './miscellaneous.js';
 export * from './schools.js';
+export * from './school-setup.js';
