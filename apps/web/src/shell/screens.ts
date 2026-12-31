@@ -35,6 +35,8 @@ const STEP = {
   '16': 'Import from the old system',
   // After the build plan: John's requests, 9 and 10 Dec 2026.
   '17': 'Miscellaneous',
+  // Before go-live (John, 31 Dec 2026).
+  '18': 'School details and money accounts',
 } as const;
 
 const by = (step: keyof typeof STEP) => ({ step, name: STEP[step] });
@@ -285,12 +287,12 @@ export const SCREENS: readonly Screen[] = [
 
 /** docs/04 A11: the Setup pages, each built by the step that needs it, or not planned yet. */
 export const SETUP_PAGES: readonly (Screen & { readonly note?: string })[] = [
-  ['school', 'School details and letterhead', null],
+  ['school', 'School details and letterhead', by('18')],
   ['terms', 'Sessions and terms', by('09')],
   ['classes', 'Classes and promotion order', by('16')],
   ['fees', 'Fee items and amounts per class', by('09')],
   ['discounts', 'Discount types', by('09')],
-  ['money-accounts', 'Money accounts', null],
+  ['money-accounts', 'Money accounts', by('18')],
   ['categories', 'Expense and income categories', by('17')],
   ['pay', 'Staff pay components, deductions and tax bands', by('11')],
   ['stock-items', 'Stock items', by('12')],
@@ -305,6 +307,8 @@ export const SETUP_PAGES: readonly (Screen & { readonly note?: string })[] = [
   builtBy: builtBy as Screen['builtBy'],
   roles: ADMIN,
   built: [
+    'school',
+    'money-accounts',
     'terms',
     'classes',
     'categories',

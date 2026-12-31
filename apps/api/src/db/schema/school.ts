@@ -55,7 +55,7 @@ export const terms = pgTable(
 /**
  * The schools the office serves (John, 7 Dec 2026): Div-Help Schools (Creche to Grade 6) and
  * Div-Help College (JSS 1 to SS 3). Migration 0009 writes both. logo_key names the crest the
- * web app serves (packages/shared schools.ts); phone and bank details stay in school_settings.
+ * web app serves (packages/shared schools.ts). Setup, School details changes the rest.
  */
 export const schools = pgTable(
   'schools',
