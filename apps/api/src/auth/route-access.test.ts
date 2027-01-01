@@ -31,6 +31,7 @@ const REVIEWED: readonly (readonly [route: string, access: string])[] = [
   ['GET /dashboard/students/:id', 'can student.view'],
   ['GET /devices', 'can device.manage'],
   ['GET /discount-types', 'signed_in'],
+  ['GET /export/records', 'can records.export'],
   ['GET /fee-items', 'signed_in'],
   ['GET /health', 'public'],
   ['GET /import', 'can import.run | import.confirm'],

@@ -7,6 +7,7 @@ import type { CountLine } from '../local/stock.js';
 import type { StudentAccount } from '../local/students.js';
 import { formatDay, formatMoment, todayIso } from '../ui/dates.js';
 import type { Paper, PaperPart, PaperRow } from './paper.js';
+import { printedLine } from './printer.js';
 
 // Every paper, built once from the PC's figures (docs/10 §2, approved by John 8 Dec 2026).
 // PaperSheet prints it; paper-pdf draws the same parts into a PDF.
@@ -15,17 +16,7 @@ const money = (amount: bigint) => formatNaira(kobo(amount));
 const balance = (amount: bigint) => formatBalance(kobo(amount));
 const words = (amount: bigint) => amountInWords(kobo(amount));
 
-/** Who is signed in, for "Printed on … by …". Set by the session (session.tsx). */
-let printer = '';
-export function setPrinter(name: string): void {
-  printer = name;
-}
-
-/** "Printed on 8 Dec 2026, 14:05 by Ada Obi". */
-export function printedLine(now = new Date()): string {
-  const when = formatMoment(now.toISOString());
-  return printer === '' ? `Printed on ${when}` : `Printed on ${when} by ${printer}`;
-}
+export { printedLine, setPrinter } from './printer.js';
 
 const facts = (pairs: readonly (readonly [string, string])[]): PaperPart => ({
   kind: 'facts',

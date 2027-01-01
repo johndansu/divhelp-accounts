@@ -151,6 +151,10 @@ export const POLICY = {
   'dashboard.view': rule('View the dashboard', YES_YES_YES),
   'report.view': rule('View and export reports', YES_YES_YES, { logged: true }),
   'audit_log.view': rule('View the audit log', ['no', 'yes', 'yes']),
+  // docs/14 §2 (John, 1 Jan 2027): every record in one file, online, each export logged.
+  'records.export': rule('Export all records (Excel or CSV)', ['no', 'yes', 'yes'], {
+    logged: true,
+  }),
   'fee_item.manage': rule('Fee items, amounts and priorities', NO_YES_NO),
   // John, 10 Dec 2026: Miscellaneous is in both lists from the start.
   'category.manage': rule('Expense and income categories', NO_YES_NO),

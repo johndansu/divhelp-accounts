@@ -78,6 +78,8 @@ const AssetsPage = page(() => import('./pages/stock/AssetsPage.js'), 'AssetsPage
 const AssetPage = page(() => import('./pages/stock/AssetPage.js'), 'AssetPage');
 const SyncStatusPage = page(() => import('./pages/SyncStatusPage.js'), 'SyncStatusPage');
 const SetupPage = page(() => import('./pages/SetupPage.js'), 'SetupPage');
+// Kept on office PCs like the other pages, so it opens offline and says it needs internet.
+const ExportRecordsPage = page(() => import('./pages/ExportRecordsPage.js'), 'ExportRecordsPage');
 const TermsSetupPage = page(() => import('./pages/setup/TermsSetupPage.js'), 'TermsSetupPage');
 const FeesSetupPage = page(() => import('./pages/setup/FeesSetupPage.js'), 'FeesSetupPage');
 const DiscountTypesPage = page(
@@ -214,6 +216,7 @@ function ScreenFor({ path }: { path: string }) {
 
 function Built({ screen }: { screen: Screen }) {
   if (screen.path === '/setup') return <SetupPage />;
+  if (screen.path === '/export') return <ExportRecordsPage />;
   if (screen.path === '/sync') return <SyncStatusPage />;
   if (screen.path === '/') return <StudentsHome />;
   if (screen.path === '/students/new') return <StudentFormPage mode="add" />;

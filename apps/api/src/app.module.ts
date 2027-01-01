@@ -7,6 +7,7 @@ import { BillingModule } from './billing/billing.module.js';
 import { DashboardModule } from './dashboard/dashboard.module.js';
 import { ReportsModule } from './reports/reports.module.js';
 import { DatabaseModule } from './db/database.module.js';
+import { ExportModule } from './export/export.module.js';
 import { CategoriesModule } from './categories/categories.module.js';
 import { ClassesModule } from './classes/classes.module.js';
 import { ImportModule } from './import/import.module.js';
@@ -28,6 +29,7 @@ import { SyncModule } from './sync/sync.module.js';
     MoneyAccountsModule,
     BillingModule,
     DashboardModule,
+    ExportModule,
     ReportsModule,
     PayrollModule,
     SchoolModule,

@@ -20,7 +20,7 @@ import {
 import type { LocalData } from '../local/browser.js';
 import { localPinStore, peopleWithPins } from '../local/pins.js';
 import { OFFICE_PC_KEY, registerOfflineWorker } from '../offline-worker.js';
-import { setPrinter } from '../print/papers.js';
+import { setPrinter } from '../print/printer.js';
 import {
   api,
   ApiError,

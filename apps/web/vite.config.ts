@@ -18,8 +18,8 @@ export default defineConfig({
         background_color: '#F3F2EF',
         display: 'standalone',
         start_url: '/',
-        // Interim icons from the menu's "D" mark, so the Proprietor can put the app on his
-        // home screen (prompt 13). Swap for the school logo once it is settled (docs/05).
+        // Both schools' crests side by side (John, 1 Jan 2027): a home-screen icon cannot
+        // take turns like the menu's mark. The maskable one keeps them inside the safe circle.
         icons: [
           { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
           { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' },

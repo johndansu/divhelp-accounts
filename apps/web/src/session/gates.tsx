@@ -1,5 +1,14 @@
 import { logoPath, SCHOOLS } from '@divhelp/shared';
-import { KeyRound, LockKeyhole, LogIn, ShieldCheck, WifiOff } from 'lucide-react';
+import {
+  KeyRound,
+  LockKeyhole,
+  LogIn,
+  Mail,
+  MapPin,
+  Phone,
+  ShieldCheck,
+  WifiOff,
+} from 'lucide-react';
 import {
   Fragment,
   useEffect,
@@ -10,6 +19,7 @@ import {
   type ReactNode,
 } from 'react';
 import { MAX_WRONG_PINS, OFFLINE_DAYS, type PinUser } from '../auth/offline-pin.js';
+import { SchoolMark } from '../shell/SchoolMark.js';
 import { Button, Input, Skeleton } from '../ui/index.js';
 import { ApiError, NoConnection, type AuthenticatorSetup } from './api.js';
 import { useSession } from './session.js';
@@ -19,25 +29,90 @@ import { useSession } from './session.js';
 function Brand() {
   return (
     <div className="gate__brand">
-      <span className="sidebar__mark" aria-hidden>
-        D
-      </span>
+      <SchoolMark />
       Divhelp Accounts
     </div>
   );
 }
 
-/** Both schools the office serves, each crest with its name under it (John, 7 Dec 2026). */
+/** "4 sites in Lagos", and each address without the city it shares with the others. */
+function sitesOf(addresses: readonly string[]): { label: string; lines: string[] } {
+  const count = `${addresses.length} ${addresses.length === 1 ? 'site' : 'sites'}`;
+  const city = /, ([^,]+)$/.exec(addresses[0] ?? '')?.[1];
+  const shared = city !== undefined && addresses.every((line) => line.endsWith(`, ${city}`));
+  return shared
+    ? {
+        label: `${count} in ${city}`,
+        lines: addresses.map((line) => line.slice(0, -`, ${city}`.length)),
+      }
+    : { label: count, lines: [...addresses] };
+}
+
+/**
+ * The College's shield fills 79% of its picture; the Schools' crest, with its wide banner,
+ * 65%. Drawn at 91% of the same box, the College's looks the same size (John, 1 Jan 2027).
+ */
+const SMALLER_CREST = new Set(['div-help-college']);
+
+/**
+ * Both schools the office serves (John, 7 Dec 2026), the main thing beside the form (John,
+ * 1 Jan 2027): side by side as equals, each crest large with its name and motto under it,
+ * then how to reach it. The phone and email open the dialler or mail app on a phone.
+ */
 function SchoolCrests() {
   return (
-    <ul className="gate__schools">
-      {SCHOOLS.map((school) => (
-        <li key={school.id}>
-          {/* The name is right under it, so the crest needs no words of its own. */}
-          <img src={logoPath(school.logoKey)} alt="" />
-          {school.name}
-        </li>
-      ))}
+    <ul className="gate__schools" aria-label="Our schools">
+      {SCHOOLS.map((school) => {
+        const sites = sitesOf(school.addresses);
+        return (
+          <li key={school.id} className="gate__school">
+            <div className="gate__school-head">
+              <span
+                className={
+                  SMALLER_CREST.has(school.logoKey)
+                    ? 'gate__crest gate__crest--smaller'
+                    : 'gate__crest'
+                }
+              >
+                {/* The name is right under it, so the crest needs no words of its own. */}
+                <img src={logoPath(school.logoKey)} alt="" />
+              </span>
+              <div className="gate__school-name">
+                <h2>{school.name}</h2>
+                <p className="gate__classes">{school.classes}</p>
+                <p className="gate__motto">“{school.motto.replace(/\.$/, '')}”</p>
+              </div>
+            </div>
+            <ul className="gate__contact">
+              <li className="gate__contact-link">
+                <Phone className="icon" strokeWidth={1.5} aria-hidden />
+                <a href={`tel:${school.phone.replace(/\s/g, '')}`}>
+                  <span className="visually-hidden">Phone </span>
+                  {school.phone}
+                </a>
+              </li>
+              <li className="gate__contact-link">
+                <Mail className="icon" strokeWidth={1.5} aria-hidden />
+                <a href={`mailto:${school.email}`}>
+                  <span className="visually-hidden">Email </span>
+                  {school.email}
+                </a>
+              </li>
+              <li className="gate__contact-sites">
+                <MapPin className="icon" strokeWidth={1.5} aria-hidden />
+                <div>
+                  <span className="gate__sites-label">{sites.label}</span>
+                  <ul className="gate__sites">
+                    {sites.lines.map((line) => (
+                      <li key={line}>{line}</li>
+                    ))}
+                  </ul>
+                </div>
+              </li>
+            </ul>
+          </li>
+        );
+      })}
     </ul>
   );
 }
@@ -80,19 +155,22 @@ export function GatePanel({
 }
 
 /**
- * The paper column beside every form on a wide screen: what people ask at that screen,
- * answered before they have to ask, so the page is never half empty.
+ * What people ask at that screen, answered before they have to ask. Kept below the schools
+ * and closed until opened, so it never competes with them (John, 1 Jan 2027).
  */
 function GateHelp({
   title = 'If something stops you',
   items,
+  open = false,
 }: {
   title?: string;
   items: readonly (readonly [string, ReactNode])[];
+  /** Starts open when its first line is a warning the person must see at once. */
+  open?: boolean;
 }) {
   return (
-    <>
-      <h2>{title}</h2>
+    <details className="gate__trouble" open={open}>
+      <summary>{title}</summary>
       <dl className="gate__help">
         {items.map(([term, answer]) => (
           <Fragment key={term}>
@@ -101,7 +179,7 @@ function GateHelp({
           </Fragment>
         ))}
       </dl>
-    </>
+    </details>
   );
 }
 
@@ -313,6 +391,8 @@ export function CodeScreen({ setup }: { setup: boolean }) {
       }
       aside={
         <GateHelp
+          // Someone who never set one up must learn at once that another person may have.
+          open={!setup}
           items={[
             setup
               ? [

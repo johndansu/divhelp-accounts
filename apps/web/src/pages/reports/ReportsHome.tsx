@@ -1,4 +1,5 @@
 import { canOpenReport, REPORTS, type ReportInfo } from '@divhelp/reports';
+import { canStart } from '@divhelp/shared';
 import { ChevronRight } from 'lucide-react';
 import { Link } from 'react-router';
 import { useSession } from '../../session/session.js';
@@ -50,6 +51,23 @@ export function ReportsHome() {
           </section>
         );
       })}
+      {canStart(person.role, 'records.export') && (
+        <section className="reports__group" aria-labelledby="reports-all-records">
+          <h2 id="reports-all-records">All records</h2>
+          <ul className="reports__list">
+            <li>
+              <Link to="/export" className="reports__item">
+                <span className="reports__name">Export all records</span>
+                <span className="reports__about">
+                  Every record in one Excel file or a zip of CSV files, for the school's own copy or
+                  the auditor. Needs internet.
+                </span>
+                <ChevronRight className="icon reports__go" strokeWidth={1.5} aria-hidden />
+              </Link>
+            </li>
+          </ul>
+        </section>
+      )}
     </div>
   );
 }

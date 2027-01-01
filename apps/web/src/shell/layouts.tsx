@@ -22,6 +22,7 @@ import { useSession, type Person } from '../session/session.js';
 import { syncWords } from '../session/sync-words.js';
 import { Button, ConfirmDialog, MessageArea, StatusBadge, Toast } from '../ui/index.js';
 import { useApprovalsCount, useClockDifference, useSyncStatus } from './hooks.js';
+import { SchoolMark } from './SchoolMark.js';
 import { SECTIONS } from './screens.js';
 import { SearchBox, SearchProvider } from './search.js';
 
@@ -228,9 +229,7 @@ function SidebarContent({ person, onNavigate }: { person: Person; onNavigate?: (
   return (
     <>
       <div className="sidebar__school">
-        <span className="sidebar__mark" aria-hidden>
-          D
-        </span>
+        <SchoolMark />
         Divhelp Accounts
       </div>
       <nav aria-label="Sections">
@@ -375,7 +374,10 @@ export function ProprietorLayout({ children }: { children: ReactNode }) {
         Skip to the page
       </a>
       <header className="phone__head">
-        <span className="phone__school">Divhelp Accounts</span>
+        <span className="phone__school">
+          <SchoolMark />
+          Divhelp Accounts
+        </span>
         {!online && <StatusBadge status="warning">Offline</StatusBadge>}
       </header>
       <MessageArea />

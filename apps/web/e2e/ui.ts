@@ -68,10 +68,17 @@ export async function accountantAtPc(
 /**
  * Waits for fades and slides to finish. A message fading in is part see-through, so a contrast
  * check run mid-fade fails on colours that pass once it is shown (seen on CI, 7 Dec 2026).
+ * The school mark takes turns for as long as the page is open, so it is left out: it never
+ * finishes, and its pictures carry no text to check.
  */
 export async function animationsDone(page: Page): Promise<void> {
   await page.evaluate(() =>
-    Promise.all(document.getAnimations().map((animation) => animation.finished.catch(() => null))),
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((animation) => animation.effect?.getComputedTiming().iterations !== Infinity)
+        .map((animation) => animation.finished.catch(() => null)),
+    ),
   );
 }
 
