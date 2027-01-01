@@ -63,6 +63,7 @@ const DOC: readonly [Action, string, string, string][] = [
   ['dashboard.view', '✓', '✓', '✓'],
   ['report.view', '✓', '✓', '✓'],
   ['audit_log.view', '✗', '✓', '✓'],
+  ['records.export', '✗', '✓', '✓'],
   ['fee_item.manage', '✗', '✓', '✗'],
   ['category.manage', '✗', '✓', '✗'],
   ['term.manage', '✗', '✓', '✗'],

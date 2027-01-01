@@ -28,6 +28,12 @@ export function SetupPage() {
             </Link>
           </li>
         ))}
+        <li>
+          <Link to="/export">
+            <span>Export all records</span>
+            <ChevronRight className="icon" strokeWidth={1.5} aria-hidden />
+          </Link>
+        </li>
       </ul>
     </div>
   );

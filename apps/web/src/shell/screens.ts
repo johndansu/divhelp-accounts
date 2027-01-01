@@ -239,6 +239,15 @@ export const SCREENS: readonly Screen[] = [
     built: true,
   },
   { path: '/setup', title: 'Setup', ref: 'A11', builtBy: null, roles: ADMIN, built: true },
+  // docs/14 §2 (John, 1 Jan 2027): from Setup for an Admin, from Reports for the Proprietor.
+  {
+    path: '/export',
+    title: 'Export all records',
+    ref: 'A11',
+    builtBy: null,
+    roles: ['admin', 'proprietor'],
+    built: true,
+  },
   { path: '/sync', title: 'Sync status', ref: 'A12', builtBy: null, roles: OFFICE, built: true },
   // Proprietor, phone first (docs/04 B1 to B4).
   ...(
