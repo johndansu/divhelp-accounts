@@ -109,6 +109,11 @@ export const staffPayRequest = z.object({
     )
     .min(1, 'Change at least one amount.')
     .max(50),
+  /**
+   * The yearly rent they pay, for the rent relief (John, 1 Jan 2027), in force from the same
+   * month. 0 for none. Left out, the rent stays as it is.
+   */
+  yearlyRentKobo: koboOrZero.optional(),
 });
 
 // ── PAYE band tables ─────────────────────────────────────────────────────────────────
@@ -121,6 +126,11 @@ export const taxReliefRequest = z.discriminatedUnion('kind', [
     capKobo: koboText.nullable().default(null),
   }),
   z.object({ kind: z.literal('deduction'), componentId: id }),
+  z.object({
+    kind: z.literal('rent_paid'),
+    rateBp: basisPoints,
+    capKobo: koboText.nullable().default(null),
+  }),
 ]);
 
 /**
@@ -165,6 +175,27 @@ export const taxTableRequest = z
       }
     });
   });
+
+/**
+ * The Nigeria Tax Act 2025 PAYE figures, in force from 1 January 2026 (John, 1 Jan 2027: the
+ * school uses the current law). Only a starting point for the PAYE form: the Admin checks them
+ * with the tax adviser and saves them, and the calculation reads only what was saved (rules
+ * §11: never hard-coded). Bands are cumulative yearly limits; rent relief is 20% of the
+ * yearly rent, at most ₦500,000.
+ */
+export const NIGERIA_TAX_ACT_2025 = {
+  name: 'Nigeria Tax Act 2025',
+  effectiveFrom: '2026-01-01',
+  bands: [
+    { upToKobo: '80000000', rateBp: 0 },
+    { upToKobo: '300000000', rateBp: 1_500 },
+    { upToKobo: '1200000000', rateBp: 1_800 },
+    { upToKobo: '2500000000', rateBp: 2_100 },
+    { upToKobo: '5000000000', rateBp: 2_300 },
+    { upToKobo: null, rateBp: 2_500 },
+  ],
+  rentRelief: { rateBp: 2_000, capKobo: '50000000' },
+} as const;
 
 // ── Bank payment file ────────────────────────────────────────────────────────────────
 

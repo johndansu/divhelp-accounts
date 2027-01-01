@@ -43,6 +43,12 @@ export interface StaffPaySetting {
   readonly effectiveFromMonth: YearMonth;
 }
 
+/** The yearly rent a person pays, for the rent relief, from a month (John, 1 Jan 2027). */
+export interface StaffRentSetting {
+  readonly yearlyRentKobo: bigint;
+  readonly effectiveFromMonth: YearMonth;
+}
+
 /** This month only: a new amount for a fixed component, or null to leave it off. */
 export interface PayAdjustment {
   readonly payComponentId: string;
@@ -75,6 +81,8 @@ export interface PayslipSetup {
   readonly adjustments: readonly PayAdjustment[];
   readonly loans: readonly StaffLoanSetup[];
   readonly taxTables: readonly TaxTableVersion[];
+  /** Their yearly rent over time; none means no rent relief. */
+  readonly rents?: readonly StaffRentSetting[];
 }
 
 const NO_BANDS: TaxTable = { bands: [], reliefs: [] };
@@ -119,6 +127,19 @@ export function paySettingsInForce(
     }
   }
   return setting;
+}
+
+/**
+ * The yearly rent in force for the month: the latest from that month or before, and of two
+ * from the same month the later in the list. 0 when none.
+ */
+export function rentInForce(rents: readonly StaffRentSetting[], month: YearMonth): bigint {
+  let kept: StaffRentSetting | null = null;
+  for (const row of rents) {
+    if (row.effectiveFromMonth > month) continue;
+    if (kept === null || row.effectiveFromMonth >= kept.effectiveFromMonth) kept = row;
+  }
+  return kept?.yearlyRentKobo ?? 0n;
 }
 
 /**
@@ -252,6 +273,7 @@ export function buildPayslipInput(setup: PayslipSetup): PayslipInput {
     earnings,
     deductions: withReliefs,
     employerContributions,
+    yearlyRentKobo: rentInForce(setup.rents ?? [], setup.month),
   };
 }
 
@@ -262,6 +284,7 @@ export interface PayrollPerson {
   readonly settings: readonly StaffPaySetting[];
   readonly adjustments: readonly PayAdjustment[];
   readonly loans: readonly StaffLoanSetup[];
+  readonly rents?: readonly StaffRentSetting[];
 }
 
 export interface PayrollRunSetup {
@@ -292,6 +315,7 @@ export function computePayroll(
         adjustments: person.adjustments,
         loans: person.loans,
         taxTables: run.taxTables,
+        rents: person.rents,
       }),
     );
     if (payslip.grossKobo === 0n) continue;
@@ -388,6 +412,12 @@ export function parseTaxTable(bands: unknown, reliefs: unknown): TaxTable {
         case 'percent_of_yearly_gross':
           return {
             kind: 'percent_of_yearly_gross',
+            rateBp: rate(relief.rate_bp),
+            capKobo: relief.cap_kobo === null ? null : kobo(relief.cap_kobo),
+          } as const;
+        case 'rent_paid':
+          return {
+            kind: 'rent_paid',
             rateBp: rate(relief.rate_bp),
             capKobo: relief.cap_kobo === null ? null : kobo(relief.cap_kobo),
           } as const;

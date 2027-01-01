@@ -47,6 +47,7 @@ const COPIED = [
   'staff',
   'pay_components',
   'staff_pay_components',
+  'staff_rents',
   'staff_loans',
   'tax_band_tables',
   'payroll_runs',

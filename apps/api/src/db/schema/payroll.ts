@@ -104,6 +104,26 @@ export const staffPayComponents = pgTable(
   ],
 );
 
+/**
+ * The yearly rent a person pays, for the PAYE rent relief (rules §11, John 1 Jan 2027). A row
+ * per change, from a month, like their pay, so earlier payslips stay right.
+ */
+export const staffRents = pgTable(
+  'staff_rents',
+  {
+    ...shared(),
+    staffId: uuid('staff_id')
+      .notNull()
+      .references(() => staff.id),
+    yearlyRentKobo: kobo('yearly_rent_kobo').notNull(),
+    effectiveFromMonth: isoDate('effective_from_month').notNull(),
+  },
+  (t) => [
+    index('staff_rents_staff').on(t.staffId),
+    check('staff_rents_amount', sql`${t.yearlyRentKobo} >= 0`),
+  ],
+);
+
 export const staffLoans = pgTable(
   'staff_loans',
   {

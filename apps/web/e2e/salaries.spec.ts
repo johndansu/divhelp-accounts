@@ -1,8 +1,10 @@
 import { readFile } from 'node:fs/promises';
+import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { fixtures } from './office-pc.js';
 import {
   accountantAtPc,
+  animationsDone,
   fitsWidth,
   localRows,
   openDevice,
@@ -81,14 +83,31 @@ test('a month from start to paid: offline on the PC, approved, paid, bank file',
   await expect(admin.getByText(/No PAYE bands yet, so payroll cannot be submitted/)).toBeVisible();
   await admin.getByRole('button', { name: /^Change bands from/ }).click();
   const bands = admin.getByRole('dialog', { name: /^PAYE bands from/ });
-  await bands.getByRole('group', { name: 'Band 1' }).getByLabel('Up to (₦ a year)').fill('800,000');
-  await bands.getByRole('group', { name: 'Band 1' }).getByLabel('Rate (%)').fill('0');
-  await bands.getByRole('group', { name: 'Everything above' }).getByLabel('Rate (%)').fill('10');
+  // The Nigeria Tax Act 2025 figures, filled in for the Admin to check (John, 1 Jan 2027).
+  await bands.getByRole('button', { name: 'Fill in the Nigeria Tax Act 2025 figures' }).click();
+  await expect(bands.getByRole('status')).toContainText('in force from 1 January 2026');
+  await expect(
+    bands.getByRole('group', { name: 'Band 1' }).getByLabel('Up to (₦ a year)'),
+  ).toHaveValue('800,000');
+  await expect(bands.getByRole('group', { name: 'Band 2' }).getByLabel('Rate (%)')).toHaveValue(
+    '15',
+  );
+  await expect(
+    bands.getByRole('group', { name: 'Everything above' }).getByLabel('Rate (%)'),
+  ).toHaveValue('25');
+  await expect(bands.getByLabel(/^Rent relief \(%/)).toHaveValue('20');
+  await expect(bands.getByLabel('Rent relief at most (₦ a year, optional)')).toHaveValue('500,000');
   await bands.getByLabel('Take Pension off before tax').check();
+  await animationsDone(admin);
+  const bandsAxe = await new AxeBuilder({ page: admin }).include('dialog').analyze();
+  expect(bandsAxe.violations.map((v) => v.id)).toEqual([]);
   await shot(admin, 'salaries-paye-bands');
   await bands.getByRole('button', { name: 'Save bands' }).click();
   await expect(admin.getByText(/PAYE bands from .* saved\./)).toBeVisible();
   await expect(admin.getByText(/No PAYE bands yet/)).toHaveCount(0);
+  await expect(
+    admin.getByText(/20% of the yearly rent each person pays, at most ₦500,000/),
+  ).toBeVisible();
 
   // The accountant's PC gets the bands, then works with no internet.
   const page = await accountantAtPc(browser, f.pcs.P.token, f.ada);
@@ -215,6 +234,30 @@ test('staff details: an accountant never sees the private ones; an Admin opens t
   await expect(shown.getByText('Account number', { exact: true })).toBeVisible();
   await expect(shown.getByText('Not given').first()).toBeVisible();
   await shot(admin, 'salaries-staff-profile');
+
+  // Their yearly rent, for the rent relief, goes in with their pay. From next month, so the
+  // month the payroll test works on is not changed under it.
+  await shown.getByRole('button', { name: 'Change pay' }).click();
+  const pay = admin.getByRole('dialog', { name: /'s pay$/ });
+  await pay.getByLabel('From').selectOption({ index: 1 });
+  await pay.getByLabel('Rent they pay each year (₦)').fill('1,200,000');
+  await shot(admin, 'salaries-staff-pay-rent');
+  await pay.getByLabel('Rent they pay each year (₦)').fill('abc');
+  await pay.getByRole('button', { name: 'Save pay' }).click();
+  await expect(pay.getByLabel('Rent they pay each year (₦)')).toHaveAttribute(
+    'aria-invalid',
+    'true',
+  );
+  await pay.getByLabel('Rent they pay each year (₦)').fill('1,200,000');
+  await pay.getByLabel('Rent they pay each year (₦)').press('Enter');
+  await expect(admin.getByText(/'s pay saved from /)).toBeVisible();
+  await syncNow(admin);
+  expect(
+    await localRows<{ kobo: string }>(
+      admin,
+      'SELECT CAST(yearly_rent_kobo AS TEXT) AS kobo FROM staff_rents',
+    ),
+  ).toEqual([{ kobo: '120000000' }]);
   await admin.context().close();
 });
 

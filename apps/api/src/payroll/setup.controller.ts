@@ -1,4 +1,4 @@
-import { sumKobo } from '@divhelp/accounting';
+import { rentInForce, sumKobo } from '@divhelp/accounting';
 import {
   BadRequestException,
   Body,
@@ -35,6 +35,7 @@ import {
   schoolSettings,
   staff,
   staffPayComponents,
+  staffRents,
   taxBandTables,
 } from '../db/schema/index.js';
 import { validate } from '../http/validate.js';
@@ -262,6 +263,9 @@ export class StaffController {
           deviceId: actor.deviceId,
         });
       }
+      if (input.yearlyRentKobo !== undefined) {
+        await setRent(tx, actor, id, input.effectiveFromMonth, BigInt(input.yearlyRentKobo));
+      }
       await writeAudit(tx, actor, {
         action: 'update_setup',
         entityType: 'staff_pay_components',
@@ -393,17 +397,55 @@ async function payeTable(tx: Tx, actor: Actor): Promise<string> {
   return id;
 }
 
+/**
+ * A person's yearly rent from a month (rules §11 rent relief), saved with their pay. A row is
+ * added only when it changes what is in force that month, so each save does not pile up rows.
+ */
+async function setRent(
+  tx: Tx,
+  actor: Actor,
+  staffId: string,
+  month: string,
+  yearlyRentKobo: bigint,
+): Promise<void> {
+  const rows = await tx
+    .select()
+    .from(staffRents)
+    .where(eq(staffRents.staffId, staffId))
+    .orderBy(asc(staffRents.createdAt), asc(staffRents.id));
+  const inForce = rentInForce(
+    rows.map((row) => ({
+      yearlyRentKobo: row.yearlyRentKobo,
+      effectiveFromMonth: row.effectiveFromMonth.slice(0, 7),
+    })),
+    month.slice(0, 7),
+  );
+  if (inForce === yearlyRentKobo) return;
+  await tx.insert(staffRents).values({
+    id: newId(),
+    staffId,
+    yearlyRentKobo,
+    effectiveFromMonth: month,
+    createdBy: actor.userId,
+    deviceId: actor.deviceId,
+  });
+}
+
 /** docs/02 stores bands and reliefs with kobo as text, never a JSON number. */
 function tableJson(input: TaxTableRequest) {
   return {
     bands: input.bands.map((band) => ({ up_to_kobo: band.upToKobo, rate_bp: band.rateBp })),
-    reliefs: input.reliefs.map((relief) =>
-      relief.kind === 'fixed_yearly'
-        ? { kind: relief.kind, amount_kobo: relief.amountKobo }
-        : relief.kind === 'percent_of_yearly_gross'
-          ? { kind: relief.kind, rate_bp: relief.rateBp, cap_kobo: relief.capKobo }
-          : { kind: relief.kind, component_id: relief.componentId },
-    ),
+    reliefs: input.reliefs.map((relief) => {
+      switch (relief.kind) {
+        case 'fixed_yearly':
+          return { kind: relief.kind, amount_kobo: relief.amountKobo };
+        case 'percent_of_yearly_gross':
+        case 'rent_paid':
+          return { kind: relief.kind, rate_bp: relief.rateBp, cap_kobo: relief.capKobo };
+        case 'deduction':
+          return { kind: relief.kind, component_id: relief.componentId };
+      }
+    }),
   };
 }
 
@@ -505,6 +547,9 @@ export class TaxTablesController {
   }
 
   private async checkReliefs(tx: Tx, input: TaxTableRequest) {
+    if (input.reliefs.filter((relief) => relief.kind === 'rent_paid').length > 1) {
+      throw new BadRequestException('Enter the rent relief once.');
+    }
     const ids = input.reliefs.flatMap((relief) =>
       relief.kind === 'deduction' ? [relief.componentId] : [],
     );

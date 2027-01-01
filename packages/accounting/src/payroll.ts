@@ -37,7 +37,12 @@ export type TaxRelief =
       readonly capKobo: bigint | null;
     }
   /** Another deduction on the payslip, such as employee pension, taken off before tax. */
-  | { readonly kind: 'deduction'; readonly componentId: string };
+  | { readonly kind: 'deduction'; readonly componentId: string }
+  /**
+   * A share of the yearly rent the person pays, up to a cap: the Nigeria Tax Act 2025 rent
+   * relief is 20%, at most ₦500,000 (rules §11, John 1 Jan 2027). The rent is the person's own.
+   */
+  | { readonly kind: 'rent_paid'; readonly rateBp: bigint; readonly capKobo: bigint | null };
 
 /** Rules §11: data Admin maintains, confirmed by the tax adviser. Never hard-coded. */
 export interface TaxTable {
@@ -93,6 +98,8 @@ export interface PayslipInput {
   /** In payslip order. PAYE is worked out after the others, so it can use them as reliefs. */
   readonly deductions: readonly DeductionInput[];
   readonly employerContributions: readonly EmployerContributionInput[];
+  /** The yearly rent the person pays, for a rent relief in the tax table. None is 0. */
+  readonly yearlyRentKobo?: bigint;
 }
 
 export interface PayslipLine {
@@ -170,6 +177,7 @@ export function computePayslip(input: PayslipInput): Payslip {
       monthlyTaxableKobo: sumOf(deduction.appliesTo),
       monthlyGrossKobo: grossKobo,
       deductionsKobo: done,
+      yearlyRentKobo: input.yearlyRentKobo ?? 0n,
       table: deduction.table,
     });
     if (amountKobo === null) {
@@ -276,6 +284,8 @@ export function payeMonthly(input: {
   monthlyGrossKobo: bigint;
   /** Deductions already worked out on this payslip, by component id. */
   deductionsKobo: ReadonlyMap<string, bigint>;
+  /** The yearly rent the person pays; 0 when none. */
+  yearlyRentKobo?: bigint;
   table: TaxTable;
 }): bigint | null {
   if (input.table.bands.length === 0) return null;
@@ -283,11 +293,16 @@ export function payeMonthly(input: {
   // Everything is held in kobo × 10,000 so percentage reliefs need no rounding of their own.
   const scale = BASIS_POINTS;
   let taxable = 12n * input.monthlyTaxableKobo * scale;
+  const rent = input.yearlyRentKobo ?? 0n;
+  if (rent < 0n) throw new RangeError('Yearly rent cannot be negative.');
   for (const relief of input.table.reliefs) {
     if (relief.kind === 'fixed_yearly') {
       taxable -= relief.amountKobo * scale;
     } else if (relief.kind === 'percent_of_yearly_gross') {
       const relieved = 12n * input.monthlyGrossKobo * relief.rateBp;
+      taxable -= relief.capKobo === null ? relieved : minKobo(relieved, relief.capKobo * scale);
+    } else if (relief.kind === 'rent_paid') {
+      const relieved = rent * relief.rateBp;
       taxable -= relief.capKobo === null ? relieved : minKobo(relieved, relief.capKobo * scale);
     } else {
       const amount = input.deductionsKobo.get(relief.componentId);

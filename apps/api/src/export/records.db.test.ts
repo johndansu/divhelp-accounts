@@ -46,6 +46,39 @@ beforeAll(async () => {
       WHERE id = (SELECT id FROM staff ORDER BY staff_no LIMIT 1)`,
     [api.box.seal(PRIVATE.account), api.box.seal(PRIVATE.pin), api.box.seal(PRIVATE.taxId)],
   );
+  // PAYE bands, reliefs and one person's rent, saved through the API so the file reads them
+  // exactly as they are stored.
+  const office = browsers.get(admin.id) as Browser;
+  const table = await database.owner.query<{ id: string }>(
+    `SELECT id FROM tax_band_tables ORDER BY effective_from LIMIT 1`,
+  );
+  const pension = await database.owner.query<{ id: string }>(
+    `SELECT id FROM pay_components WHERE name = 'Pension'`,
+  );
+  const saved = await office.put(`/tax-tables/${table.rows[0]!.id}`, {
+    effectiveFrom: '2026-01-01',
+    bands: [
+      { upToKobo: '80000000', rateBp: 0 },
+      { upToKobo: null, rateBp: 1500 },
+    ],
+    reliefs: [
+      { kind: 'deduction', componentId: pension.rows[0]!.id },
+      { kind: 'rent_paid', rateBp: 2000, capKobo: '50000000' },
+    ],
+  });
+  expect(saved.status).toBe(200);
+  const first = await database.owner.query<{ id: string }>(
+    `SELECT id FROM staff ORDER BY staff_no LIMIT 1`,
+  );
+  const cooperative = await database.owner.query<{ id: string }>(
+    `SELECT id FROM pay_components WHERE name = 'Cooperative'`,
+  );
+  const rent = await office.put(`/staff/${first.rows[0]!.id}/pay`, {
+    effectiveFromMonth: '2026-02-01',
+    rows: [{ payComponentId: cooperative.rows[0]!.id, amountKobo: '500000', enabled: true }],
+    yearlyRentKobo: '120000000',
+  });
+  expect(rent.status).toBe(200);
   // An audit entry that, against the rules, holds a private value: it must not come out.
   await database.owner.query(
     `INSERT INTO audit_log (id, action, entity_type, after)
@@ -139,6 +172,18 @@ describe('an Admin exports to Excel', () => {
       await count('SELECT count(*) AS n FROM cash_movements'),
     );
     expect(sheet(file, 'Staff').rows).toHaveLength(await count('SELECT count(*) AS n FROM staff'));
+    // The PAYE table as stored, rent relief included (John, 1 Jan 2027).
+    expect(sheet(file, 'Tax bands').rows.map((row) => row.slice(2))).toEqual([
+      [1, '80000000', 0],
+      [2, null, 1500],
+    ]);
+    expect(sheet(file, 'Tax reliefs').rows.map((row) => row.slice(2))).toEqual([
+      ['A deduction', null, null, null, 'Pension'],
+      ['Share of rent paid', 2000, null, '50000000', null],
+    ]);
+    expect(sheet(file, 'Staff rent').rows.map((row) => row.slice(2, 4))).toEqual([
+      ['120000000', 'February 2026'],
+    ]);
     // Rule 5: what the students owe adds up to their account entries, to the kobo.
     const owes = students.columns.findIndex((column) => column.kind === 'money');
     const total = students.rows.reduce((sum, row) => sum + BigInt(row[owes] as string), 0n);

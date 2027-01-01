@@ -246,7 +246,12 @@ function ProfileDialog({
       }
       if (setting !== undefined && !setting.enabled) return [[item.name, 'Switched off'] as const];
       return [];
-    });
+    })
+    .concat(
+      row.yearlyRentKobo > 0n
+        ? [['Rent paid, for the rent relief', `${naira(row.yearlyRentKobo)} a year`] as const]
+        : [],
+    );
 
   return (
     <Dialog open title={row.fullName} onClose={onClose}>
@@ -569,6 +574,9 @@ function PayFormDialog({
         .map((item) => [item.id, row.pay.get(item.id)?.enabled ?? true]),
     ),
   );
+  // The rent relief needs each person's yearly rent (rules §11, John 1 Jan 2027).
+  const taxed = items.some((item) => item.calc === 'band_table');
+  const [rent, setRent] = useState(row.yearlyRentKobo > 0n ? plainNaira(row.yearlyRentKobo) : '');
   const [problems, setProblems] = useState<Problems>({});
   const [busy, setBusy] = useState(false);
   const ref = useRef<HTMLFormElement>(null);
@@ -577,6 +585,13 @@ function PayFormDialog({
     event.preventDefault();
     if (busy) return;
     const found: Problems = {};
+    let yearlyRentKobo: string | undefined;
+    if (taxed) {
+      const typed = rent.trim();
+      const read = typed === '' ? { kobo: 0n } : readAmount(typed, { allowZero: true });
+      if ('problem' in read) found.rent = read.problem;
+      else yearlyRentKobo = read.kobo.toString();
+    }
     const rows = items.map((item) => {
       if (item.calc !== 'fixed') {
         return { payComponentId: item.id, amountKobo: null, enabled: switches[item.id] ?? true };
@@ -597,7 +612,7 @@ function PayFormDialog({
     }
     setBusy(true);
     try {
-      await apiPut(`/staff/${row.id}/pay`, { effectiveFromMonth: from, rows });
+      await apiPut(`/staff/${row.id}/pay`, { effectiveFromMonth: from, rows, yearlyRentKobo });
       onSaved(`${row.fullName}'s pay saved from ${monthName(from)}.`);
     } catch (error) {
       setBusy(false);
@@ -655,6 +670,17 @@ function PayFormDialog({
               onChange={(checked) => setSwitches((current) => ({ ...current, [item.id]: checked }))}
             />
           ))}
+        {taxed && (
+          <Input
+            label="Rent they pay each year (₦)"
+            help="For the rent relief on PAYE. Leave empty if they pay no rent."
+            inputMode="decimal"
+            value={rent}
+            error={problems.rent}
+            onChange={(event) => setRent(event.target.value)}
+            autoComplete="off"
+          />
+        )}
         <FormProblem text={problems.form} />
         <div className="dialog__actions">
           <Button variant="secondary" onClick={onClose} disabled={busy}>

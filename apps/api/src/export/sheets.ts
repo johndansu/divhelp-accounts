@@ -247,10 +247,35 @@ export const SHEETS: readonly SheetQuery[] = [
       ['Up to a year (blank: no limit)', 'money'],
       ['Rate', 'percent'],
     ],
-    sql: `SELECT t.name, ${day('t.effective_from')}, b.n::int, b.band->>'upToKobo', (b.band->>'rateBp')::int
+    // docs/02 stores each band as { up_to_kobo, rate_bp }.
+    sql: `SELECT t.name, ${day('t.effective_from')}, b.n::int, b.band->>'up_to_kobo', (b.band->>'rate_bp')::int
             FROM tax_band_tables t
             CROSS JOIN LATERAL jsonb_array_elements(t.bands) WITH ORDINALITY AS b(band, n)
            ORDER BY t.effective_from, b.n`,
+  },
+  {
+    name: 'Tax reliefs',
+    area: 'Setup',
+    columns: [
+      ['Table', 'text'],
+      ['Starts', 'date'],
+      ['Relief', 'text'],
+      ['Rate', 'percent'],
+      ['Amount a year', 'money'],
+      ['At most a year', 'money'],
+      ['Deduction taken off', 'text'],
+    ],
+    sql: `SELECT t.name, ${day('t.effective_from')},
+                 CASE r.relief->>'kind' WHEN 'fixed_yearly' THEN 'Fixed amount'
+                   WHEN 'percent_of_yearly_gross' THEN 'Share of gross pay'
+                   WHEN 'rent_paid' THEN 'Share of rent paid'
+                   WHEN 'deduction' THEN 'A deduction' ELSE r.relief->>'kind' END,
+                 (r.relief->>'rate_bp')::int, r.relief->>'amount_kobo', r.relief->>'cap_kobo',
+                 ${payItem("(r.relief->>'component_id')::uuid")}
+            FROM tax_band_tables t
+            CROSS JOIN LATERAL jsonb_array_elements(coalesce(t.reliefs, '[]'::jsonb))
+              WITH ORDINALITY AS r(relief, n)
+           ORDER BY t.effective_from, r.n`,
   },
   {
     name: 'Stock items',
@@ -754,6 +779,20 @@ export const SHEETS: readonly SheetQuery[] = [
     sql: `SELECT ${staffNo('x.staff_id')}, ${staffName('x.staff_id')}, ${payItem('x.pay_component_id')},
                  ${money('x.amount_kobo')}, x.enabled, ${month('x.effective_from_month')}
             FROM staff_pay_components x ORDER BY 1, x.effective_from_month, 3`,
+  },
+  {
+    name: 'Staff rent',
+    area: 'Salaries',
+    columns: [
+      ['Staff number', 'text'],
+      ['Name', 'text'],
+      ['Rent paid a year', 'money'],
+      ['From', 'text'],
+      ...RECORDED,
+    ],
+    sql: `SELECT ${staffNo('x.staff_id')}, ${staffName('x.staff_id')}, ${money('x.yearly_rent_kobo')},
+                 ${month('x.effective_from_month')}, ${recorded('x')}
+            FROM staff_rents x ORDER BY 1, x.effective_from_month, x.created_at`,
   },
   {
     name: 'Loans and advances',
