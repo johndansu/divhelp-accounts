@@ -394,7 +394,8 @@ export function PeopleSetupPage() {
             </p>
             <p className="temp-password code">{shown.password}</p>
             <p className="muted">
-              Give it to them in person, not by message. It is shown only this once.
+              Give it to them in person, not by message. It is shown only this once, and it works
+              for one sign-in: they then choose their own password.
             </p>
             <div className="dialog__actions">
               <Button variant="primary" onClick={() => setShown(null)} autoFocus>

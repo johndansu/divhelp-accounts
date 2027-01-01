@@ -30,6 +30,11 @@ const requiredText = (what: string, max = 500) =>
 export const signInRequest = z.object({
   email,
   password: z.string().min(1, 'Enter your password.').max(200),
+  /**
+   * Sent with a temporary password, after the server answered `new_password`: it replaces the
+   * temporary one in the same step, so no session ever runs on a temporary password.
+   */
+  newPassword: newPassword.optional(),
 });
 
 export const codeRequest = z.object({ code });

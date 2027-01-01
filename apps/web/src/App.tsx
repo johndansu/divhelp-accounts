@@ -12,6 +12,7 @@ import { NotAllowed, NotFound, Placeholder } from './pages/Placeholder.js';
 import {
   BrokenScreen,
   LockScreen,
+  NewPasswordScreen,
   NoConnectionScreen,
   OtherTabScreen,
   SetPinScreen,
@@ -180,6 +181,8 @@ function Gate() {
       return <OtherTabScreen />;
     case 'broken':
       return <BrokenScreen message={gate.message} />;
+    case 'new_password':
+      return <NewPasswordScreen />;
     case 'code':
       return <CodeScreen setup={gate.setup} />;
     case 'set_pin':

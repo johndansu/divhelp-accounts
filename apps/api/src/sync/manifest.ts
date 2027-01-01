@@ -81,6 +81,7 @@ const KEPT_ON_SERVER: Record<string, readonly string[]> = {
     'locked_until',
     'last_login_at',
     'mfa_enabled',
+    'must_change_password',
   ],
   devices: ['token_hash'],
   staff: ['bank_account_number', 'pension_pin', 'tax_id'],

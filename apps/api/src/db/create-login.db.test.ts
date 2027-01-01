@@ -22,7 +22,7 @@ describe('pnpm db:create-admin', () => {
     });
     expect(login.email).toBe('proprietor@example.com');
     const { rows } = await database.owner.query(
-      'SELECT role, password_hash, totp_secret, mfa_enabled, is_active FROM users WHERE id = $1',
+      'SELECT role, password_hash, totp_secret, mfa_enabled, is_active, must_change_password FROM users WHERE id = $1',
       [login.id],
     );
     expect(rows[0]).toMatchObject({
@@ -30,6 +30,8 @@ describe('pnpm db:create-admin', () => {
       totp_secret: null,
       mfa_enabled: false,
       is_active: true,
+      // The first sign-in asks for a new password (John, 1 Jan 2027).
+      must_change_password: true,
     });
     expect(await verifyPassword(rows[0].password_hash, login.temporaryPassword)).toBe(true);
 

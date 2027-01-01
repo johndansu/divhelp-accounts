@@ -34,7 +34,8 @@ const PUBLIC_USER = {
 
 /**
  * docs/03: every account is made by an Admin; nobody signs themselves up. A temporary
- * password is shown once, to pass on in person, and the person changes it after signing in.
+ * password is shown once, to pass on in person. It works for one sign-in, which asks for a
+ * new password before anything else (John, 1 Jan 2027).
  */
 @Controller('users')
 export class UsersController {
@@ -66,6 +67,7 @@ export class UsersController {
         phone: input.phone ?? null,
         role: input.role,
         passwordHash,
+        mustChangePassword: true,
         createdBy: actor.userId,
         deviceId: actor.deviceId,
       });
@@ -87,6 +89,7 @@ export class UsersController {
     const passwordHash = await hashPassword(password);
     await this.change(id, actor, 'password_reset', {
       passwordHash,
+      mustChangePassword: true,
       failedSignIns: 0,
       lockedUntil: null,
     });
