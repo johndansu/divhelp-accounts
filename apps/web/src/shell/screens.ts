@@ -37,6 +37,8 @@ const STEP = {
   '17': 'Miscellaneous',
   // Before go-live (John, 31 Dec 2026).
   '18': 'School details and money accounts',
+  // Open decisions answered (John, 1 Jan 2027).
+  '19': 'Optional items',
 } as const;
 
 const by = (step: keyof typeof STEP) => ({ step, name: STEP[step] });
@@ -56,6 +58,14 @@ export const SCREENS: readonly Screen[] = [
     title: 'Add students from a sheet',
     ref: 'A1',
     builtBy: by('16'),
+    roles: OFFICE,
+    built: true,
+  },
+  {
+    path: '/students/optional-items',
+    title: 'Sign up for an optional item',
+    ref: 'A1',
+    builtBy: by('19'),
     roles: OFFICE,
     built: true,
   },

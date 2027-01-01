@@ -7,6 +7,7 @@ import {
   type Payslip,
   type StaffLoanSetup,
   type StaffPaySetting,
+  type StaffRentSetting,
   type TaxTableVersion,
 } from '@divhelp/accounting';
 import { and, asc, eq, inArray, ne, sql } from 'drizzle-orm';
@@ -20,6 +21,7 @@ import {
   staff,
   staffLoans,
   staffPayComponents,
+  staffRents,
   taxBandTables,
 } from '../db/schema/index.js';
 
@@ -141,6 +143,15 @@ export async function computeRun(
       amountKobo: row.amountKobo,
     })),
   );
+  const rents = group(
+    (await tx.select().from(staffRents).orderBy(asc(staffRents.createdAt), asc(staffRents.id))).map(
+      (row): StaffRentSetting & { staffId: string } => ({
+        staffId: row.staffId,
+        yearlyRentKobo: row.yearlyRentKobo,
+        effectiveFromMonth: yearMonth(row.effectiveFromMonth),
+      }),
+    ),
+  );
   const loans = await loansOf(tx, run.id);
   const byId = new Map(people.map((person) => [person.id, person]));
   return computePayroll({
@@ -154,6 +165,7 @@ export async function computeRun(
       settings: settings.get(person.id) ?? [],
       adjustments: adjustments.get(person.id) ?? [],
       loans: loans.get(person.id) ?? [],
+      rents: rents.get(person.id) ?? [],
     })),
   }).map(({ staffId, payslip }) => {
     const person = byId.get(staffId)!;

@@ -148,5 +148,12 @@ export function describeApproval(
       return { what: `Move credit${forStudent}`, amountKobo: amount(payload.amountKobo), reason };
     case 'refund':
       return { what: `Refund${forStudent}`, amountKobo: amount(payload.amountKobo), reason };
+    case 'optional_item_removal':
+      return {
+        what: `Remove ${text(payload.itemName) ?? 'an optional item'}${forStudent}`,
+        // What comes off the bill, when it had been billed.
+        amountKobo: amount(payload.amountKobo),
+        reason,
+      };
   }
 }

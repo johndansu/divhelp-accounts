@@ -1,6 +1,8 @@
 import {
   addOptionalItem,
   applyDiscount,
+  requestOptionalItemRemoval,
+  signUpMany,
   withdrawStudent,
   type DiscountInputForm,
 } from './bills.js';
@@ -176,6 +178,15 @@ export interface LocalData {
     studentId: string;
     feeItemId: string;
   }): Promise<{ netKobo: bigint | null }>;
+  /** Rules §4 (John, 1 Jan 2027): one optional item for many students, each on its own. */
+  signUpMany(input: {
+    feeItemId: string;
+    studentIds: readonly string[];
+  }): Promise<{ saved: number }>;
+  /** Rules §4: always a request; the bill changes when it is approved. */
+  requestOptionalItemRemoval(input: { signUpId: string; reason: string }): Promise<{
+    approvalId: string;
+  }>;
   withdrawStudent(
     input: { studentId: string; leftOn: string; reason: string },
     role: Role,
@@ -345,6 +356,9 @@ async function open(): Promise<LocalData> {
       afterSave(await applyDiscount(db, input, await saver(), new Date())),
     addOptionalItem: async (input) =>
       afterSave(await addOptionalItem(db, input, await saver(), new Date())),
+    signUpMany: async (input) => afterSave(await signUpMany(db, input, await saver(), new Date())),
+    requestOptionalItemRemoval: async (input) =>
+      afterSave(await requestOptionalItemRemoval(db, input, await saver(), new Date())),
     withdrawStudent: async (input, role) =>
       afterSave(await withdrawStudent(db, input, { ...(await saver()), role }, new Date())),
     requestWriteOff: async (input) =>

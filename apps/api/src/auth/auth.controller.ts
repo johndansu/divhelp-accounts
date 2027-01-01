@@ -28,6 +28,8 @@ export class AuthController {
   ) {
     const deviceToken = readCookie(cookieHeader(request), DEVICE_COOKIE);
     const result = await this.auth.signIn(validate(signInRequest, body), deviceToken);
+    // No session yet: the temporary password is replaced first (docs/03).
+    if (result.stage === 'new_password') return { stage: result.stage };
     return setCookies(response, result);
   }
 

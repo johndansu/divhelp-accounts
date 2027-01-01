@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   HttpException,
@@ -7,7 +8,7 @@ import {
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
-import { newId, type Role, type SignInRequest } from '@divhelp/shared';
+import { newId, SESSION_LOCK_DEFAULTS, type Role, type SignInRequest } from '@divhelp/shared';
 import { and, eq, gt, isNull, lt, lte, ne, or, sql } from 'drizzle-orm';
 import { writeAudit } from '../audit/audit.js';
 import { authenticatorRequired } from './authenticator-setting.js';
@@ -37,9 +38,16 @@ const AWAITING_CODE_MS = 10 * 60 * 1000;
 const REMEMBER_DEVICE_MS = 30 * 24 * 60 * 60 * 1000;
 
 const LAST_SEEN_EVERY_MS = 60 * 1000;
-const DEFAULT_LOCK = { officePcMinutes: 15, otherMinutes: 30 };
 
 const WRONG_SIGN_IN = 'Email or password is wrong.';
+
+/**
+ * A temporary password was right, and no new one came with it: there is no session yet. The
+ * screen asks for a new password and sends both again (John, 1 Jan 2027).
+ */
+export interface NewPasswordNeeded {
+  readonly stage: 'new_password';
+}
 
 /** What the controller sets as cookies after a sign-in step. */
 export interface SignInResult {
@@ -82,7 +90,10 @@ export class AuthService {
     return this.database.db;
   }
 
-  async signIn(input: SignInRequest, deviceToken: string | undefined): Promise<SignInResult> {
+  async signIn(
+    input: SignInRequest,
+    deviceToken: string | undefined,
+  ): Promise<SignInResult | NewPasswordNeeded> {
     const [user] = await this.db.select().from(users).where(eq(users.email, input.email)).limit(1);
     const device = deviceToken ? await this.deviceByToken(deviceToken) : undefined;
     const who = { userId: user?.id ?? null, deviceId: device?.id ?? null };
@@ -121,6 +132,13 @@ export class AuthService {
         'This PC is not registered for the accounts app. Ask an Admin to register it.',
       );
     }
+    // A temporary password works once: it is replaced before any session starts, so whoever
+    // had it first is found out when the real person's copy no longer works (docs/03).
+    if (user.mustChangePassword) {
+      if (input.newPassword === undefined) return { stage: 'new_password' };
+      await this.replaceTemporaryPassword(user.id, input.password, input.newPassword, who);
+    }
+
     if (deviceId === null) {
       newDeviceToken = newToken();
       deviceId = newId();
@@ -238,7 +256,11 @@ export class AuthService {
     }
     await this.db
       .update(users)
-      .set({ passwordHash: await hashPassword(newPassword), updatedAt: new Date() })
+      .set({
+        passwordHash: await hashPassword(newPassword),
+        mustChangePassword: false,
+        updatedAt: new Date(),
+      })
       .where(eq(users.id, user.id));
     // Anyone else signed in with the old password is signed out.
     await this.endSessions(
@@ -250,6 +272,36 @@ export class AuthService {
       entityType: 'users',
       entityId: user.id,
       after: { password: 'changed' },
+    });
+  }
+
+  private async replaceTemporaryPassword(
+    userId: string,
+    temporary: string,
+    chosen: string,
+    who: Who,
+  ): Promise<void> {
+    if (chosen === temporary) {
+      throw new BadRequestException(
+        'Choose a new password of your own, not the temporary one an Admin gave you.',
+      );
+    }
+    // Only if it is still the temporary one: two sends at once cannot both set a password.
+    const [changed] = await this.db
+      .update(users)
+      .set({
+        passwordHash: await hashPassword(chosen),
+        mustChangePassword: false,
+        updatedAt: new Date(),
+      })
+      .where(and(eq(users.id, userId), eq(users.mustChangePassword, true)))
+      .returning({ id: users.id });
+    if (changed === undefined) throw new UnauthorizedException(WRONG_SIGN_IN);
+    await writeAudit(this.db, who, {
+      action: 'update_setup',
+      entityType: 'users',
+      entityId: userId,
+      after: { password: 'changed', at: 'first_sign_in' },
     });
   }
 
@@ -342,7 +394,7 @@ export class AuthService {
       })
       .from(schoolSettings)
       .limit(1);
-    return settings ?? DEFAULT_LOCK;
+    return settings ?? SESSION_LOCK_DEFAULTS;
   }
 
   private async activate(actor: Actor): Promise<SignInResult> {

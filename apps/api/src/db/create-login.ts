@@ -10,8 +10,8 @@ import { users } from './schema/index.js';
  * This is how the first logins come to exist on a new server, before any Admin can sign in
  * to create the rest. Accountants are always created in the app by an Admin.
  *
- * The person signs in with the temporary password, then changes it (and sets up their
- * authenticator app, once codes are switched on).
+ * The person signs in with the temporary password, which asks at once for a new one (and
+ * then for their authenticator app, once codes are switched on).
  */
 export async function createLogin(
   db: Db,
@@ -32,7 +32,9 @@ export async function createLogin(
   await db.transaction(async (tx) => {
     const [taken] = await tx.select({ id: users.id }).from(users).where(eq(users.email, email));
     if (taken) throw new Error(`Someone already uses ${email}.`);
-    await tx.insert(users).values({ id, fullName, email, role, passwordHash });
+    await tx
+      .insert(users)
+      .values({ id, fullName, email, role, passwordHash, mustChangePassword: true });
     // Made on the server, so there is no signed-in person or device to name.
     await writeAudit(
       tx,

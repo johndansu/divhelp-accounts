@@ -113,6 +113,34 @@
       "when": 1798655676261,
       "tag": "0015_authenticator_codes",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1798827850620,
+      "tag": "0016_lock_one_hour",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1798833401026,
+      "tag": "0017_new_password_first_sign_in",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1798835002929,
+      "tag": "0018_staff_rents",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798839086496,
+      "tag": "0019_optional_items_carry_remove",
+      "breakpoints": true
     }
   ]
 }

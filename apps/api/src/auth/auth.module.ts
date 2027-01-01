@@ -2,7 +2,11 @@ import { Global, Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { APPLIERS, ApprovalsService } from '../approvals/approvals.service.js';
 import { ApprovalsController } from '../approvals/approvals.controller.js';
-import { DiscountApplier, WithdrawalApplier } from '../billing/appliers.js';
+import {
+  DiscountApplier,
+  OptionalItemRemovalApplier,
+  WithdrawalApplier,
+} from '../billing/appliers.js';
 import { WriteOffApplier } from '../debts/write-offs.js';
 import { PayrollApplier, StaffLoanApplier } from '../payroll/appliers.js';
 import { AssetDisposalApplier, StockAdjustmentApplier } from '../stock/appliers.js';
@@ -37,6 +41,7 @@ import { UsersController } from './users.controller.js';
     LedgerReversals,
     DiscountApplier,
     WithdrawalApplier,
+    OptionalItemRemovalApplier,
     WriteOffApplier,
     PayrollApplier,
     StaffLoanApplier,
@@ -49,6 +54,7 @@ import { UsersController } from './users.controller.js';
         LedgerReversals,
         DiscountApplier,
         WithdrawalApplier,
+        OptionalItemRemovalApplier,
         WriteOffApplier,
         PayrollApplier,
         StaffLoanApplier,

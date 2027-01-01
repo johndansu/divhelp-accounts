@@ -10,6 +10,7 @@ import {
   payrollTotals,
   paySettingsInForce,
   payslipOrder,
+  rentInForce,
   taxTableFor,
   type PayComponentSetup,
   type PayslipSetup,
@@ -286,6 +287,8 @@ describe('parseTaxTable', () => {
           { kind: 'percent_of_yearly_gross', rate_bp: 2000, cap_kobo: null },
           { kind: 'percent_of_yearly_gross', rate_bp: 100, cap_kobo: '5000' },
           { kind: 'deduction', component_id: 'pension' },
+          { kind: 'rent_paid', rate_bp: 2000, cap_kobo: '50000000' },
+          { kind: 'rent_paid', rate_bp: 2000, cap_kobo: null },
         ],
       ),
     ).toEqual({
@@ -298,6 +301,8 @@ describe('parseTaxTable', () => {
         { kind: 'percent_of_yearly_gross', rateBp: 2_000n, capKobo: null },
         { kind: 'percent_of_yearly_gross', rateBp: 100n, capKobo: 5_000n },
         { kind: 'deduction', componentId: 'pension' },
+        { kind: 'rent_paid', rateBp: 2_000n, capKobo: 50_000_000n },
+        { kind: 'rent_paid', rateBp: 2_000n, capKobo: null },
       ],
     });
     expect(parseTaxTable(null, undefined)).toEqual({ bands: [], reliefs: [] });
@@ -364,6 +369,24 @@ describe('computePayroll (rules §11)', () => {
     });
   });
 
+  it("works each person's PAYE with their own rent", () => {
+    const table: TaxTable = {
+      ...testTable,
+      reliefs: [...testTable.reliefs, { kind: 'rent_paid', rateBp: 2_000n, capKobo: 500_000n * N }],
+    };
+    const rents = [{ yearlyRentKobo: 1_200_000n * N, effectiveFromMonth: '2026-01' }];
+    const slips = computePayroll({
+      month: '2026-10',
+      components: COMPONENTS,
+      taxTables: [{ effectiveFrom: '2026-01-01', table }],
+      people: [{ ...person('renter'), rents }, person('owner')],
+    });
+    expect(slips.map((slip) => amounts(slip.payslip.deductions).paye)).toEqual([
+      1_082_667n,
+      1_282_667n,
+    ]);
+  });
+
   it('totals an empty month as nothing', () => {
     expect(payrollTotals([])).toEqual({ staffCount: 0, grossKobo: 0n, netKobo: 0n });
   });
@@ -379,5 +402,37 @@ describe('paySettingsInForce', () => {
     expect(paySettingsInForce(rows, '2026-10').get('basic')?.amountKobo).toBe(150_000n * N);
     expect(paySettingsInForce(rows, '2026-12').get('basic')?.amountKobo).toBe(180_000n * N);
     expect(paySettingsInForce(rows, '2025-12').size).toBe(0);
+  });
+});
+
+describe('rentInForce (rent relief, John 1 Jan 2027)', () => {
+  const rents = [
+    { yearlyRentKobo: 1_200_000n * N, effectiveFromMonth: '2026-01' },
+    { yearlyRentKobo: 1_500_000n * N, effectiveFromMonth: '2026-11' },
+    { yearlyRentKobo: 1_000_000n * N, effectiveFromMonth: '2026-11' },
+    // Listed after, but from an earlier month: it does not replace November's.
+    { yearlyRentKobo: 900_000n * N, effectiveFromMonth: '2026-03' },
+  ];
+
+  it('gives the latest from the month or before, and 0 when there is none', () => {
+    expect(rentInForce(rents, '2026-10')).toBe(900_000n * N);
+    expect(rentInForce(rents, '2026-02')).toBe(1_200_000n * N);
+    // Two from the same month: the one saved last.
+    expect(rentInForce(rents, '2026-12')).toBe(1_000_000n * N);
+    expect(rentInForce(rents, '2025-12')).toBe(0n);
+    expect(rentInForce([], '2026-10')).toBe(0n);
+  });
+
+  it('takes the rent relief off before PAYE on the payslip', () => {
+    const withRent: TaxTable = {
+      ...testTable,
+      reliefs: [...testTable.reliefs, { kind: 'rent_paid', rateBp: 2_000n, capKobo: 500_000n * N }],
+    };
+    const taxTables = [{ effectiveFrom: '2026-01-01', table: withRent }];
+    // 2,760,000 − 220,800 pension = 2,539,200; over 1,000,000 at 10% = 153,920 a year.
+    expect(amounts(slipOf({ taxTables }).deductions).paye).toBe(1_282_667n);
+    // With rent ₦1,200,000, relief 240,000: 2,299,200; 129,920 a year, 10,826.67 a month.
+    const rents = [{ yearlyRentKobo: 1_200_000n * N, effectiveFromMonth: '2026-01' }];
+    expect(amounts(slipOf({ taxTables, rents }).deductions).paye).toBe(1_082_667n);
   });
 });

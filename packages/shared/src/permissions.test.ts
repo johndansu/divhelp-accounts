@@ -21,6 +21,7 @@ const DOC: readonly [Action, string, string, string][] = [
   ['student.edit', '✓', '✓', '✗'],
   ['student.withdraw', 'R', '✓', '✗'],
   ['student.optional_items', '✓', '✓', '✗'],
+  ['student.optional_item_remove', 'R', 'A', 'A'],
   ['bill.print', '✓', '✓', '✓'],
   ['bill.generate', '✗', '✓', '✗'],
   ['payment.record', '✓', '✓', '✗'],

@@ -539,6 +539,76 @@ describe('adjustments for one month', () => {
   });
 });
 
+describe('rent relief (Nigeria Tax Act 2025, John 1 Jan 2027)', () => {
+  const pay = (yearlyRentKobo?: string) =>
+    admin.put(`/staff/${ngozi}/pay`, {
+      effectiveFromMonth: '2027-02-01',
+      rows: [
+        { payComponentId: ids.Cooperative, amountKobo: COOPERATIVE.toString(), enabled: true },
+      ],
+      ...(yearlyRentKobo === undefined ? {} : { yearlyRentKobo }),
+    });
+  const rents = () =>
+    rows(
+      `SELECT yearly_rent_kobo::text AS kobo, effective_from_month::text AS month
+         FROM staff_rents WHERE staff_id = $1 ORDER BY created_at`,
+      [ngozi],
+    );
+
+  it('is a relief in the PAYE table, entered once', async () => {
+    const table = (reliefs: unknown[]) => ({
+      effectiveFrom: '2027-02-01',
+      bands: [
+        { upToKobo: (1_000_000n * N).toString(), rateBp: 0 },
+        { upToKobo: null, rateBp: 1000 },
+      ],
+      reliefs,
+    });
+    const rent = { kind: 'rent_paid', rateBp: 2000, capKobo: (500_000n * N).toString() };
+    const pension = { kind: 'deduction', componentId: ids.Pension };
+    const twice = await admin.post('/tax-tables', table([pension, rent, rent]));
+    expect(twice.status).toBe(400);
+    expect(twice.body.message).toBe('Enter the rent relief once.');
+    expect((await admin.post('/tax-tables', table([pension, rent]))).status).toBe(201);
+    const stored = await one(
+      `SELECT reliefs FROM tax_band_tables WHERE effective_from = '2027-02-01'`,
+    );
+    expect(stored.reliefs).toContainEqual({
+      kind: 'rent_paid',
+      rate_bp: 2000,
+      cap_kobo: '50000000',
+    });
+  });
+
+  it("is worked from each person's yearly rent, saved with their pay from a month", async () => {
+    expect((await accountant.put(`/staff/${ngozi}/pay`, {})).status).toBe(403);
+    expect((await pay((1_200_000n * N).toString())).status).toBe(200);
+    // Saved again unchanged, or with the rent left out: no new row.
+    expect((await pay((1_200_000n * N).toString())).status).toBe(200);
+    expect((await pay()).status).toBe(200);
+    expect(await rents()).toEqual([{ kobo: '120000000', month: '2027-02-01' }]);
+    expect((await pay('12.5')).status).toBe(400);
+
+    // PAYE on (2,539,200 − 240,000 rent relief − 1,000,000) × 10% = 129,920 a year.
+    const lines = await payMonth('2027-02-01', GROSS - PENSION - COOPERATIVE - 1_082_667n);
+    expect(lines.find((line) => line.description === 'PAYE')?.kobo).toBe('1082667');
+  });
+
+  it('is taken off again when the rent is set to ₦0', async () => {
+    const zero = await admin.put(`/staff/${ngozi}/pay`, {
+      effectiveFromMonth: '2027-03-01',
+      rows: [
+        { payComponentId: ids.Cooperative, amountKobo: COOPERATIVE.toString(), enabled: true },
+      ],
+      yearlyRentKobo: '0',
+    });
+    expect(zero.status).toBe(200);
+    expect((await rents()).at(-1)).toEqual({ kobo: '0', month: '2027-03-01' });
+    const lines = await payMonth('2027-03-01', GROSS - PENSION - COOPERATIVE - PAYE);
+    expect(lines.find((line) => line.description === 'PAYE')?.kobo).toBe(PAYE.toString());
+  });
+});
+
 describe('payroll_remittances', () => {
   it('is append-only, even for the database owner', async () => {
     await expect(database.app.query('UPDATE payroll_remittances SET version = 2')).rejects.toThrow(

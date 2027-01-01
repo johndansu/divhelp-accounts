@@ -9,6 +9,7 @@ import {
   bills,
   previousAdmissionNumbers,
   schoolSettings,
+  studentOptionalItems,
   students,
   terms,
 } from '../db/schema/index.js';
@@ -38,6 +39,8 @@ export interface StartIds {
     { billId: string; classHistoryId: string; lines: readonly (readonly [string, string])[] }
   >;
   readonly previous: ReadonlyMap<string, string>;
+  /** The carried sign-ups' ids, in the plan's order. */
+  readonly carried?: readonly string[];
 }
 
 /**
@@ -111,6 +114,18 @@ export async function writeTermStart(
     });
   }
 
+  // Rules §4 (John, 1 Jan 2027): sign-ups that carry on are ordinary sign-ups in the new term.
+  for (const [index, signUp] of plan.carried.entries()) {
+    await tx.insert(studentOptionalItems).values({
+      id: ids?.carried?.[index] ?? newId(),
+      studentId: signUp.studentId,
+      feeItemId: signUp.feeItemId,
+      termId: plan.term.id,
+      createdBy: who.userId,
+      deviceId: who.deviceId,
+    });
+  }
+
   for (const planned of plan.bills) {
     const chosen = ids?.bills.get(planned.studentId);
     const billId = chosen?.billId ?? newId();
@@ -179,6 +194,8 @@ export async function writeTermStart(
     graduated: graduates.length,
     newNumbers: plan.newNumbers.length,
     billsMade: plan.bills.length,
+    signUpsCarried: plan.carried.length,
+    signUpsNotCarried: plan.notCarried.length,
     expectedTotalKobo: plan.expectedTotalKobo.toString(),
   };
   await writeAudit(tx, who, {

@@ -73,10 +73,10 @@ export interface Me {
   readonly lockAfterMinutes: number;
 }
 
-export interface SignInAnswer {
-  readonly stage: 'awaiting_code' | 'active';
-  readonly needsAuthenticatorSetup: boolean;
-}
+export type SignInAnswer =
+  /** A temporary password: no session yet, until a new password is sent with it. */
+  | { readonly stage: 'new_password' }
+  | { readonly stage: 'awaiting_code' | 'active'; readonly needsAuthenticatorSetup: boolean };
 
 /** POST /auth/authenticator/start: shown once, at the first sign-in with codes on. */
 export interface AuthenticatorSetup {

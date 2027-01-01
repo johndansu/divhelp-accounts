@@ -88,6 +88,7 @@ export async function startTermOnPc(
       to: item.to,
       previousId: newId(),
     })),
+    carried: plan.carried.map(() => newId()),
     before: beforeRows.map((row) => ({
       studentId: String(row.id),
       classId: String(row.class_id),
@@ -126,6 +127,17 @@ export async function startTermOnPc(
         student_id: item.studentId,
         admission_no: item.from,
         replaced_on: plan.term.startsOn,
+        term_id: termId,
+      }),
+    );
+  });
+  plan.carried.forEach((signUp, index) => {
+    statements.push(
+      insertRow('student_optional_items', {
+        id: payload.carried[index]!,
+        ...who,
+        student_id: signUp.studentId,
+        fee_item_id: signUp.feeItemId,
         term_id: termId,
       }),
     );
@@ -204,6 +216,7 @@ export async function startTermOnPc(
         ...bill.lines.flatMap((pair) => pair),
       ]),
       ...payload.newNumbers.map((item) => item.previousId),
+      ...payload.carried,
     ],
     uses: [],
   });
@@ -246,6 +259,7 @@ export function undoTermStart(payloadText: string): Statement[] {
       'previous_admission_numbers',
       payload.newNumbers.map((item) => item.previousId),
     ),
+    ...remove('student_optional_items', payload.carried),
     ...payload.before.map((student) => ({
       sql: `UPDATE students SET class_id = ?, status = ?, admission_no = ?, left_on = ? WHERE id = ?`,
       params: [

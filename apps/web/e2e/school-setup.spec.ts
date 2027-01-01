@@ -68,6 +68,34 @@ test("an Admin adds a bank account to a school's bills, then takes it off", asyn
   await office.context().close();
 });
 
+test('an Admin sees the screen lock times, 1 hour on office PCs, and is told how to fix a wrong one', async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const office = await openDevice(browser, { token: f.pcs.Q.token });
+  await adminInSetup(office, 'School details and letterhead', 'School details and letterhead');
+  const lock = office.getByRole('region', { name: 'Screen lock' });
+  await expect(lock.getByText('1 hour', { exact: true })).toBeVisible();
+  await expect(lock.getByText('30 minutes', { exact: true })).toBeVisible();
+
+  await lock.getByRole('button', { name: 'Change lock times' }).click();
+  const dialog = office.getByRole('dialog', { name: 'Change lock times' });
+  await expect(dialog.getByLabel('Office PCs lock after (minutes)')).toHaveValue('60');
+  await dialog.getByLabel('Office PCs lock after (minutes)').fill('300');
+  await dialog.getByRole('button', { name: 'Save lock times' }).click();
+  await expect(
+    dialog.getByText('Enter a number of minutes from 1 to 240 (4 hours).'),
+  ).toBeVisible();
+  await noAxeViolations(office);
+  await shot(office, 'setup-school-lock-dialog');
+  // Saved as it was: other specs on this server sign in while this runs.
+  await dialog.getByLabel('Office PCs lock after (minutes)').fill('60');
+  await dialog.getByLabel('Office PCs lock after (minutes)').press('Enter');
+  await expect(office.getByText('Lock times saved.', { exact: false })).toBeVisible();
+  await expect(lock.getByText('1 hour', { exact: true })).toBeVisible();
+  await office.context().close();
+});
+
 test('an Admin adds a money account, is told why an account with money cannot be taken out of use, and takes the new one out', async ({
   browser,
 }) => {

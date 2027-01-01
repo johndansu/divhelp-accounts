@@ -70,6 +70,7 @@ export async function startTermFromPc(
       ]),
     ),
     previous: new Map(input.newNumbers.map((item) => [item.studentId, item.previousId])),
+    carried: input.carried,
   };
   await writeTermStart(tx, who, plan, ids);
   // The numbers are the one thing the fingerprint leaves out: another PC may have given one

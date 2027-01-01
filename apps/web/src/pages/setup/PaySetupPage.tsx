@@ -3,6 +3,7 @@ import {
   DEFAULT_BANK_SCHEDULE_LAYOUT,
   formatNaira,
   kobo,
+  NIGERIA_TAX_ACT_2025,
   type BankScheduleField,
 } from '@divhelp/shared';
 import { useCallback, useRef, useState, type FormEvent } from 'react';
@@ -24,8 +25,9 @@ import { plainNaira, readAmount } from '../money/common.js';
 import { Check, enterSaves, FormProblem, problemText, SetupHead, useLoad } from './common.js';
 
 // docs/04 A11 "Staff pay components, deductions and tax bands" (rules §11), and the bank file
-// layout (John, 6 Dec 2026). Setup is changed online (docs/06 §3). The PAYE bands ship empty:
-// the school's tax adviser gives the current ones, and payroll cannot be submitted until then.
+// layout (John, 6 Dec 2026). Setup is changed online (docs/06 §3). The PAYE bands ship empty,
+// and payroll cannot be submitted until an Admin saves some. The form can fill in the Nigeria
+// Tax Act 2025 figures for the Admin to check with the tax adviser (John, 1 Jan 2027).
 
 interface PayItem {
   readonly id: string;
@@ -47,6 +49,7 @@ interface TaxTable {
         | { kind: 'fixed_yearly'; amount_kobo: string }
         | { kind: 'percent_of_yearly_gross'; rate_bp: number; cap_kobo: string | null }
         | { kind: 'deduction'; component_id: string }
+        | { kind: 'rent_paid'; rate_bp: number; cap_kobo: string | null }
       )[]
     | null;
 }
@@ -156,8 +159,9 @@ export function PaySetupPage() {
             </div>
             {data.tables.length === 0 || data.tables.every((table) => table.bands.length === 0) ? (
               <p className="field__error" role="alert">
-                No PAYE bands yet, so payroll cannot be submitted. Ask the school&rsquo;s tax
-                adviser for the current bands and reliefs, then enter them here.
+                No PAYE bands yet, so payroll cannot be submitted. The bands form can fill in the
+                Nigeria Tax Act 2025 figures; check them with the school&rsquo;s tax adviser, then
+                save.
               </p>
             ) : null}
             {data.tables.map((table) => (
@@ -279,10 +283,15 @@ function ReliefLine({
         ]
       : relief.kind === 'fixed_yearly'
         ? ['Relief: fixed', `${naira(BigInt(relief.amount_kobo))} a year`]
-        : [
-            'Relief: share of gross',
-            `${percentText(BigInt(relief.rate_bp))}%${relief.cap_kobo === null ? '' : `, at most ${naira(BigInt(relief.cap_kobo))}`}`,
-          ];
+        : relief.kind === 'rent_paid'
+          ? [
+              'Relief: rent',
+              `${percentText(BigInt(relief.rate_bp))}% of the yearly rent each person pays${relief.cap_kobo === null ? '' : `, at most ${naira(BigInt(relief.cap_kobo))}`}`,
+            ]
+          : [
+              'Relief: share of gross',
+              `${percentText(BigInt(relief.rate_bp))}%${relief.cap_kobo === null ? '' : `, at most ${naira(BigInt(relief.cap_kobo))}`}`,
+            ];
   return (
     <>
       <dt>{words[0]}</dt>
@@ -493,6 +502,27 @@ function BandsDialog({
   const [shareCap, setShareCap] = useState(
     share?.cap_kobo ? plainNaira(BigInt(share.cap_kobo)) : '',
   );
+  const rent = reliefs.find((relief) => relief.kind === 'rent_paid');
+  const [rentRate, setRentRate] = useState(rent ? percentText(BigInt(rent.rate_bp)) : '');
+  const [rentCap, setRentCap] = useState(rent?.cap_kobo ? plainNaira(BigInt(rent.cap_kobo)) : '');
+  const [filledIn, setFilledIn] = useState(false);
+  // Only into an empty table: figures an Admin already saved are never written over.
+  const canFillIn = table === null || table.bands.length === 0;
+
+  function fillIn() {
+    const law = NIGERIA_TAX_ACT_2025;
+    if (table === null) setFrom(law.effectiveFrom);
+    setRows(
+      law.bands.map((band) => ({
+        upTo: band.upToKobo === null ? '' : plainNaira(BigInt(band.upToKobo)),
+        rate: percentText(BigInt(band.rateBp)),
+      })),
+    );
+    setRentRate(percentText(BigInt(law.rentRelief.rateBp)));
+    setRentCap(plainNaira(BigInt(law.rentRelief.capKobo)));
+    setProblems({});
+    setFilledIn(true);
+  }
   const [problems, setProblems] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const ref = useRef<HTMLFormElement>(null);
@@ -535,6 +565,19 @@ function BandsDialog({
         });
       }
     }
+    if (rentRate.trim() !== '') {
+      const percent = readPercent(rentRate);
+      const cap = rentCap.trim() === '' ? null : readAmount(rentCap);
+      if ('problem' in percent) found.rent = percent.problem;
+      else if (cap !== null && 'problem' in cap) found.rentCap = cap.problem;
+      else {
+        list.push({
+          kind: 'rent_paid',
+          rateBp: Number(percent.value),
+          capKobo: cap === null ? null : cap.kobo.toString(),
+        });
+      }
+    }
     setProblems(found);
     if (Object.keys(found).length > 0) {
       requestAnimationFrame(() =>
@@ -570,6 +613,18 @@ function BandsDialog({
         onKeyDown={enterSaves}
       >
         <p>Enter the bands the school&rsquo;s tax adviser confirms, on yearly income.</p>
+        {canFillIn && (
+          <div className="row">
+            <Button onClick={fillIn}>Fill in the Nigeria Tax Act 2025 figures</Button>
+          </div>
+        )}
+        {filledIn && (
+          <p role="status">
+            Filled in with the Nigeria Tax Act 2025 figures, in force from 1 January 2026: the bands
+            and the rent relief. Tick the staff pension below too: the law takes it off before tax.
+            Check them with the school&rsquo;s tax adviser, then save.
+          </p>
+        )}
         <Input
           label="From"
           type="date"
@@ -675,6 +730,25 @@ function BandsDialog({
               value={shareCap}
               error={problems.cap}
               onChange={(event) => setShareCap(event.target.value)}
+              autoComplete="off"
+            />
+          )}
+          <Input
+            label="Rent relief (% of the yearly rent each person pays, optional)"
+            help="Each person's rent is entered with their pay, on the Staff page."
+            inputMode="decimal"
+            value={rentRate}
+            error={problems.rent}
+            onChange={(event) => setRentRate(event.target.value)}
+            autoComplete="off"
+          />
+          {rentRate.trim() !== '' && (
+            <Input
+              label="Rent relief at most (₦ a year, optional)"
+              inputMode="decimal"
+              value={rentCap}
+              error={problems.rentCap}
+              onChange={(event) => setRentCap(event.target.value)}
               autoComplete="off"
             />
           )}

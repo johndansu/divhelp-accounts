@@ -1,5 +1,5 @@
 import { canStart, formatNaira, kobo } from '@divhelp/shared';
-import { FileSpreadsheet, Printer, UserPlus } from 'lucide-react';
+import { FileSpreadsheet, ListChecks, Printer, UserPlus } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import type { LocalData } from '../local/browser.js';
@@ -96,6 +96,12 @@ function Home({ local }: { local: LocalData }) {
         <h1>Students</h1>
         {canStart(role, 'student.add') && (
           <div className="row">
+            {canStart(role, 'student.optional_items') && (
+              <Link to="/students/optional-items" className="btn btn--quiet">
+                <ListChecks className="icon" strokeWidth={1.5} aria-hidden />
+                Sign up for an optional item
+              </Link>
+            )}
             <Link to="/students/from-sheet" className="btn btn--quiet">
               <FileSpreadsheet className="icon" strokeWidth={1.5} aria-hidden />
               Add from a sheet

@@ -1,6 +1,7 @@
 import {
   billInputFor,
   buildBill,
+  carryOnSignUps,
   discountsForTerm,
   formatBillNo,
   postedLines,
@@ -10,6 +11,7 @@ import {
   type BillSources,
   type FeeItemKind,
   type PostedLine,
+  type SignUp,
   type Promotion,
   type TermName,
 } from '@divhelp/accounting';
@@ -54,6 +56,14 @@ export interface TermPlan {
   /** Pupils moving up into another school get its next numbers (John, 7 Dec 2026). */
   readonly newNumbers: readonly { studentId: string; from: string; to: string }[];
   readonly bills: readonly PlannedBill[];
+  /** Sign-ups copied from the closing term (rules §4, John, 1 Jan 2027). */
+  readonly carried: readonly SignUp[];
+  /** Sign-ups that would carry on, but the new class has no amount for the item. */
+  readonly notCarried: readonly (SignUp & {
+    readonly name: string;
+    readonly className: string;
+    readonly itemName: string;
+  })[];
   readonly existing: { readonly count: number; readonly totalKobo: bigint };
   readonly classesWithoutFees: readonly string[];
   readonly byClass: readonly {
@@ -184,7 +194,8 @@ export async function planTermStart(source: ReportSource, termId: string): Promi
         a.admissionNo.localeCompare(b.admissionNo),
     );
 
-  const sources = await sourcesFor(source, termId, termRank, pupils);
+  const signUps = await carriedSignUps(source, termId, closes?.id ?? null, pupils);
+  const sources = await sourcesFor(source, termId, termRank, pupils, signUps.carried);
   let sequence =
     billed.reduce((high, item) => {
       const match = /(\d+)$/.exec(text(item.bill_no));
@@ -221,6 +232,16 @@ export async function planTermStart(source: ReportSource, termId: string): Promi
     promotions,
     newNumbers,
     bills,
+    carried: signUps.carried,
+    notCarried: signUps.notCarried.map((item) => {
+      const pupil = pupils.find((one) => one.studentId === item.studentId)!;
+      return {
+        ...item,
+        name: pupil.name,
+        className: nameOf.get(pupil.classId) ?? pupil.classId,
+        itemName: signUps.itemNames.get(item.feeItemId) ?? item.feeItemId,
+      };
+    }),
     existing: { count: billed.length, totalKobo: existingTotal },
     classesWithoutFees,
     byClass: [...byClass]
@@ -269,12 +290,65 @@ async function numbersFor(
   });
 }
 
+/**
+ * Rules §4 and §9 step 4: the closing term's sign-ups that go on to the new term. Read in the
+ * order they were made, so the PC and the server list them the same way.
+ */
+async function carriedSignUps(
+  source: ReportSource,
+  termId: string,
+  closingTermId: string | null,
+  pupils: readonly { studentId: string; classId: string }[],
+) {
+  if (closingTermId === null || pupils.length === 0) {
+    return { carried: [], notCarried: [], itemNames: new Map<string, string>() };
+  }
+  const [items, schedule, closing, already] = await Promise.all([
+    source.all(`SELECT id, name, kind, is_active, carries_on FROM fee_items`),
+    source.all(`SELECT class_id, fee_item_id, amount_kobo FROM fee_schedules WHERE term_id = ?`, [
+      termId,
+    ]),
+    source.all(
+      `SELECT student_id, fee_item_id FROM student_optional_items
+        WHERE term_id = ? AND removed_at IS NULL ORDER BY id`,
+      [closingTermId],
+    ),
+    source.all(
+      `SELECT student_id, fee_item_id FROM student_optional_items
+        WHERE term_id = ? AND removed_at IS NULL`,
+      [termId],
+    ),
+  ]);
+  const signUp = (row: Record<string, unknown>): SignUp => ({
+    studentId: text(row.student_id),
+    feeItemId: text(row.fee_item_id),
+  });
+  const result = carryOnSignUps({
+    signUps: closing.map(signUp),
+    feeItems: items.map((item) => ({
+      id: text(item.id),
+      kind: text(item.kind) as FeeItemKind,
+      isActive: flag(item.is_active),
+      carriesOn: flag(item.carries_on),
+    })),
+    pupils,
+    schedule: schedule.map((row) => ({
+      classId: text(row.class_id),
+      feeItemId: text(row.fee_item_id),
+      amountKobo: big(row.amount_kobo),
+    })),
+    already: already.map(signUp),
+  });
+  return { ...result, itemNames: new Map(items.map((item) => [text(item.id), text(item.name)])) };
+}
+
 /** What each new bill is built from: the class's amounts, sign-ups, discounts, balance. */
 async function sourcesFor(
   source: ReportSource,
   termId: string,
   termRank: ReadonlyMap<string, number>,
   pupils: readonly { studentId: string; classId: string }[],
+  carried: readonly SignUp[],
 ): Promise<Map<string, BillSources>> {
   if (pupils.length === 0) return new Map();
   const [items, schedule, optional, given, entries] = await Promise.all([
@@ -282,9 +356,11 @@ async function sourcesFor(
     source.all(`SELECT class_id, fee_item_id, amount_kobo FROM fee_schedules WHERE term_id = ?`, [
       termId,
     ]),
-    source.all(`SELECT student_id, fee_item_id FROM student_optional_items WHERE term_id = ?`, [
-      termId,
-    ]),
+    source.all(
+      `SELECT student_id, fee_item_id FROM student_optional_items
+        WHERE term_id = ? AND removed_at IS NULL`,
+      [termId],
+    ),
     source.all(
       `SELECT sd.student_id, sd.term_id, sd.ends_on_term_id, sd.fee_item_id, sd.split_method,
               sd.value, dt.id AS discount_type_id, dt.name, dt.value_kind, dt.default_value,
@@ -304,7 +380,16 @@ async function sourcesFor(
       discountable: flag(item.discountable),
     }));
   const scheduleOf = group(schedule, (item) => text(item.class_id));
-  const optionalOf = group(optional, (item) => text(item.student_id));
+  const optionalOf = group(
+    [
+      ...optional.map((item) => ({
+        studentId: text(item.student_id),
+        feeItemId: text(item.fee_item_id),
+      })),
+      ...carried,
+    ],
+    (item) => item.studentId,
+  );
   const givenOf = group(given, (item) => text(item.student_id));
   const balanceOf = new Map<string, bigint>();
   for (const entry of entries) {
@@ -320,9 +405,7 @@ async function sourcesFor(
           feeItemId: text(item.fee_item_id),
           amountKobo: big(item.amount_kobo),
         })),
-        optionalItemIds: (optionalOf.get(pupil.studentId) ?? []).map((item) =>
-          text(item.fee_item_id),
-        ),
+        optionalItemIds: (optionalOf.get(pupil.studentId) ?? []).map((item) => item.feeItemId),
         discounts: discountsForTerm(
           (givenOf.get(pupil.studentId) ?? []).map((item) => ({
             termId: textOrNull(item.term_id),
@@ -361,6 +444,7 @@ export function planFingerprint(plan: TermPlan): string {
   for (const move of plan.promotions) {
     parts.push(`m:${move.studentId}:${move.toClassId ?? '-'}:${move.graduates ? 1 : 0}`);
   }
+  for (const item of plan.carried) parts.push(`c:${item.studentId}:${item.feeItemId}`);
   for (const item of plan.bills) {
     parts.push(
       `b:${item.studentId}:${item.classId}:${item.billNo}:${item.bill.broughtForwardKobo}:${item.bill.netKobo}`,
@@ -398,6 +482,14 @@ export function presentPlan(plan: TermPlan) {
             },
     },
     classesWithoutFees: plan.classesWithoutFees,
+    signUps: {
+      carried: plan.carried.length,
+      notCarried: plan.notCarried.map((item) => ({
+        name: item.name,
+        className: item.className,
+        itemName: item.itemName,
+      })),
+    },
     byClass: plan.byClass.map((row) => ({ ...row, totalKobo: row.totalKobo.toString() })),
     alreadyBilled: plan.existing.count,
     billCount: plan.billCount,

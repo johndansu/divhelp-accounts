@@ -51,6 +51,9 @@ export const users = pgTable(
     lastLoginAt: stamp('last_login_at'),
     mfaEnabled: boolean('mfa_enabled').notNull().default(false),
     passwordHash: text('password_hash'),
+    // True while the password is a temporary one an Admin passed on: the next sign-in asks for
+    // a new one before anything else, so the temporary one works once (John, 1 Jan 2027).
+    mustChangePassword: boolean('must_change_password').notNull().default(false),
     // Set while the authenticator app is being added, then kept once mfa_enabled is true.
     totpSecret: text('totp_secret'),
     // The 30-second step of the last code taken, so a code works once (security review S6).

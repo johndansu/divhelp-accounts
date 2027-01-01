@@ -64,7 +64,7 @@ describe('accountants', () => {
     expect(me.body).toMatchObject({
       user: { fullName: 'Chiamaka Accountant', role: 'accountant' },
       device: { name: 'Office PC A', receiptPrefix: 'A', officePc: true },
-      lockAfterMinutes: 15,
+      lockAfterMinutes: 60,
     });
   });
 
@@ -248,12 +248,14 @@ describe('the Proprietor and Admins, once codes are switched on', () => {
     await waiting(person, phone);
     expect((await phone.post('/auth/code', { code: nextCode(person) })).status).toBe(200);
 
-    // A password reset forgets every remembered device.
+    // A password reset forgets every remembered device. The new password comes first.
     const reset = await manager.post(`/users/${person.id}/reset-password`, {});
     expect(reset.status).toBe(200);
+    const temporary = { email: person.email, password: reset.body.temporaryPassword };
+    expect((await phone.post('/auth/sign-in', temporary)).body).toEqual({ stage: 'new_password' });
     const fresh = await phone.post('/auth/sign-in', {
-      email: person.email,
-      password: reset.body.temporaryPassword,
+      ...temporary,
+      newPassword: 'a phrase of my own',
     });
     expect(fresh.body).toEqual({ stage: 'awaiting_code', needsAuthenticatorSetup: false });
   });
@@ -421,6 +423,117 @@ describe('the audit log', () => {
   });
 });
 
+describe('a temporary password (John, 1 Jan 2027)', () => {
+  async function newLogin(role: 'accountant' | 'admin', name: string) {
+    const office = browser();
+    await signIn(office, admin);
+    const created = await office.post('/users', {
+      fullName: name,
+      email: `${name.toLowerCase().replace(' ', '.')}@example.com`,
+      role,
+    });
+    expect(created.status).toBe(201);
+    return {
+      office,
+      id: created.body.id as string,
+      email: `${name.toLowerCase().replace(' ', '.')}@example.com`,
+      password: created.body.temporaryPassword as string,
+    };
+  }
+
+  it('asks for a new password before any session starts', async () => {
+    const login = await newLogin('admin', 'Tolu Admin');
+    const phone = browser();
+    const temporary = { email: login.email, password: login.password };
+    expect(await phone.post('/auth/sign-in', temporary)).toEqual({
+      status: 200,
+      body: { stage: 'new_password' },
+    });
+    expect((await phone.get('/auth/me')).status).toBe(401);
+    expect((await phone.get('/users')).status).toBe(401);
+  });
+
+  it('refuses the temporary password itself, or one too short, and keeps it working', async () => {
+    const login = await newLogin('admin', 'Kunle Admin');
+    const phone = browser();
+    const temporary = { email: login.email, password: login.password };
+    const same = await phone.post('/auth/sign-in', { ...temporary, newPassword: login.password });
+    expect(same.status).toBe(400);
+    expect(same.body.message).toMatch(/not the temporary one/);
+    expect((await phone.post('/auth/sign-in', { ...temporary, newPassword: 'short' })).status).toBe(
+      400,
+    );
+    expect((await phone.get('/auth/me')).status).toBe(401);
+    expect((await phone.post('/auth/sign-in', temporary)).body).toEqual({
+      stage: 'new_password',
+    });
+  });
+
+  it('works once: the new password signs in, and the temporary one stops working', async () => {
+    const login = await newLogin('accountant', 'Ada Accountant');
+    const pc = browser();
+    await registerOfficePc(database, pc, admin, 'N');
+    const temporary = { email: login.email, password: login.password };
+    const first = await pc.post('/auth/sign-in', { ...temporary, newPassword: 'bursary phrase 1' });
+    expect(first).toEqual({
+      status: 200,
+      body: { stage: 'active', needsAuthenticatorSetup: false },
+    });
+    expect((await pc.get('/auth/me')).status).toBe(200);
+
+    const later = browser();
+    await registerOfficePc(database, later, admin, 'O');
+    expect((await later.post('/auth/sign-in', temporary)).status).toBe(401);
+    expect(
+      (await later.post('/auth/sign-in', { email: login.email, password: 'bursary phrase 1' }))
+        .body,
+    ).toEqual({ stage: 'active', needsAuthenticatorSetup: false });
+
+    const audit = await auditRows(login.id);
+    expect(audit).toContainEqual({
+      action: 'update_setup',
+      after: { password: 'changed', at: 'first_sign_in' },
+    });
+    const written = JSON.stringify(audit);
+    expect(written).not.toContain(login.password);
+    expect(written).not.toContain('bursary phrase 1');
+  });
+
+  it('is asked about only after the PC check, so an accountant elsewhere is simply refused', async () => {
+    const login = await newLogin('accountant', 'Bisi Accountant');
+    const reply = await browser().post('/auth/sign-in', {
+      email: login.email,
+      password: login.password,
+      newPassword: 'not on an office PC',
+    });
+    expect(reply.status).toBe(403);
+    const { rows } = await database.owner.query<{ must_change_password: boolean }>(
+      'SELECT must_change_password FROM users WHERE id = $1',
+      [login.id],
+    );
+    expect(rows[0]?.must_change_password).toBe(true);
+  });
+
+  it('comes back with a password reset', async () => {
+    const login = await newLogin('admin', 'Femi Admin');
+    const phone = browser();
+    await phone.post('/auth/sign-in', {
+      email: login.email,
+      password: login.password,
+      newPassword: 'femi first phrase',
+    });
+    const reset = await login.office.post(`/users/${login.id}/reset-password`, {});
+    const temporary = { email: login.email, password: reset.body.temporaryPassword as string };
+    expect((await phone.post('/auth/sign-in', temporary)).body).toEqual({
+      stage: 'new_password',
+    });
+    expect(
+      (await phone.post('/auth/sign-in', { email: login.email, password: 'femi first phrase' }))
+        .status,
+    ).toBe(401);
+  });
+});
+
 describe('Admins managing people and PCs', () => {
   it('create a login with a temporary password the person can use', async () => {
     const office = browser();
@@ -439,7 +552,7 @@ describe('Admins managing people and PCs', () => {
       email: 'ibrahim.musa@example.com',
       password: created.body.temporaryPassword,
     });
-    expect(reply.status).toBe(200);
+    expect(reply).toEqual({ status: 200, body: { stage: 'new_password' } });
 
     const list = await office.get('/users');
     const fields = new Set<string>(list.body.flatMap((user: object) => Object.keys(user)));

@@ -268,6 +268,59 @@ describe('starting a month offline (rules §11)', () => {
   });
 });
 
+describe('rent relief on this PC (John, 1 Jan 2027)', () => {
+  it("works PAYE from the person's yearly rent, as the server does", async () => {
+    server.pages.push({
+      tables: [
+        {
+          name: 'tax_band_tables',
+          rows: [
+            serverRow('tax_band_tables', {
+              id: TABLE,
+              name: 'PAYE',
+              effective_from: '2026-01-01',
+              bands: BANDS,
+              reliefs: JSON.stringify([
+                { kind: 'deduction', component_id: PENSION },
+                { kind: 'rent_paid', rate_bp: 2000, cap_kobo: String(500_000n * N) },
+              ]),
+            }),
+          ],
+        },
+        {
+          name: 'staff_rents',
+          rows: [
+            serverRow('staff_rents', {
+              id: id(200),
+              staff_id: NGOZI,
+              yearly_rent_kobo: String(1_200_000n * N),
+              effective_from_month: '2026-01-01',
+            }),
+            // From a later month: not yet in force in October.
+            serverRow('staff_rents', {
+              id: id(201),
+              staff_id: NGOZI,
+              yearly_rent_kobo: '0',
+              effective_from_month: '2026-12-01',
+            }),
+          ],
+        },
+      ],
+      removed: [],
+      cursor: 'c3',
+      more: false,
+    });
+    await engine.syncNow();
+    server.offline = true;
+    const { runId } = await startPayroll(db, ada, clock);
+    // (2,539,200 − 240,000 rent relief − 1,000,000) × 10% = 129,920 a year.
+    expect((await deductions(runId)).PAYE).toBe(1_082_667n);
+    const people = await staffList(db, '2026-10-01');
+    expect(people.map((person) => person.yearlyRentKobo)).toEqual([1_200_000n * N, 0n]);
+    expect((await staffList(db, '2026-12-01'))[0]!.yearlyRentKobo).toBe(0n);
+  });
+});
+
 describe('adjusting one payslip for this month', () => {
   it('leaves a deduction off, changes it again in place, and goes back to usual pay', async () => {
     server.offline = true;

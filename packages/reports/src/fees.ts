@@ -184,8 +184,12 @@ export async function termFees(source: ReportSource, params: ReportParams): Prom
   const [bills, lines, ledgers, priority, classes, feeItems] = await Promise.all([
     source.all(`SELECT id, student_id, class_id, net_kobo FROM bills WHERE term_id = ?`, [term.id]),
     source.all(
+      // A line reversed in the bill's own term is off the bill (an optional item removed).
       `SELECT bl.fee_item_id, bl.line_kind, bl.amount_kobo, b.class_id
-         FROM bill_lines bl JOIN bills b ON b.id = bl.bill_id WHERE b.term_id = ?`,
+         FROM bill_lines bl JOIN bills b ON b.id = bl.bill_id
+        WHERE b.term_id = ?
+          AND NOT EXISTS (SELECT 1 FROM ledger_entries r
+                           WHERE r.reverses_entry_id = bl.ledger_entry_id AND r.term_id = b.term_id)`,
       [term.id],
     ),
     ledgerByStudent(source),

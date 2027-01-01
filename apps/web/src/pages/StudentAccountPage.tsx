@@ -26,6 +26,7 @@ import {
   ApplyDiscountDialog,
   NoBillYet,
   OptionalItemDialog,
+  RemoveOptionalItemDialog,
   WaitingRequests,
   WithdrawDialog,
 } from './BillChanges.js';
@@ -44,7 +45,7 @@ interface Loaded {
   readonly hasBill: boolean;
 }
 
-type Change = 'discount' | 'optional' | 'sell' | 'withdraw';
+type Change = 'discount' | 'optional' | 'remove_optional' | 'sell' | 'withdraw';
 
 export function OfficeOnly({ title, what }: { title: string; what?: string }) {
   return (
@@ -164,6 +165,7 @@ function AccountView({ local, paying }: { local: LocalData; paying: boolean }) {
   const changes = {
     discount: active && canStart(role, 'discount.apply_small'),
     optional: active && canStart(role, 'student.optional_items'),
+    remove_optional: active && canStart(role, 'student.optional_item_remove'),
     sell: active && canStart(role, 'stock.sell'),
     withdraw: account.status === 'active' && canStart(role, 'student.withdraw'),
   };
@@ -358,6 +360,15 @@ function AccountView({ local, paying }: { local: LocalData; paying: boolean }) {
           onSaved={saved}
         />
       )}
+      {change === 'remove_optional' && (
+        <RemoveOptionalItemDialog
+          local={local}
+          studentId={account.id}
+          studentName={account.name}
+          onClose={() => setChange(null)}
+          onSaved={saved}
+        />
+      )}
       {change === 'sell' && (
         <SellStockDialog
           local={local}
@@ -424,6 +435,7 @@ const COMING_SOON = ['Move credit', 'Request refund'] as const;
 const CHANGES: readonly { change: Change; label: string }[] = [
   { change: 'discount', label: 'Apply discount' },
   { change: 'optional', label: 'Sign up for optional item' },
+  { change: 'remove_optional', label: 'Remove optional item' },
   { change: 'sell', label: 'Sell stock item' },
 ];
 

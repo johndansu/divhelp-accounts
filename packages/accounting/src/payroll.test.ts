@@ -213,6 +213,108 @@ describe('payeMonthly', () => {
     expect(result).toBe(1_764_500n);
   });
 
+  describe('rent relief (Nigeria Tax Act 2025, John 1 Jan 2027)', () => {
+    // The 2026 bands, as the PAYE setup fills them in: cumulative yearly limits.
+    const bands2026 = [
+      { upToKobo: 800_000n * N, rateBp: 0n },
+      { upToKobo: 3_000_000n * N, rateBp: 1_500n },
+      { upToKobo: 12_000_000n * N, rateBp: 1_800n },
+      { upToKobo: 25_000_000n * N, rateBp: 2_100n },
+      { upToKobo: 50_000_000n * N, rateBp: 2_300n },
+      { upToKobo: null, rateBp: 2_500n },
+    ];
+    const table: TaxTable = {
+      bands: bands2026,
+      reliefs: [
+        { kind: 'deduction', componentId: 'pension' },
+        { kind: 'rent_paid', rateBp: 2_000n, capKobo: 500_000n * N },
+      ],
+    };
+    // Worked example E's pay: ₦230,000 a month, pension ₦18,400.
+    const paye = (yearlyRentKobo?: bigint) =>
+      payeMonthly({
+        monthlyTaxableKobo: 230_000n * N,
+        monthlyGrossKobo: 230_000n * N,
+        deductionsKobo: new Map([['pension', 18_400n * N]]),
+        yearlyRentKobo,
+        table,
+      });
+
+    it('with no rent, takes nothing off for it', () => {
+      // 2,760,000 − 220,800 pension = 2,539,200. (2,539,200 − 800,000) × 15% = 260,880 a year.
+      expect(paye()).toBe(21_740n * N);
+      expect(paye(0n)).toBe(21_740n * N);
+    });
+
+    it('takes 20% of the yearly rent off before the bands', () => {
+      // Rent ₦1,200,000: relief 240,000. 2,539,200 − 240,000 = 2,299,200.
+      // (2,299,200 − 800,000) × 15% = 224,880 a year, 18,740 a month.
+      expect(paye(1_200_000n * N)).toBe(18_740n * N);
+    });
+
+    it('takes at most ₦500,000, however high the rent', () => {
+      // Rent ₦3,000,000: 20% is 600,000, capped at 500,000. 2,039,200 taxable.
+      // (2,039,200 − 800,000) × 15% = 185,880 a year, 15,490 a month.
+      expect(paye(3_000_000n * N)).toBe(15_490n * N);
+      expect(paye(2_500_000n * N)).toBe(15_490n * N);
+    });
+
+    it('rounds once, from a rent that leaves a fraction of a kobo', () => {
+      // Rent ₦1,000,000.05: relief 200,000.01. Taxable 2,339,199.99; tax 230,879.9985 a year,
+      // 19,239.99987... a month, which rounds to 19,240.00.
+      expect(paye(100_000_005n)).toBe(1_924_000n);
+    });
+
+    it('works across the higher bands', () => {
+      // ₦1,250,000 a month, no pension or rent: 15,000,000 a year.
+      // 0 + 2,200,000 × 15% + 9,000,000 × 18% + 3,000,000 × 21% = 2,580,000 a year.
+      expect(
+        payeMonthly({
+          monthlyTaxableKobo: 1_250_000n * N,
+          monthlyGrossKobo: 1_250_000n * N,
+          deductionsKobo: new Map(),
+          table: { bands: bands2026, reliefs: [] },
+        }),
+      ).toBe(215_000n * N);
+    });
+
+    it('has no cap when the table sets none, and refuses a negative rent', () => {
+      const uncapped: TaxTable = {
+        bands: bands2026,
+        reliefs: [{ kind: 'rent_paid', rateBp: 2_000n, capKobo: null }],
+      };
+      // 2,760,000 − 600,000 = 2,160,000. (2,160,000 − 800,000) × 15% = 204,000 a year.
+      expect(
+        payeMonthly({
+          monthlyTaxableKobo: 230_000n * N,
+          monthlyGrossKobo: 230_000n * N,
+          deductionsKobo: new Map(),
+          yearlyRentKobo: 3_000_000n * N,
+          table: uncapped,
+        }),
+      ).toBe(17_000n * N);
+      expect(() => paye(-1n)).toThrow(RangeError);
+    });
+
+    it("reaches the payslip from the person's yearly rent", () => {
+      const slip = computePayslip({
+        month: '2026-02',
+        employedOn: '2020-01-06',
+        leftOn: null,
+        earnings,
+        deductions: [
+          pension,
+          { kind: 'band_table', componentId: 'paye', name: 'PAYE', appliesTo: PAY_PARTS, table },
+        ],
+        employerContributions: [],
+        yearlyRentKobo: 1_200_000n * N,
+      });
+      expect(slip.deductions.find((line) => line.componentId === 'paye')?.amountKobo).toBe(
+        18_740n * N,
+      );
+    });
+  });
+
   it('never goes below zero when reliefs are larger than pay', () => {
     expect(
       payeMonthly({

@@ -8,12 +8,13 @@ import {
   type Bill,
   type BillSources,
   type DiscountInput,
+  type PostedBillLine,
   type PostedLine,
   type TermName,
   broughtForward as carriedInto,
 } from '@divhelp/accounting';
 import { newId } from '@divhelp/shared';
-import { and, asc, eq, sql } from 'drizzle-orm';
+import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import type { Tx } from '../db/database.js';
 import {
   academicSessions,
@@ -162,6 +163,7 @@ export async function billSources(
         and(
           eq(studentOptionalItems.studentId, input.studentId),
           eq(studentOptionalItems.termId, input.termId),
+          isNull(studentOptionalItems.removedAt),
         ),
       ),
     discountsOnTerm(tx, input.studentId, input.termId),
@@ -180,6 +182,8 @@ export interface SavedBill {
   readonly id: string;
   readonly classId: string;
   readonly bill: Bill;
+  /** Its lines with their ledger entries, for a change that reverses some (rules §4). */
+  readonly posted: readonly PostedBillLine[];
 }
 
 /** The student's bill for the term as it was posted, read back for a change (rules §4). */
@@ -202,9 +206,13 @@ export async function savedBill(
       description: billLines.description,
       amountKobo: billLines.amountKobo,
       discountTypeId: billLines.discountTypeId,
+      ledgerEntryId: billLines.ledgerEntryId,
       kind: feeItems.kind,
       priority: feeItems.priority,
       discountable: feeItems.discountable,
+      // Reversed in the bill's own term: off the bill (an optional item removed, rules §4).
+      reversed: sql<boolean>`EXISTS (SELECT 1 FROM ${ledgerEntries} r
+        WHERE r.reverses_entry_id = ${billLines.ledgerEntryId} AND r.term_id = ${termId})`,
     })
     .from(billLines)
     .innerJoin(feeItems, eq(feeItems.id, billLines.feeItemId))
@@ -222,6 +230,20 @@ export async function savedBill(
   return {
     id: row.id,
     classId: row.classId,
+    posted: lines.flatMap((line) =>
+      line.ledgerEntryId === null
+        ? []
+        : [
+            {
+              ledgerEntryId: line.ledgerEntryId,
+              lineKind: line.lineKind,
+              feeItemId: line.feeItemId,
+              discountTypeId: line.discountTypeId,
+              amountKobo: line.amountKobo,
+              reversed: line.reversed,
+            },
+          ],
+    ),
     bill: readSavedBill({
       lines,
       given: given.map(discountInput),

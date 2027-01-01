@@ -74,7 +74,7 @@ describe('who may use it', () => {
 });
 
 describe('an Admin', () => {
-  it('sees the letterhead and both schools', async () => {
+  it('sees the letterhead, both schools and the lock times: 1 hour on office PCs, 30 minutes elsewhere', async () => {
     const reply = await as(admin).get('/school/setup');
     expect(reply.status).toBe(200);
     expect(reply.body.schools.map((school: { name: string }) => school.name)).toEqual([
@@ -82,6 +82,17 @@ describe('an Admin', () => {
       'Div-Help Schools',
     ]);
     expect(typeof reply.body.letterhead.schoolName).toBe('string');
+    expect(reply.body.letterhead).not.toHaveProperty('officePcMinutes');
+    expect(reply.body.lock).toEqual({ officePcMinutes: 60, otherMinutes: 30 });
+    expect(reply.body.lockCanChange).toBe(true);
+  });
+
+  it('sees lock times an Admin changed', async () => {
+    const change = { officePcMinutes: 90, otherMinutes: 20 };
+    expect((await as(admin).put('/settings/session-lock', change)).status).toBe(200);
+    expect((await as(admin).get('/school/setup')).body.lock).toEqual(change);
+    const back = { officePcMinutes: 60, otherMinutes: 30 };
+    expect((await as(admin).put('/settings/session-lock', back)).status).toBe(200);
   });
 
   it('saves the letterhead: empty boxes as nothing, the email in small letters, and logs it', async () => {
@@ -165,10 +176,14 @@ describe('an Admin', () => {
     await database.owner.query('ALTER TABLE school_settings DISABLE TRIGGER USER');
     await database.owner.query('DELETE FROM school_settings');
     await database.owner.query('ALTER TABLE school_settings ENABLE TRIGGER USER');
+    const before = await as(admin).get('/school/setup');
+    expect(before.body.lock).toEqual({ officePcMinutes: 60, otherMinutes: 30 });
+    expect(before.body.lockCanChange).toBe(false);
     const reply = await as(admin).put('/school/letterhead', LETTERHEAD);
     expect(reply.status).toBe(200);
     expect(await query('SELECT school_name, lock_office_pc_minutes FROM school_settings')).toEqual([
-      { school_name: 'Div-Help Schools and College', lock_office_pc_minutes: 15 },
+      { school_name: 'Div-Help Schools and College', lock_office_pc_minutes: 60 },
     ]);
+    expect((await as(admin).get('/school/setup')).body.lockCanChange).toBe(true);
   });
 });

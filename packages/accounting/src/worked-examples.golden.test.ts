@@ -1,4 +1,4 @@
-// Worked examples A to G from docs/01-accounting-rules.md. These must match to the kobo
+// Worked examples A to H from docs/01-accounting-rules.md. These must match to the kobo
 // (CLAUDE.md rule 8). They go through the package's public entry point, as the app will.
 import { describe, expect, it } from 'vitest';
 import {
@@ -14,6 +14,8 @@ import {
   monthlyDepreciation,
   netBookValue,
   receiveStock,
+  removalPostings,
+  removeLine,
   sellToStudent,
   stockValue,
   averageCostKobo,
@@ -267,5 +269,87 @@ describe('Worked example G: a generator', () => {
       nbvKobo: naira(3_675_000n),
       gainLossKobo: -naira(175_000n),
     });
+  });
+});
+
+describe('Worked example H: removing the bus', () => {
+  // Example A's student, with 10% off the whole bill split by size instead of the sibling discount.
+  const bill = buildBill({
+    compulsory: [
+      feeLine('tuition', 120_000n, 1),
+      feeLine('levy', 15_000n, 2),
+      feeLine('books', 25_000n, 3),
+    ],
+    optional: [feeLine('bus', 30_000n, 5, 'optional')],
+    oneOff: [],
+    discounts: [
+      {
+        discountTypeId: 'whole',
+        description: '10% off',
+        valueKind: 'percent',
+        value: 1_000n,
+        scope: { kind: 'bill', split: 'by_size' },
+      },
+    ],
+    broughtForwardKobo: 0n,
+  });
+
+  it('before: gross ₦190,000, discount ₦19,000 with ₦3,000 on the bus, net ₦171,000', () => {
+    expect(bill.grossKobo).toBe(naira(190_000n));
+    expect(bill.discountKobo).toBe(naira(19_000n));
+    expect(bill.discounts[0]?.shares.find((s) => s.feeItemId === 'bus')?.amountKobo).toBe(
+      naira(3_000n),
+    );
+    expect(bill.netKobo).toBe(naira(171_000n));
+  });
+
+  it('after: discount ₦16,000, net ₦144,000; bus −₦30,000 and +₦3,000 back; credit ₦27,000', () => {
+    const removal = removeLine(bill, 'bus');
+    expect(removal.bill.grossKobo).toBe(naira(160_000n));
+    expect(removal.bill.discountKobo).toBe(naira(16_000n));
+    expect(removal.bill.netKobo).toBe(naira(144_000n));
+
+    const lines = billEntries(bill, { termId: 't1', postedOn: '2026-09-14' }).map((entry, i) => ({
+      ledgerEntryId: `e${i}`,
+      lineKind: entry.entryType as 'charge' | 'discount',
+      feeItemId: entry.feeItemId as string,
+      discountTypeId: entry.discountTypeId ?? null,
+      amountKobo: entry.amountKobo < 0n ? -entry.amountKobo : entry.amountKobo,
+      reversed: false,
+    }));
+    const posted = removalPostings(removal, lines);
+    const busCharge = lines.find((l) => l.lineKind === 'charge' && l.feeItemId === 'bus');
+    const busDiscount = lines.find((l) => l.lineKind === 'discount' && l.feeItemId === 'bus');
+    expect(posted.reversals).toEqual([
+      { reversesEntryId: busCharge?.ledgerEntryId, amountKobo: -naira(30_000n) },
+      { reversesEntryId: busDiscount?.ledgerEntryId, amountKobo: naira(3_000n) },
+    ]);
+    expect(posted.lines).toEqual([]);
+    const change = posted.reversals.reduce((sum, r) => sum + r.amountKobo, 0n);
+    expect(change).toBe(-naira(27_000n));
+
+    // All ₦171,000 was paid, so the student is ₦27,000 in credit.
+    const ledger: LedgerEntry[] = [
+      ...billEntries(bill, { termId: 't1', postedOn: '2026-09-14' }).map((entry, i) => ({
+        ...entry,
+        id: `e${i}`,
+      })),
+      {
+        id: 'p1',
+        termId: 't1',
+        entryType: 'payment',
+        amountKobo: -naira(171_000n),
+        postedOn: '2026-09-15',
+      },
+      ...posted.reversals.map((r, i) => ({
+        id: `r${i}`,
+        termId: 't1',
+        entryType: 'reversal' as const,
+        amountKobo: r.amountKobo,
+        postedOn: '2026-10-01',
+        reversesEntryId: r.reversesEntryId,
+      })),
+    ];
+    expect(ledgerBalance(ledger)).toBe(-naira(27_000n));
   });
 });

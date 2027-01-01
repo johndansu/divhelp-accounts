@@ -4,11 +4,14 @@ import {
   canChangeBill,
   discountNeedsApproval,
   extendBill,
+  removalPostings,
+  removeLine,
   type Bill,
   type DiscountInput,
+  type RemovalPostings,
 } from '@divhelp/accounting';
 import type { Role } from '@divhelp/shared';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import type { Tx } from '../db/database.js';
 import {
   discountTypes,
@@ -223,6 +226,7 @@ export async function checkOptionalItem(
         eq(studentOptionalItems.studentId, input.studentId),
         eq(studentOptionalItems.feeItemId, input.feeItemId),
         eq(studentOptionalItems.termId, input.termId),
+        isNull(studentOptionalItems.removedAt),
       ),
     );
   if (signedUp !== undefined) {
@@ -263,6 +267,66 @@ export async function checkOptionalItem(
     saved,
     after: extension.bill,
     lines: linesFor(extension.addedCharges, extension.addedDiscounts),
+  };
+}
+
+export interface RemovalCheck {
+  readonly signUp: typeof studentOptionalItems.$inferSelect;
+  readonly term: TermInfo;
+  readonly itemName: string;
+  readonly studentName: string;
+  readonly saved: SavedBill | null;
+  /** The bill without the item; null when there is no bill yet or the item is not on it. */
+  readonly after: Bill | null;
+  readonly postings: RemovalPostings;
+  /** What comes off what the student owes (a positive amount), ₦0 before the bill. */
+  readonly offKobo: bigint;
+}
+
+/**
+ * Rules §4, removing a sign-up (John, 1 Jan 2027): only a standing sign-up in the open term.
+ * Works out the bill as if the student had never signed up, and what to post to get there.
+ */
+export async function checkRemoval(tx: Tx, signUpId: string): Promise<RemovalCheck> {
+  const [signUp] = await tx
+    .select()
+    .from(studentOptionalItems)
+    .where(eq(studentOptionalItems.id, signUpId));
+  if (signUp === undefined) throw new Refusal('This sign-up is not on the server yet. Sync first.');
+  await lockStudent(tx, signUp.studentId);
+  if (signUp.removedAt !== null) throw new Refusal('This sign-up was already removed.');
+  const term = await termInfo(tx, signUp.termId);
+  if (term === null || term.status !== 'open') {
+    throw new Refusal(
+      'A sign-up is removed only in the open term. A charge in a closed term is fixed with a reversal.',
+    );
+  }
+  const [item] = await tx
+    .select({ name: feeItems.name })
+    .from(feeItems)
+    .where(eq(feeItems.id, signUp.feeItemId));
+  const [student] = await tx
+    .select({ firstName: students.firstName, lastName: students.lastName })
+    .from(students)
+    .where(eq(students.id, signUp.studentId));
+  const saved = await savedBill(tx, signUp.studentId, signUp.termId);
+  const base = {
+    signUp,
+    term,
+    itemName: item?.name ?? 'the item',
+    studentName: student === undefined ? '' : `${student.firstName} ${student.lastName}`,
+    saved,
+  };
+  const onBill = saved?.bill.charges.some((charge) => charge.feeItemId === signUp.feeItemId);
+  if (saved === null || onBill !== true) {
+    return { ...base, after: null, postings: { reversals: [], lines: [] }, offKobo: 0n };
+  }
+  const removal = removeLine(saved.bill, signUp.feeItemId);
+  return {
+    ...base,
+    after: removal.bill,
+    postings: removalPostings(removal, saved.posted),
+    offKobo: saved.bill.netKobo - removal.bill.netKobo,
   };
 }
 

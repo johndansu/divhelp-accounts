@@ -72,6 +72,7 @@ const WHAT: Record<string, string> = {
   'reconciliation.save': 'Reconciliation',
   'discount.apply': 'Discount',
   'optional_item.add': 'Optional item',
+  'optional_item.remove': 'Remove optional item',
   'student.withdraw': 'Withdraw student',
   'write_off.request': 'Write-off request',
   'export.record': 'Excel export',

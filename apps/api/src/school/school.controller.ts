@@ -1,4 +1,9 @@
-import { letterheadRequest, newId, schoolDetailsRequest } from '@divhelp/shared';
+import {
+  letterheadRequest,
+  newId,
+  schoolDetailsRequest,
+  SESSION_LOCK_DEFAULTS,
+} from '@divhelp/shared';
 import {
   Body,
   Controller,
@@ -40,28 +45,50 @@ const DETAILS = {
 export class SchoolController {
   constructor(@Inject(Database) private readonly database: Database) {}
 
-  /** The letterhead (empty until first saved) and each school, in name order. */
+  /**
+   * The letterhead (empty until first saved), each school in name order, and the screen lock
+   * times (PUT /settings/session-lock changes them).
+   */
   @Get('setup')
   @Can('settings.school')
   async setup() {
     const { db } = this.database;
-    const [[letterhead], rows] = await Promise.all([
-      db.select(LETTERHEAD).from(schoolSettings).limit(1),
+    const [[settings], rows] = await Promise.all([
+      db
+        .select({
+          ...LETTERHEAD,
+          officePcMinutes: schoolSettings.lockOfficePcMinutes,
+          otherMinutes: schoolSettings.lockOtherMinutes,
+        })
+        .from(schoolSettings)
+        .limit(1),
       db
         .select({ id: schools.id, name: schools.name, logoKey: schools.logoKey, ...DETAILS })
         .from(schools)
         .where(eq(schools.isActive, true))
         .orderBy(asc(schools.name)),
     ]);
+    if (settings === undefined) {
+      return {
+        letterhead: {
+          schoolName: '',
+          address: null,
+          phone: null,
+          email: null,
+          billFooterText: null,
+        },
+        schools: rows,
+        lock: SESSION_LOCK_DEFAULTS,
+        // PUT /settings/session-lock needs the settings row the first letterhead save makes.
+        lockCanChange: false,
+      };
+    }
+    const { officePcMinutes, otherMinutes, ...letterhead } = settings;
     return {
-      letterhead: letterhead ?? {
-        schoolName: '',
-        address: null,
-        phone: null,
-        email: null,
-        billFooterText: null,
-      },
+      letterhead,
       schools: rows,
+      lock: { officePcMinutes, otherMinutes },
+      lockCanChange: true,
     };
   }
 

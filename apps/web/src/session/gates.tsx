@@ -1,4 +1,4 @@
-import { logoPath, SCHOOLS } from '@divhelp/shared';
+import { logoPath, PASSWORD_MIN_LENGTH, SCHOOLS } from '@divhelp/shared';
 import {
   KeyRound,
   LockKeyhole,
@@ -24,7 +24,7 @@ import { Button, Input, Skeleton } from '../ui/index.js';
 import { ApiError, NoConnection, type AuthenticatorSetup } from './api.js';
 import { useSession } from './session.js';
 
-// docs/04 S1, S3, S4 and the screens with no shell around them.
+// docs/04 S1 to S4 and the screens with no shell around them.
 
 function Brand() {
   return (
@@ -325,6 +325,103 @@ export function SignInScreen() {
           Unlock with your PIN instead
         </Button>
       )}
+    </GatePanel>
+  );
+}
+
+function NewPasswordHelp() {
+  return (
+    <GateHelp
+      items={[
+        [
+          'Why now',
+          'The Admin who made your temporary password has seen it. A password you choose is known only to you.',
+        ],
+        [
+          'A good password',
+          `At least ${PASSWORD_MIN_LENGTH} characters. A short phrase you will remember works well, such as three words that mean something to you.`,
+        ],
+        [
+          'It worked only once',
+          'A temporary password signs you in once. If yours stopped working and you did not choose a new one, tell an Admin now: someone else may have used it.',
+        ],
+      ]}
+    />
+  );
+}
+
+/**
+ * S1a: straight after signing in with a temporary password, before anything else, so the
+ * temporary one works only once (John, 1 Jan 2027). Nothing is open until this is done.
+ */
+export function NewPasswordScreen() {
+  const session = useSession();
+  const [next, setNext] = useState('');
+  const [again, setAgain] = useState('');
+  const [errors, setErrors] = useState<{ next?: string; again?: string }>({});
+  const [failure, setFailure] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    const found: typeof errors = {};
+    if (next.length < PASSWORD_MIN_LENGTH)
+      found.next = `Use at least ${PASSWORD_MIN_LENGTH} characters.`;
+    else if (again !== next) found.again = 'The two passwords are different. Type it again.';
+    setErrors(found);
+    if (found.next !== undefined || found.again !== undefined) return;
+    setBusy(true);
+    setFailure(null);
+    try {
+      await session.choosePassword(next);
+    } catch (error) {
+      // The server's words for a password it will not take, such as the temporary one.
+      if (error instanceof ApiError && error.status === 400) setErrors({ next: error.message });
+      else setFailure(messageOf(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <GatePanel
+      title="Choose your own password"
+      intro="You signed in with a temporary password from an Admin. Choose your own now. The temporary one then stops working."
+      aside={<NewPasswordHelp />}
+    >
+      <form onSubmit={(event) => void submit(event)} noValidate>
+        <Input
+          label="New password"
+          type="password"
+          autoComplete="new-password"
+          help={`At least ${PASSWORD_MIN_LENGTH} characters.`}
+          value={next}
+          error={errors.next}
+          onChange={(event) => setNext(event.target.value)}
+          autoFocus
+        />
+        <Input
+          label="New password again"
+          type="password"
+          autoComplete="new-password"
+          value={again}
+          error={errors.again}
+          onChange={(event) => setAgain(event.target.value)}
+        />
+        {failure && (
+          <p className="field__error" role="alert">
+            {failure}
+          </p>
+        )}
+        <div className="gate__actions">
+          <Button type="submit" variant="primary" icon={KeyRound} busy={busy} busyLabel="Saving…">
+            Save and continue
+          </Button>
+        </div>
+      </form>
+      <Button variant="quiet" onClick={session.goToSignIn}>
+        Start again
+      </Button>
     </GatePanel>
   );
 }

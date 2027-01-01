@@ -5,6 +5,7 @@ import {
   payrollPayouts,
   payrollTotals,
   paySettingsInForce,
+  rentInForce,
   payslipOrder,
   sumKobo,
   type PayComponentKind,
@@ -12,6 +13,7 @@ import {
   type PayAdjustment,
   type StaffLoanSetup,
   type StaffPaySetting,
+  type StaffRentSetting,
   type TaxTableVersion,
 } from '@divhelp/accounting';
 import {
@@ -280,6 +282,24 @@ export async function payrollRun(db: LocalDb, runId: string): Promise<RunView | 
   };
 }
 
+/**
+ * Each person's yearly rent over time (rules §11 rent relief), in the order saved: of two from
+ * the same month, the one saved last counts, as on the server.
+ */
+async function rentsByStaff(
+  db: LocalDb,
+): Promise<Map<string, (StaffRentSetting & { staffId: string })[]>> {
+  return group(
+    (await db.all('SELECT * FROM staff_rents ORDER BY created_at, id')).map(
+      (row): StaffRentSetting & { staffId: string } => ({
+        staffId: text(row.staff_id),
+        yearlyRentKobo: kobo(row.yearly_rent_kobo),
+        effectiveFromMonth: text(row.effective_from_month).slice(0, 7),
+      }),
+    ),
+  );
+}
+
 async function workedOut(
   db: LocalDb,
   run: PayrollRun,
@@ -320,6 +340,7 @@ async function workedOut(
       }),
     ),
   );
+  const rents = await rentsByStaff(db);
   const byId = new Map(people.map((person) => [text(person.id), person]));
   return computePayroll({
     month: run.month.slice(0, 7),
@@ -332,6 +353,7 @@ async function workedOut(
       settings: settings.get(text(person.id)) ?? [],
       adjustments: changes.get(text(person.id)) ?? [],
       loans: loans.get(text(person.id)) ?? [],
+      rents: rents.get(text(person.id)) ?? [],
     })),
   }).map(({ staffId, payslip }) => {
     const person = byId.get(staffId)!;
@@ -864,6 +886,8 @@ export interface StaffRow {
   readonly pay: ReadonlyMap<string, { amountKobo: bigint | null; enabled: boolean }>;
   /** The fixed pay items switched on, for a full month. */
   readonly monthlyPayKobo: bigint;
+  /** The yearly rent they pay, in force this month, for the rent relief. 0 for none. */
+  readonly yearlyRentKobo: bigint;
 }
 
 /** Everyone on the staff list, by staff number, with their pay in force for the month. */
@@ -884,6 +908,7 @@ export async function staffList(db: LocalDb, month: string): Promise<StaffRow[]>
       }),
     ),
   );
+  const rents = await rentsByStaff(db);
   return people.map((person) => {
     const inForce = paySettingsInForce(settings.get(text(person.id)) ?? [], month.slice(0, 7));
     const pay = new Map(
@@ -908,6 +933,7 @@ export async function staffList(db: LocalDb, month: string): Promise<StaffRow[]>
           .filter(([id, row]) => earnings.has(id) && row.enabled)
           .map(([, row]) => row.amountKobo ?? 0n),
       ),
+      yearlyRentKobo: rentInForce(rents.get(text(person.id)) ?? [], month.slice(0, 7)),
     };
   });
 }

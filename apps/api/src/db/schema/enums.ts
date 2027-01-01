@@ -33,6 +33,8 @@ export const approvalKind = pgEnum('approval_kind', [
   'student_withdrawal',
   'staff_loan',
   'asset_disposal',
+  // Rules §4 (John, 1 Jan 2027): removing an optional item sign-up.
+  'optional_item_removal',
 ]);
 
 export const approvalStatus = pgEnum('approval_status', ['pending', 'approved', 'rejected']);

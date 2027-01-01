@@ -11,8 +11,8 @@ import {
 } from './ui.js';
 
 // Setup, Users and office PCs (docs/04 A11): an Admin adds an accountant, who signs in with the
-// temporary password on an office PC and changes it; a new browser becomes an office PC, and is
-// then removed.
+// temporary password on an office PC and must choose her own at once (S1a); a new browser
+// becomes an office PC, and is then removed.
 
 const f = fixtures();
 test.use({ actionTimeout: 15_000 });
@@ -49,17 +49,31 @@ test('an Admin adds an accountant, registers a new PC and removes it', async ({ 
   await shown.getByRole('button', { name: 'Done' }).click();
   await expect(people.getByText(email)).toBeVisible();
 
-  // She signs in on a registered office PC with it.
+  // She signs in on a registered office PC with it, and chooses her own before anything else.
   const kemi = await openDevice(browser, { token: f.pcs.P.token });
   await signInWithScreen(kemi, { id: '', email, password });
+  await expect(kemi.getByRole('heading', { name: 'Choose your own password' })).toBeVisible();
+  await animationsDone(kemi);
+  const newPasswordAxe = await new AxeBuilder({ page: kemi }).analyze();
+  expect(newPasswordAxe.violations.map((v) => v.id)).toEqual([]);
+  await targetsAreBigEnough(kemi);
+  await shot(kemi, 'new-password');
+  // The temporary password itself is refused, with the reason next to the field.
+  await kemi.getByLabel('New password', { exact: true }).fill(password);
+  await kemi.getByLabel('New password again').fill(password);
+  await kemi.getByLabel('New password again').press('Enter');
+  await expect(kemi.getByText(/not the temporary one/)).toBeVisible();
+  await kemi.getByLabel('New password', { exact: true }).fill('kemi first phrase');
+  await kemi.getByLabel('New password again').fill('kemi first phrase');
+  await kemi.getByLabel('New password again').press('Enter');
   await setPinWithScreen(kemi);
   await expect(kemi.getByRole('combobox', { name: /Search students/ })).toBeVisible({
     timeout: 30_000,
   });
-  // She replaces the temporary password from the menu under her name.
+  // She can change it again from the menu under her name.
   await kemi.getByRole('button', { name: /^Kemi Bello/ }).click();
   await kemi.getByRole('link', { name: 'Change password' }).click();
-  await kemi.getByLabel('Current password').fill(password);
+  await kemi.getByLabel('Current password').fill('kemi first phrase');
   await kemi.getByLabel('New password', { exact: true }).fill('kemi bursary office');
   await kemi.getByLabel('New password again').fill('kemi bursary office');
   await kemi.getByLabel('New password again').press('Enter');

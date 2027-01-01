@@ -34,7 +34,12 @@ import {
   sellStock,
   startStockCount,
 } from '../stock/stock-uploads.js';
-import { addOptionalItem, applyDiscount, withdraw } from './bill-uploads.js';
+import {
+  addOptionalItem,
+  applyDiscount,
+  requestOptionalItemRemoval,
+  withdraw,
+} from './bill-uploads.js';
 import { cancelRefusedPayment, recordPayment, seeReceiptNumber } from './payment-uploads.js';
 import { addStudent, editStudent } from './student-uploads.js';
 import { startTermFromPc } from '../billing/term-start-uploads.js';
@@ -51,6 +56,7 @@ const HANDLERS: Record<SyncAction, Handler> = {
   'transfer.record': recordTransfer,
   'discount.apply': applyDiscount,
   'optional_item.add': addOptionalItem,
+  'optional_item.remove': requestOptionalItemRemoval,
   'student.withdraw': withdraw,
   'write_off.request': requestWriteOff,
   'export.record': recordExport,

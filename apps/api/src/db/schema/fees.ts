@@ -1,8 +1,18 @@
 import { sql } from 'drizzle-orm';
-import { bigint, boolean, check, integer, pgTable, text, unique, uuid } from 'drizzle-orm/pg-core';
-import { kobo } from './columns.js';
+import {
+  bigint,
+  boolean,
+  check,
+  integer,
+  pgTable,
+  text,
+  unique,
+  uniqueIndex,
+  uuid,
+} from 'drizzle-orm/pg-core';
+import { kobo, stamp } from './columns.js';
 import { discountScope, discountSplit, discountValueKind, feeItemKind } from './enums.js';
-import { shared, users } from './people.js';
+import { approvals, shared, users } from './people.js';
 import { classes, students, terms } from './school.js';
 
 export const feeItems = pgTable('fee_items', {
@@ -13,6 +23,8 @@ export const feeItems = pgTable('fee_items', {
   priority: integer('priority').notNull(),
   discountable: boolean('discountable').notNull().default(true),
   isActive: boolean('is_active').notNull().default(true),
+  // Rules §4 (John, 1 Jan 2027): an optional item's sign-ups are copied to the next term.
+  carriesOn: boolean('carries_on').notNull().default(false),
 });
 
 export const feeSchedules = pgTable(
@@ -49,8 +61,24 @@ export const studentOptionalItems = pgTable(
     termId: uuid('term_id')
       .notNull()
       .references(() => terms.id),
+    // Rules §4 (John, 1 Jan 2027): a removed sign-up is kept, with who decided, when and why.
+    // Who asked is on the approval.
+    removedAt: stamp('removed_at'),
+    removedBy: uuid('removed_by').references(() => users.id),
+    removedReason: text('removed_reason'),
+    removalApprovalId: uuid('removal_approval_id').references(() => approvals.id),
   },
-  (t) => [unique('student_optional_items_once').on(t.studentId, t.feeItemId, t.termId)],
+  (t) => [
+    // Once a term, among the sign-ups still standing: one removed can be made again.
+    uniqueIndex('student_optional_items_once')
+      .on(t.studentId, t.feeItemId, t.termId)
+      .where(sql`${t.removedAt} IS NULL`),
+    check(
+      'student_optional_items_removed',
+      sql`(${t.removedAt} IS NULL) = (${t.removedBy} IS NULL)
+        AND (${t.removedAt} IS NULL) = (coalesce(btrim(${t.removedReason}), '') = '')`,
+    ),
+  ],
 );
 
 export const discountTypes = pgTable(

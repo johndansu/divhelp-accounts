@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { newId } from './ids.js';
 import {
   bankScheduleLayoutRequest,
+  NIGERIA_TAX_ACT_2025,
   payComponentRequest,
+  staffPayRequest,
   staffRequest,
   submitPayrollPayload,
   taxTableRequest,
@@ -92,6 +94,39 @@ describe('PAYE band table', () => {
       'Only the last band has no upper limit.',
       'The last band has no upper limit.',
     ]);
+  });
+});
+
+describe('the Nigeria Tax Act 2025 figures (John, 1 Jan 2027)', () => {
+  it('are a table the PAYE form can save, with the rent relief', () => {
+    const { effectiveFrom, bands, rentRelief } = NIGERIA_TAX_ACT_2025;
+    const result = taxTableRequest.safeParse({
+      effectiveFrom,
+      bands,
+      reliefs: [{ kind: 'rent_paid', ...rentRelief }],
+    });
+    expect(result.success).toBe(true);
+    // ₦800,000 at 0%, the next ₦2.2m at 15%, ₦9m at 18%, ₦13m at 21%, ₦25m at 23%, then 25%.
+    expect(bands.map((band) => band.upToKobo)).toEqual([
+      '80000000',
+      '300000000',
+      '1200000000',
+      '2500000000',
+      '5000000000',
+      null,
+    ]);
+    expect(rentRelief).toEqual({ rateBp: 2000, capKobo: '50000000' });
+  });
+});
+
+describe("a person's pay", () => {
+  const row = { payComponentId: newId(), enabled: true };
+  it('may carry their yearly rent, in whole kobo, or leave it as it is', () => {
+    const base = { effectiveFromMonth: '2026-02-01', rows: [row] };
+    expect(staffPayRequest.safeParse({ ...base, yearlyRentKobo: '120000000' }).success).toBe(true);
+    expect(staffPayRequest.safeParse({ ...base, yearlyRentKobo: '0' }).success).toBe(true);
+    expect(staffPayRequest.parse(base).yearlyRentKobo).toBeUndefined();
+    expect(staffPayRequest.safeParse({ ...base, yearlyRentKobo: '12.5' }).success).toBe(false);
   });
 });
 

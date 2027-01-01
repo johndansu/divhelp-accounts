@@ -1,4 +1,4 @@
-import type { Role } from '@divhelp/shared';
+import { SESSION_LOCK_DEFAULTS, type Role } from '@divhelp/shared';
 import {
   createContext,
   useCallback,
@@ -48,6 +48,8 @@ export type Gate =
   | { readonly kind: 'other_tab' }
   | { readonly kind: 'broken'; readonly message: string }
   | { readonly kind: 'set_pin'; readonly person: Person }
+  /** S1a: signed in with a temporary password, which is replaced before anything else. */
+  | { readonly kind: 'new_password' }
   /** S2: the password was right; the authenticator code is still to come (or to set up). */
   | { readonly kind: 'code'; readonly setup: boolean }
   | { readonly kind: 'unlock'; readonly people: readonly PinUser[] }
@@ -67,6 +69,8 @@ export interface Session {
   /** The email typed at sign-in, kept in memory only, to fill in at the lock screen. */
   readonly email: string;
   signIn(email: string, password: string): Promise<void>;
+  /** S1a: the person's own password, sent with the temporary one to replace it. */
+  choosePassword(newPassword: string): Promise<void>;
   /** S2, first time: a new authenticator secret, as a QR code and the key written out. */
   startAuthenticator(): Promise<AuthenticatorSetup>;
   /** S2: the 6-digit code from the authenticator app. */
@@ -89,11 +93,9 @@ const KEY = {
   endSession: 'divhelp.end_session',
 } as const;
 
-const DEFAULT_LOCK_MINUTES = 15;
-
 function lockMinutes(): number {
   const stored = Number.parseInt(localStorage.getItem(KEY.lockMinutes) ?? '', 10);
-  return Number.isFinite(stored) && stored > 0 ? stored : DEFAULT_LOCK_MINUTES;
+  return Number.isFinite(stored) && stored > 0 ? stored : SESSION_LOCK_DEFAULTS.officePcMinutes;
 }
 
 export function markActivity(now = Date.now()): void {
@@ -138,6 +140,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [local, setLocal] = useState<LocalData | null>(null);
   const [locked, setLocked] = useState<LockKind | null>(null);
   const [email, setEmail] = useState('');
+  // The temporary password, in memory only and only until S1a replaces it.
+  const temporary = useRef<{ email: string; password: string } | null>(null);
   // The latest values, for the callbacks below without re-creating them.
   const state = useRef({ person, local });
   state.current = { person, local };
@@ -280,20 +284,58 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('online', onOnline);
   }, [reconcile]);
 
+  /** Where a sign-in goes once the server has answered. */
+  const carryOn = useCallback(
+    async (answer: SignInAnswer) => {
+      if (answer.stage === 'active') {
+        await enter(await api<Me>('/auth/me'), true);
+        return;
+      }
+      setLocked(null);
+      if (answer.stage === 'new_password') setGate({ kind: 'new_password' });
+      // The Proprietor or an Admin on a new device, or after 30 days (docs/03).
+      else setGate({ kind: 'code', setup: answer.needsAuthenticatorSetup });
+    },
+    [enter],
+  );
+
   const signIn = useCallback(
     async (address: string, password: string) => {
       const answer = await api<SignInAnswer>('/auth/sign-in', { email: address, password });
       localStorage.removeItem(KEY.endSession);
       setEmail(address);
-      if (answer.stage !== 'active') {
-        // The Proprietor or an Admin on a new device, or after 30 days (docs/03).
-        setLocked(null);
-        setGate({ kind: 'code', setup: answer.needsAuthenticatorSetup });
+      temporary.current = answer.stage === 'new_password' ? { email: address, password } : null;
+      await carryOn(answer);
+    },
+    [carryOn],
+  );
+
+  const choosePassword = useCallback(
+    async (newPassword: string) => {
+      const signedIn = temporary.current;
+      if (signedIn === null) {
+        setGate({ kind: 'sign_in' });
         return;
       }
-      await enter(await api<Me>('/auth/me'), true);
+      let answer: SignInAnswer;
+      try {
+        answer = await api<SignInAnswer>('/auth/sign-in', { ...signedIn, newPassword });
+      } catch (error) {
+        // Someone replaced it first (it works once): the person must hear about that.
+        if (error instanceof ApiError && error.status === 401) {
+          temporary.current = null;
+          setGate({
+            kind: 'sign_in',
+            note: 'Your temporary password no longer works. If you did not choose a new one, tell an Admin now.',
+          });
+          return;
+        }
+        throw error;
+      }
+      temporary.current = null;
+      await carryOn(answer);
     },
-    [enter],
+    [carryOn],
   );
 
   const startAuthenticator = useCallback(
@@ -393,6 +435,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const goToSignIn = useCallback(() => {
+    temporary.current = null;
     setLocked(null);
     setGate({ kind: 'sign_in' });
   }, []);
@@ -413,6 +456,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       locked,
       email,
       signIn,
+      choosePassword,
       startAuthenticator,
       enterCode,
       setPin,
@@ -431,6 +475,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       locked,
       email,
       signIn,
+      choosePassword,
       startAuthenticator,
       enterCode,
       setPin,

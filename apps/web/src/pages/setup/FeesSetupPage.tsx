@@ -39,6 +39,7 @@ interface FeeItem {
   readonly priority: number;
   readonly discountable: boolean;
   readonly isActive: boolean;
+  readonly carriesOn: boolean;
 }
 
 const KIND_WORDS: Record<FeeItem['kind'], string> = {
@@ -94,7 +95,14 @@ export function FeesSetupPage() {
               columns={[
                 { key: 'priority', header: 'Priority', cell: (item) => item.priority },
                 { key: 'name', header: 'Name', cell: (item) => item.name },
-                { key: 'kind', header: 'Kind', cell: (item) => KIND_WORDS[item.kind] },
+                {
+                  key: 'kind',
+                  header: 'Kind',
+                  cell: (item) =>
+                    item.kind === 'optional' && item.carriesOn
+                      ? 'Optional, carries on'
+                      : KIND_WORDS[item.kind],
+                },
                 {
                   key: 'discountable',
                   header: 'Discounts',
@@ -153,6 +161,7 @@ function FeeItemDialog({
   const [priority, setPriority] = useState(item === null ? '' : String(item.priority));
   const [discountable, setDiscountable] = useState(item?.discountable ?? true);
   const [isActive, setIsActive] = useState(item?.isActive ?? true);
+  const [carriesOn, setCarriesOn] = useState(item?.carriesOn ?? false);
   const [problems, setProblems] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
 
@@ -168,7 +177,14 @@ function FeeItemDialog({
     setProblems(found);
     if (Object.keys(found).length > 0) return;
     setBusy(true);
-    const body = { name: name.trim(), kind, priority: number, discountable, isActive };
+    const body = {
+      name: name.trim(),
+      kind,
+      priority: number,
+      discountable,
+      isActive,
+      carriesOn: kind === 'optional' && carriesOn,
+    };
     try {
       if (item === null) await api('/fee-items', body);
       else await apiPut(`/fee-items/${item.id}`, body);
@@ -218,6 +234,14 @@ function FeeItemDialog({
           checked={discountable}
           onChange={setDiscountable}
         />
+        {kind === 'optional' && (
+          <Check
+            label="Carries on to the next term"
+            help="At Start new term, students signed up this term stay signed up, at the new term's amount for their class. Use it for the bus; leave it off for a one-time trip."
+            checked={carriesOn}
+            onChange={setCarriesOn}
+          />
+        )}
         {item !== null && (
           <Check
             label="In use"

@@ -3,6 +3,7 @@ import {
   type AppliedDiscount,
   type Bill,
   type BillCharge,
+  type BillRemoval,
   type BillInput,
   type BillLineInput,
   type DiscountInput,
@@ -178,6 +179,71 @@ export function billInputFor(sources: BillSources): BillInput {
   };
 }
 
+/** A sign-up for an optional item in a term. */
+export interface SignUp {
+  readonly studentId: string;
+  readonly feeItemId: string;
+}
+
+export interface CarryOn {
+  /** Copied to the new term: ordinary sign-ups there. */
+  readonly carried: readonly SignUp[];
+  /** Would have carried, but the student's class has no amount for the item in the new term. */
+  readonly notCarried: readonly SignUp[];
+}
+
+/**
+ * Rules §4 and §9 step 4 (John, 1 Jan 2027): which of the closing term's sign-ups go on to
+ * the new term. `signUps` are the closing term's sign-ups still standing (one removed is not
+ * carried); `pupils` are the students being billed, in their class for the new term, so a
+ * student who moved up is priced in the new class. The item must carry on, still be in use,
+ * and have an amount above ₦0 for that class in the new term. One already signed up for the
+ * new term is left alone.
+ */
+export function carryOnSignUps(input: {
+  readonly signUps: readonly SignUp[];
+  readonly feeItems: readonly {
+    readonly id: string;
+    readonly kind: FeeItemKind;
+    readonly isActive: boolean;
+    readonly carriesOn: boolean;
+  }[];
+  readonly pupils: readonly { readonly studentId: string; readonly classId: string }[];
+  /** The new term's fee amounts. */
+  readonly schedule: readonly {
+    readonly classId: string;
+    readonly feeItemId: string;
+    readonly amountKobo: bigint;
+  }[];
+  /** Sign-ups the new term already has. */
+  readonly already: readonly SignUp[];
+}): CarryOn {
+  const carries = new Set(
+    input.feeItems
+      .filter((item) => item.kind === 'optional' && item.isActive && item.carriesOn)
+      .map((item) => item.id),
+  );
+  const classOf = new Map(input.pupils.map((pupil) => [pupil.studentId, pupil.classId]));
+  const priced = new Set(
+    input.schedule
+      .filter((row) => row.amountKobo > 0n)
+      .map((row) => `${row.classId}|${row.feeItemId}`),
+  );
+  const have = new Set(input.already.map((row) => `${row.studentId}|${row.feeItemId}`));
+  const carried: SignUp[] = [];
+  const notCarried: SignUp[] = [];
+  for (const signUp of input.signUps) {
+    const classId = classOf.get(signUp.studentId);
+    const key = `${signUp.studentId}|${signUp.feeItemId}`;
+    if (classId === undefined || !carries.has(signUp.feeItemId) || have.has(key)) continue;
+    have.add(key);
+    const row = { studentId: signUp.studentId, feeItemId: signUp.feeItemId };
+    if (priced.has(`${classId}|${signUp.feeItemId}`)) carried.push(row);
+    else notCarried.push(row);
+  }
+  return { carried, notCarried };
+}
+
 /** A line of a saved bill as both copies keep it: bill_lines joined to its fee item. */
 export interface SavedBillLine {
   readonly lineKind: 'charge' | 'discount';
@@ -189,6 +255,12 @@ export interface SavedBillLine {
   readonly kind: FeeItemKind;
   readonly priority: number;
   readonly discountable: boolean;
+  /**
+   * Its ledger entry was reversed in the bill's own term, so it is no longer on the bill
+   * (an optional item removed, rules §4). A closed-term reversal is posted in the open term
+   * and leaves the old bill as it was.
+   */
+  readonly reversed?: boolean;
 }
 
 /**
@@ -206,7 +278,7 @@ export function readSavedBill(input: {
   const given = new Map(input.given.map((discount) => [discount.discountTypeId, discount]));
   const types = new Map(input.types.map((type) => [type.id, type]));
   const charges = input.lines
-    .filter((line) => line.lineKind === 'charge')
+    .filter((line) => line.lineKind === 'charge' && line.reversed !== true)
     .map((line) => ({
       feeItemId: line.feeItemId,
       description: line.description,
@@ -223,7 +295,10 @@ export function readSavedBill(input: {
       description: line.description,
       shares: new Map<string, bigint>(),
     };
-    found.shares.set(line.feeItemId, (found.shares.get(line.feeItemId) ?? 0n) + line.amountKobo);
+    // A reversed line still keeps its discount's place in the order the discounts were applied.
+    if (line.reversed !== true) {
+      found.shares.set(line.feeItemId, (found.shares.get(line.feeItemId) ?? 0n) + line.amountKobo);
+    }
     grouped.set(line.discountTypeId, found);
   }
 
@@ -303,4 +378,75 @@ export function postedLines(
         })),
     ),
   ];
+}
+
+/** A bill line as saved, with the ledger entry it posted. */
+export interface PostedBillLine {
+  readonly ledgerEntryId: string;
+  readonly lineKind: 'charge' | 'discount';
+  readonly feeItemId: string;
+  readonly discountTypeId: string | null;
+  /** Positive for both kinds, as on the bill line. */
+  readonly amountKobo: bigint;
+  /** Already reversed in the bill's own term. */
+  readonly reversed: boolean;
+}
+
+export interface RemovalPostings {
+  /** Entries to cancel, each with the signed amount of its reversal. */
+  readonly reversals: readonly { readonly reversesEntryId: string; readonly amountKobo: bigint }[];
+  /** New discount lines, where a discount now takes more from a fee item than it did. */
+  readonly lines: readonly PostedLine[];
+}
+
+/**
+ * Rules §4, removing a sign-up: what to post so the bill's lines add up to removeLine's bill.
+ * The item's charge is reversed. A discount that takes more from a line gets a new line for
+ * the difference; one that takes less has its lines on that fee item reversed and, if it
+ * still takes something there, one new line for what it takes now. Nothing is edited.
+ */
+export function removalPostings(
+  removal: BillRemoval,
+  lines: readonly PostedBillLine[],
+): RemovalPostings {
+  const standing = lines.filter((line) => !line.reversed && line.amountKobo > 0n);
+  const reverse = (line: PostedBillLine) => ({
+    reversesEntryId: line.ledgerEntryId,
+    amountKobo: line.lineKind === 'charge' ? -line.amountKobo : line.amountKobo,
+  });
+
+  const charges = standing.filter(
+    (line) => line.lineKind === 'charge' && line.feeItemId === removal.removedCharge.feeItemId,
+  );
+  if (charges.length === 0 && removal.removedCharge.amountKobo > 0n) {
+    throw new RangeError('The charge for this item is not on the bill.');
+  }
+  const reversals = charges.map(reverse);
+  const added: PostedLine[] = [];
+  for (const change of removal.shareChanges) {
+    const posted = standing.filter(
+      (line) =>
+        line.lineKind === 'discount' &&
+        line.discountTypeId === change.discountTypeId &&
+        line.feeItemId === change.feeItemId,
+    );
+    const postedKobo = sumKobo(posted.map((line) => line.amountKobo));
+    if (postedKobo !== change.fromKobo) {
+      throw new RangeError('The bill lines do not match the bill. Read the bill again.');
+    }
+    const next = (amountKobo: bigint): PostedLine => ({
+      lineKind: 'discount',
+      feeItemId: change.feeItemId,
+      discountTypeId: change.discountTypeId,
+      description: change.description,
+      amountKobo,
+    });
+    if (change.toKobo > change.fromKobo) {
+      added.push(next(change.toKobo - change.fromKobo));
+      continue;
+    }
+    reversals.push(...posted.map(reverse));
+    if (change.toKobo > 0n) added.push(next(change.toKobo));
+  }
+  return { reversals, lines: added };
 }

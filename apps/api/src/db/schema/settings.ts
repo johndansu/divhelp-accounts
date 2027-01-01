@@ -19,8 +19,8 @@ export const schoolSettings = pgTable(
     currency: text('currency').notNull().default('NGN'),
     currentTermId: uuid('current_term_id').references(() => terms.id),
     approvalThresholds: jsonb('approval_thresholds'),
-    // Minutes without activity before the app locks (docs/03, DECIDE: confirm the timings).
-    lockOfficePcMinutes: integer('lock_office_pc_minutes').notNull().default(15),
+    // Minutes without activity before the app locks (docs/03: 1 hour on office PCs, John 1 Jan 2027).
+    lockOfficePcMinutes: integer('lock_office_pc_minutes').notNull().default(60),
     lockOtherMinutes: integer('lock_other_minutes').notNull().default(30),
     // The bank payment file's columns in order, each { field, header } (John, 6 Dec 2026).
     // Empty until an Admin changes it: the simple layout is used.

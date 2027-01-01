@@ -243,3 +243,44 @@ describe('College numbers taken meanwhile: the server gives the next free ones',
     expect(billIds[0].n).toBe(sent.bills.length);
   });
 });
+
+describe('sign-ups that carry on: the server keeps the ids the PC gave them (John, 1 Jan 2027)', () => {
+  let w: World;
+
+  beforeAll(async () => {
+    w = await world('K');
+  }, 120_000);
+
+  afterAll(async () => {
+    await w?.api.close();
+    await w?.database.drop();
+  });
+
+  it('carries the bus sign-ups into the new term under the PC’s ids', async () => {
+    const secondTerm = termNamed(w.seed, 'second');
+    await w.database.owner.query(
+      `UPDATE fee_items SET carries_on = true WHERE name = 'School bus'`,
+    );
+    expect((await w.web.post(`/terms/${secondTerm}/copy-fees`)).status).toBe(201);
+    const plan = await planTermStart(pgReportSource(w.database.owner), secondTerm);
+    expect(plan.carried.length).toBeGreaterThan(0);
+
+    const carried = plan.carried.map(() => newId());
+    const sent = { ...sentFor(plan), carried };
+    const [result] = await upload(w.pc, [entry(w.admin, sent)]);
+    expect(result).toMatchObject({ status: 'accepted' });
+
+    const { rows } = await w.database.owner.query(
+      `SELECT s.id, f.name FROM student_optional_items s JOIN fee_items f ON f.id = s.fee_item_id
+        WHERE s.term_id = $1 ORDER BY s.id`,
+      [secondTerm],
+    );
+    expect(rows.map((row) => row.id).sort()).toEqual([...carried].sort());
+    expect(new Set(rows.map((row) => row.name))).toEqual(new Set(['School bus']));
+    const { rows: total } = await w.database.owner.query(
+      `SELECT sum(net_kobo)::text AS total FROM bills WHERE term_id = $1`,
+      [secondTerm],
+    );
+    expect(total[0].total).toBe(sent.expectedTotalKobo);
+  });
+});
