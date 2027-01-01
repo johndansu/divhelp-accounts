@@ -1,0 +1,136 @@
+# The live server (docs/13 §3). Run every command from this folder, with deploy/.env and
+# deploy/backup.env filled in from their .example files. The first-time steps and the
+# monthly restore test are in docs/15-server-runbook.md.
+#
+#   docker compose build
+#   docker compose up -d db
+#   docker compose run --rm migrate
+#   docker compose up -d
+#
+# Only Nginx (web) is reachable from outside. The database, the API and the backups talk on
+# the server's own Docker network.
+name: divhelp
+
+x-logs: &logs # Docker keeps container output for ever unless told; a school server's disk is small.
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: '5'
+
+x-api-image: &api-image
+  image: divhelp-api
+  build:
+    context: ..
+    dockerfile: deploy/Dockerfile
+    target: api
+
+services:
+  db:
+    <<: *logs
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in .env}
+      TZ: Africa/Lagos
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # Runs once per new version, then stops: new migrations as the owner, then the API's own
+  # login with only the divhelp_app role's rights (apps/api/src/db/migrate.ts).
+  migrate:
+    <<: [*logs, *api-image]
+    profiles: [tools]
+    command: ['node', 'dist/db/migrate-cli.js']
+    environment:
+      DATABASE_OWNER_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      APP_DB_USER: ${APP_DB_USER:?Set APP_DB_USER in .env}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?Set APP_DB_PASSWORD in .env}
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    <<: [*logs, *api-image]
+    restart: unless-stopped
+    environment:
+      # The API's own login; it never holds the owner's password.
+      DATABASE_URL: postgres://${APP_DB_USER}:${APP_DB_PASSWORD}@db:5432/${POSTGRES_DB}
+      DATA_ENCRYPTION_KEY: ${DATA_ENCRYPTION_KEY:?Set DATA_ENCRYPTION_KEY in .env}
+      AUTHENTICATOR_REQUIRED: ${AUTHENTICATOR_REQUIRED:-true}
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    <<: *logs
+    image: divhelp-web
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+      target: web
+    restart: unless-stopped
+    environment:
+      DIVHELP_DOMAIN: ${DIVHELP_DOMAIN:?Set DIVHELP_DOMAIN in .env}
+    ports:
+      - '${HTTP_PORT:-80}:80'
+      - '${HTTPS_PORT:-443}:443'
+    volumes:
+      - letsencrypt:/etc/letsencrypt:ro
+      - acme:/var/www/certbot:ro
+    depends_on:
+      api:
+        condition: service_healthy
+
+  # Renews the HTTPS certificate twice a day when it is due; Nginx reloads every 6 hours.
+  # The first certificate is asked for by hand (docs/15-server-runbook.md).
+  certbot:
+    <<: *logs
+    image: certbot/certbot
+    restart: unless-stopped
+    entrypoint:
+      [
+        '/bin/sh',
+        '-c',
+        'trap exit TERM; while :; do certbot renew --webroot -w /var/www/certbot --quiet; sleep 12h & wait $${!}; done',
+      ]
+    volumes:
+      - letsencrypt:/etc/letsencrypt
+      - acme:/var/www/certbot
+
+  # The daily encrypted off-site backup at 01:30 (deploy/backup/backup.sh). It reads as the
+  # database owner, so every table is in the copy.
+  backup:
+    <<: *logs
+    image: divhelp-backup
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+      target: backup
+    restart: unless-stopped
+    env_file: backup.env
+    environment:
+      PGHOST: db
+      PGUSER: ${POSTGRES_USER}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB}
+    volumes:
+      - backups:/backups
+      # For the restore test only, add the private key for that one run:
+      #   docker compose run --rm -v /root/divhelp-backup-key.txt:/run/divhelp/backup-key.txt:ro backup divhelp-restore-check
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+  backups:
+  letsencrypt:
+  acme:

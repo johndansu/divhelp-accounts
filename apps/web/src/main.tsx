@@ -1,3 +1,5 @@
+// First: Zod decides on eval as each schema is made, and the live server's policy refuses it.
+import '@divhelp/shared/without-eval';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import './styles/fonts.css';

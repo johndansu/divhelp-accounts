@@ -1,5 +1,5 @@
 # Local development database. Copy .env.example to .env first.
-# Production (API, web, Nginx, backups) is added later; every image uses its Alpine variant.
+# The live server (API, web, Nginx, backups) is deploy/compose.yaml. Every image is Alpine.
 services:
   db:
     image: postgres:16-alpine

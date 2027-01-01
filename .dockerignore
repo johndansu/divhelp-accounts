@@ -1,0 +1,32 @@
+# What the server images are built from (deploy/Dockerfile, build context = the repo root).
+# Secrets and real data never go into an image layer (CLAUDE.md rule 15).
+.env
+.env.*
+!.env.example
+deploy/backup.env
+*.pem
+*.key
+backups/
+pgdata/
+*.dump
+*.age
+*.sqlite
+*.sqlite3
+
+# Rebuilt inside the image, or not needed there.
+.git/
+**/node_modules/
+**/dist/
+**/dev-dist/
+.turbo/
+**/coverage/
+**/playwright-report/
+**/test-results/
+apps/web/e2e/
+
+# Specs, prompts and Claude settings stay on John's PC.
+docs/
+prompts/
+.claude/
+*.md
+!README.md

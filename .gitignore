@@ -20,6 +20,9 @@ blob-report/
 .env
 .env.*
 !.env.example
+deploy/backup.env
+# The school's private backup key (deploy/backup.env.example): in the safe, never here.
+*backup-key*.txt
 *.pem
 *.key
 

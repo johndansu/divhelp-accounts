@@ -1,0 +1,26 @@
+#!/bin/sh
+# Points Nginx at the Let's Encrypt certificate for DIVHELP_DOMAIN, or at a stand-in until the
+# first one is issued, so Nginx can start before Let's Encrypt has checked the domain.
+# With --reload it also tells the running Nginx (after the first certificate, and each renewal).
+set -eu
+
+live="/etc/letsencrypt/live/${DIVHELP_DOMAIN:?Set DIVHELP_DOMAIN}"
+certs=/etc/nginx/certs
+mkdir -p "$certs"
+
+if [ -s "$live/fullchain.pem" ] && [ -s "$live/privkey.pem" ]; then
+  ln -sf "$live/fullchain.pem" "$certs/fullchain.pem"
+  ln -sf "$live/privkey.pem" "$certs/privkey.pem"
+else
+  if [ ! -s "$certs/standin.pem" ] || ! openssl x509 -checkend 86400 -noout -in "$certs/standin.pem" >/dev/null 2>&1; then
+    openssl req -x509 -nodes -newkey rsa:2048 -days 30 -subj "/CN=${DIVHELP_DOMAIN}" \
+      -keyout "$certs/standin.key" -out "$certs/standin.pem" >/dev/null 2>&1
+    echo "divhelp: no Let's Encrypt certificate for ${DIVHELP_DOMAIN} yet; using a stand-in."
+  fi
+  ln -sf standin.pem "$certs/fullchain.pem"
+  ln -sf standin.key "$certs/privkey.pem"
+fi
+
+if [ "${1:-}" = "--reload" ]; then
+  nginx -s reload
+fi

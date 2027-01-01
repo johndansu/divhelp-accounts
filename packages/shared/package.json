@@ -7,6 +7,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./without-eval": {
+      "types": "./dist/without-eval.d.ts",
+      "default": "./dist/without-eval.js"
     }
   },
   "scripts": {
