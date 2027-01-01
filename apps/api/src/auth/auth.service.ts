@@ -7,7 +7,7 @@ import {
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
-import { newId, type Role, type SignInRequest } from '@divhelp/shared';
+import { newId, SESSION_LOCK_DEFAULTS, type Role, type SignInRequest } from '@divhelp/shared';
 import { and, eq, gt, isNull, lt, lte, ne, or, sql } from 'drizzle-orm';
 import { writeAudit } from '../audit/audit.js';
 import { authenticatorRequired } from './authenticator-setting.js';
@@ -37,7 +37,6 @@ const AWAITING_CODE_MS = 10 * 60 * 1000;
 const REMEMBER_DEVICE_MS = 30 * 24 * 60 * 60 * 1000;
 
 const LAST_SEEN_EVERY_MS = 60 * 1000;
-const DEFAULT_LOCK = { officePcMinutes: 15, otherMinutes: 30 };
 
 const WRONG_SIGN_IN = 'Email or password is wrong.';
 
@@ -342,7 +341,7 @@ export class AuthService {
       })
       .from(schoolSettings)
       .limit(1);
-    return settings ?? DEFAULT_LOCK;
+    return settings ?? SESSION_LOCK_DEFAULTS;
   }
 
   private async activate(actor: Actor): Promise<SignInResult> {

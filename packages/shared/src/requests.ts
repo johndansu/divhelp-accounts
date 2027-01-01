@@ -64,9 +64,19 @@ export const approvalThresholdsRequest = z.object({
   stockAdjustmentKobo: koboText,
 });
 
+/** The longest screen lock an Admin can choose, in minutes (4 hours). */
+export const SESSION_LOCK_MAX_MINUTES = 240;
+
+/**
+ * Screen lock times until an Admin changes them (docs/03): 1 hour on office PCs, because the
+ * office can be busy for long stretches, and 30 minutes on phones and other browsers, where a
+ * lost device is the bigger risk (John, 1 Jan 2027). The database default matches.
+ */
+export const SESSION_LOCK_DEFAULTS = { officePcMinutes: 60, otherMinutes: 30 } as const;
+
 export const sessionLockRequest = z.object({
-  officePcMinutes: z.number().int().min(1).max(240),
-  otherMinutes: z.number().int().min(1).max(240),
+  officePcMinutes: z.number().int().min(1).max(SESSION_LOCK_MAX_MINUTES),
+  otherMinutes: z.number().int().min(1).max(SESSION_LOCK_MAX_MINUTES),
 });
 
 export type SignInRequest = z.infer<typeof signInRequest>;

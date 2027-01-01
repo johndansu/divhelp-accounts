@@ -106,7 +106,7 @@ test.describe('an accountant on an office PC', () => {
     await page.context().close();
   });
 
-  test('the screen locks after 15 idle minutes, keeps the page, and the PIN unlocks it', async ({
+  test('the screen locks after an idle hour, keeps the page, and the PIN unlocks it', async ({
     browser,
   }) => {
     const page = await accountantAtPc(browser, f.pcs.P.token, f.ada);
@@ -115,7 +115,7 @@ test.describe('an accountant on an office PC', () => {
       .getByRole('link', { name: 'Reports' })
       .click();
     await page.evaluate(() =>
-      localStorage.setItem('divhelp.last_activity', String(Date.now() - 16 * 60_000)),
+      localStorage.setItem('divhelp.last_activity', String(Date.now() - 61 * 60_000)),
     );
     await expect(page.getByRole('heading', { name: 'This PC is locked' })).toBeVisible({
       timeout: 20_000,
@@ -239,7 +239,7 @@ test.describe('an Admin', () => {
     await signInWithScreen(page, f.admin);
     await expect(page.getByRole('link', { name: 'Setup' })).toBeVisible();
     await page.evaluate(() =>
-      localStorage.setItem('divhelp.last_activity', String(Date.now() - 16 * 60_000)),
+      localStorage.setItem('divhelp.last_activity', String(Date.now() - 61 * 60_000)),
     );
     await expect(page.getByRole('heading', { name: 'Divhelp is locked' })).toBeVisible({
       timeout: 20_000,

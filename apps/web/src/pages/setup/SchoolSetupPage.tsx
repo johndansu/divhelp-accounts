@@ -1,4 +1,8 @@
-import { SCHOOL_MAX_ADDRESSES, SCHOOL_MAX_BANK_ACCOUNTS } from '@divhelp/shared';
+import {
+  SCHOOL_MAX_ADDRESSES,
+  SCHOOL_MAX_BANK_ACCOUNTS,
+  SESSION_LOCK_MAX_MINUTES,
+} from '@divhelp/shared';
 import { Fragment, useCallback, useState, type FormEvent } from 'react';
 import { api, apiPut } from '../../session/api.js';
 import { Button, Dialog, ErrorState, Input, Skeleton, useMessages } from '../../ui/index.js';
@@ -7,7 +11,8 @@ import { FormProblem, problemText, SetupHead, useLoad } from './common.js';
 // docs/04 A11 "School details and letterhead" (docs/02, docs/10). Each school's own details
 // print on its students' bills, receipts and breakdowns: motto, sites, phone, email, and the
 // bank accounts parents pay into. The letterhead prints on school-wide papers such as reports.
-// The school names and crests come with the app (the sign-in screen shows them).
+// The school names and crests come with the app (the sign-in screen shows them). The screen
+// lock times live here too: they are school settings, and docs/03 says an Admin changes them.
 
 interface BankDetail {
   readonly bank: string;
@@ -33,9 +38,26 @@ interface Letterhead {
   readonly billFooterText: string | null;
 }
 
+interface Lock {
+  readonly officePcMinutes: number;
+  readonly otherMinutes: number;
+}
+
 interface Setup {
   readonly letterhead: Letterhead;
   readonly schools: readonly School[];
+  readonly lock: Lock;
+  /** False on a new install until the letterhead is first saved. */
+  readonly lockCanChange: boolean;
+}
+
+/** 60 as "1 hour", 90 as "1 hour 30 minutes", 30 as "30 minutes". */
+export function lockTime(minutes: number): string {
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  const hourWords = hours === 0 ? '' : `${hours} ${hours === 1 ? 'hour' : 'hours'}`;
+  const minuteWords = rest === 0 ? '' : `${rest} ${rest === 1 ? 'minute' : 'minutes'}`;
+  return [hourWords, minuteWords].filter((words) => words !== '').join(' ');
 }
 
 const NOT_SET = <span className="muted">Not set</span>;
@@ -44,7 +66,7 @@ const orNotSet = (value: string | null) => (value === null || value === '' ? NOT
 export function SchoolSetupPage() {
   const load = useCallback(() => api<Setup>('/school/setup'), []);
   const { data, problem, reload } = useLoad(load);
-  const [editing, setEditing] = useState<School | 'letterhead' | null>(null);
+  const [editing, setEditing] = useState<School | 'letterhead' | 'lock' | null>(null);
   const { notify } = useMessages();
   const saved = (message: string) => {
     setEditing(null);
@@ -130,6 +152,27 @@ export function SchoolSetupPage() {
               <dd>{orNotSet(data.letterhead.billFooterText)}</dd>
             </dl>
           </section>
+          <section className="panel stack" aria-labelledby="lock-heading">
+            <div className="page-head">
+              <h2 id="lock-heading">Screen lock</h2>
+              {data.lockCanChange && (
+                <Button variant="secondary" onClick={() => setEditing('lock')}>
+                  Change lock times
+                </Button>
+              )}
+            </div>
+            <p className="muted">
+              {data.lockCanChange
+                ? 'How long a screen stays open with nobody using it. Then it locks: accountants unlock with their PIN, everyone else with their password.'
+                : 'Save the letterhead first. The lock times can be changed after that.'}
+            </p>
+            <dl className="facts facts--details">
+              <dt>Office PCs</dt>
+              <dd>{lockTime(data.lock.officePcMinutes)}</dd>
+              <dt>Phones and other browsers</dt>
+              <dd>{lockTime(data.lock.otherMinutes)}</dd>
+            </dl>
+          </section>
         </>
       )}
       {editing === 'letterhead' && data !== null && (
@@ -139,7 +182,10 @@ export function SchoolSetupPage() {
           onSaved={saved}
         />
       )}
-      {editing !== null && editing !== 'letterhead' && (
+      {editing === 'lock' && data !== null && (
+        <LockDialog lock={data.lock} onClose={() => setEditing(null)} onSaved={saved} />
+      )}
+      {editing !== null && editing !== 'letterhead' && editing !== 'lock' && (
         <SchoolDialog school={editing} onClose={() => setEditing(null)} onSaved={saved} />
       )}
     </div>
@@ -236,6 +282,88 @@ function LetterheadDialog({
           </Button>
           <Button type="submit" variant="primary" busy={busy} busyLabel="Saving…">
             Save letterhead
+          </Button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+/** A whole number of minutes from 1 to the most allowed, or null. */
+function minutesFrom(text: string): number | null {
+  const trimmed = text.trim();
+  if (!/^\d{1,3}$/.test(trimmed)) return null;
+  const minutes = Number.parseInt(trimmed, 10);
+  return minutes >= 1 && minutes <= SESSION_LOCK_MAX_MINUTES ? minutes : null;
+}
+
+const MINUTES_PROBLEM = `Enter a number of minutes from 1 to ${SESSION_LOCK_MAX_MINUTES} (4 hours).`;
+
+function LockDialog({
+  lock,
+  onClose,
+  onSaved,
+}: {
+  lock: Lock;
+  onClose: () => void;
+  onSaved: (message: string) => void;
+}) {
+  const [officePc, setOfficePc] = useState(String(lock.officePcMinutes));
+  const [other, setOther] = useState(String(lock.otherMinutes));
+  const [problems, setProblems] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (busy) return;
+    const officePcMinutes = minutesFrom(officePc);
+    const otherMinutes = minutesFrom(other);
+    const found: Record<string, string> = {};
+    if (officePcMinutes === null) found.officePc = MINUTES_PROBLEM;
+    if (otherMinutes === null) found.other = MINUTES_PROBLEM;
+    setProblems(found);
+    if (officePcMinutes === null || otherMinutes === null) return;
+    setBusy(true);
+    try {
+      await apiPut('/settings/session-lock', { officePcMinutes, otherMinutes });
+      onSaved('Lock times saved. Each PC and phone uses them the next time the app is opened.');
+    } catch (error) {
+      setBusy(false);
+      setProblems({ form: problemText(error) });
+    }
+  }
+
+  return (
+    <Dialog open title="Change lock times" onClose={onClose}>
+      <form className="stack" noValidate onSubmit={(event) => void submit(event)}>
+        <Input
+          label="Office PCs lock after (minutes)"
+          help="60 minutes is 1 hour."
+          inputMode="numeric"
+          value={officePc}
+          error={problems.officePc}
+          onChange={(event) => setOfficePc(event.target.value)}
+          autoComplete="off"
+          maxLength={3}
+          autoFocus
+        />
+        <Input
+          label="Phones and other browsers lock after (minutes)"
+          help="Kept shorter, because a phone can be lost."
+          inputMode="numeric"
+          value={other}
+          error={problems.other}
+          onChange={(event) => setOther(event.target.value)}
+          autoComplete="off"
+          maxLength={3}
+        />
+        <FormProblem text={problems.form} />
+        <div className="dialog__actions">
+          <Button variant="secondary" onClick={onClose} disabled={busy}>
+            Cancel
+          </Button>
+          <Button type="submit" variant="primary" busy={busy} busyLabel="Saving…">
+            Save lock times
           </Button>
         </div>
       </form>

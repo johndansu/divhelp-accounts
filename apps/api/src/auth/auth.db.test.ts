@@ -64,7 +64,7 @@ describe('accountants', () => {
     expect(me.body).toMatchObject({
       user: { fullName: 'Chiamaka Accountant', role: 'accountant' },
       device: { name: 'Office PC A', receiptPrefix: 'A', officePc: true },
-      lockAfterMinutes: 15,
+      lockAfterMinutes: 60,
     });
   });
 

@@ -87,8 +87,8 @@ describe('approval thresholds', () => {
 });
 
 describe('the session lock', () => {
-  it('is 15 minutes on office PCs and 30 elsewhere until changed', async () => {
-    expect((await as(accountant).get('/auth/me')).body.lockAfterMinutes).toBe(15);
+  it('is 1 hour on office PCs and 30 minutes elsewhere until changed', async () => {
+    expect((await as(accountant).get('/auth/me')).body.lockAfterMinutes).toBe(60);
     expect((await as(proprietor).get('/auth/me')).body.lockAfterMinutes).toBe(30);
   });
 

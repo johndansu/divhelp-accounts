@@ -1,4 +1,4 @@
-import type { Role } from '@divhelp/shared';
+import { SESSION_LOCK_DEFAULTS, type Role } from '@divhelp/shared';
 import {
   createContext,
   useCallback,
@@ -89,11 +89,9 @@ const KEY = {
   endSession: 'divhelp.end_session',
 } as const;
 
-const DEFAULT_LOCK_MINUTES = 15;
-
 function lockMinutes(): number {
   const stored = Number.parseInt(localStorage.getItem(KEY.lockMinutes) ?? '', 10);
-  return Number.isFinite(stored) && stored > 0 ? stored : DEFAULT_LOCK_MINUTES;
+  return Number.isFinite(stored) && stored > 0 ? stored : SESSION_LOCK_DEFAULTS.officePcMinutes;
 }
 
 export function markActivity(now = Date.now()): void {
