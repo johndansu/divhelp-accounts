@@ -741,13 +741,38 @@
 }
 
 @media (min-width: 60em) {
+  /* One screen tall: the schools scroll on their own and the form stays put (John, 1 Jan 2027).
+     The form side scrolls too, but only when it cannot fit, as with large Windows text. */
   .gate--with-aside {
+    height: 100vh;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
   }
 
-  /* In line with the form, which sits in the middle of its side. */
+  .gate--with-aside > .gate__sheet,
+  .gate--with-aside > .gate__aside {
+    /* Relative, so words kept for screen readers scroll inside the column, not stretch the page. */
+    position: relative;
+    overflow-y: auto;
+  }
+
+  /* In line with the form, which sits in the middle of its side. Auto margins, not
+     align-content: center, which would cut off the top once the column is taller than the screen. */
   .gate--with-aside .gate__aside {
-    align-content: center;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .gate--with-aside .gate__aside > * {
+    flex: none;
+  }
+
+  .gate--with-aside .gate__aside > :first-child {
+    margin-top: auto;
+  }
+
+  .gate--with-aside .gate__aside > :last-child {
+    margin-bottom: auto;
   }
 }
 
