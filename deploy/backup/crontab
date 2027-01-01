@@ -1,0 +1,3 @@
+# Every night at 01:30, Lagos time (the container runs on TZ=Africa/Lagos): before the API's
+# balance check at 02:00 and long after the office has closed.
+30 1 * * * . /run/divhelp/env && /usr/local/bin/divhelp-backup > /proc/1/fd/1 2>&1

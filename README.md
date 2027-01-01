@@ -43,4 +43,8 @@ The app opens on http://localhost:5173 and the API on http://localhost:3000. `db
 
 Before any change goes in, `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm test:golden`, `pnpm test:db` and `pnpm test:e2e` must all pass. CI runs the same checks on every push.
 
+## The live server
+
+`deploy/` holds everything the server runs: PostgreSQL, the API, Nginx with HTTPS from Let's Encrypt, and a nightly backup that is encrypted and copied off the server. Copy `deploy/.env.example` and `deploy/backup.env.example`, fill them in, then `docker compose build` and `docker compose up -d` from that folder. The full steps are in the server runbook, kept with the specifications.
+
 The specifications, accounting rules and working notes are kept off GitHub, on the project owner's PC.
