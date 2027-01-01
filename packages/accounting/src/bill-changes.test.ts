@@ -5,6 +5,7 @@ import {
   buildBill,
   discountNeedsApproval,
   extendBill,
+  removeLine,
   type Bill,
   type BillLineInput,
   type DiscountInput,
@@ -404,5 +405,98 @@ describe('discountNeedsApproval', () => {
       discount: percent('sibling', 1_000n, { kind: 'bill', split: 'by_size' }),
     });
     expect(discountNeedsApproval(next.bill, {})).toBe(false);
+  });
+});
+
+describe('removeLine: an optional item removed during the term (John, 1 Jan 2027)', () => {
+  const build = (discounts: DiscountInput[], lines = [tuition, levy, books]) =>
+    buildBill({
+      compulsory: lines,
+      optional: [bus],
+      oneOff: [],
+      discounts,
+      broughtForwardKobo: 0n,
+    });
+
+  it('a discount on the item goes with it', () => {
+    const bill = build([percent('sibling', 1_000n, onTuition), fixed('busHelp', 5_000n, onBus)]);
+    const { bill: after, removedCharge, shareChanges, warnings } = removeLine(bill, 'bus');
+    expect(removedCharge.feeItemId).toBe('bus');
+    expect(after.charges.map((c) => c.feeItemId)).toEqual(['tuition', 'levy', 'books']);
+    expect(after.discounts[1]).toMatchObject({
+      discountTypeId: 'busHelp',
+      amountKobo: 0n,
+      shares: [],
+    });
+    expect(shareChanges).toEqual([
+      {
+        discountTypeId: 'busHelp',
+        description: 'busHelp',
+        feeItemId: 'bus',
+        fromKobo: 5_000n * N,
+        toKobo: 0n,
+      },
+    ]);
+    expect(after.netKobo).toBe((160_000n - 12_000n) * N);
+    expect(warnings.map((w) => w.code)).toEqual(['item_not_on_bill', 'discount_cut']);
+  });
+
+  it('a percentage taken top priority first shrinks where it sits', () => {
+    const bill = build([percent('whole', 1_000n, wholeByPriority)]);
+    expect(bill.discounts[0]?.shares).toEqual([{ feeItemId: 'tuition', amountKobo: 19_000n * N }]);
+    const { shareChanges, bill: after } = removeLine(bill, 'bus');
+    expect(shareChanges).toEqual([
+      {
+        discountTypeId: 'whole',
+        description: 'whole',
+        feeItemId: 'tuition',
+        fromKobo: 19_000n * N,
+        toKobo: 16_000n * N,
+      },
+    ]);
+    expect(after.netKobo).toBe(144_000n * N);
+  });
+
+  it('a fixed amount moves from the item to the other lines by size', () => {
+    const bill = build([fixed('help', 19_000n, wholeBySize)]);
+    const { shareChanges, bill: after } = removeLine(bill, 'bus');
+    expect(after.discountKobo).toBe(19_000n * N);
+    expect(after.discounts[0]?.shares).toEqual([
+      { feeItemId: 'tuition', amountKobo: 14_250n * N },
+      { feeItemId: 'levy', amountKobo: 1_781_25n },
+      { feeItemId: 'books', amountKobo: 2_968_75n },
+    ]);
+    expect(shareChanges.map((c) => [c.feeItemId, c.fromKobo, c.toKobo])).toEqual([
+      ['tuition', 12_000n * N, 14_250n * N],
+      ['levy', 1_500n * N, 1_781_25n],
+      ['books', 2_500n * N, 2_968_75n],
+      ['bus', 3_000n * N, 0n],
+    ]);
+  });
+
+  it('a fixed amount only moves where there is room, and is cut when there is not', () => {
+    const bill = build([fixed('help', 40_000n, wholeBySize)], [levy]);
+    expect(bill.discountKobo).toBe(40_000n * N);
+    const { bill: after } = removeLine(bill, 'bus');
+    expect(after.discounts[0]).toMatchObject({ amountKobo: 15_000n * N, cut: true });
+    expect(after.netKobo).toBe(0n);
+  });
+
+  it('works the discounts out again in the order they were applied', () => {
+    // The item discount came after the whole-bill one, so it is still the one that is cut.
+    const first = build([fixed('help', 110_000n, wholeByPriority)], [tuition]);
+    const { bill } = extendBill(first, {
+      kind: 'add_discount',
+      discount: fixed('late', 20_000n, onTuition),
+    });
+    const { bill: after } = removeLine(bill, 'bus');
+    expect(after.discounts.map((d) => [d.discountTypeId, d.amountKobo])).toEqual([
+      ['help', 110_000n * N],
+      ['late', 10_000n * N],
+    ]);
+  });
+
+  it('only a line on the bill can come off', () => {
+    expect(() => removeLine(build([]), 'trip')).toThrow('not on the bill');
   });
 });

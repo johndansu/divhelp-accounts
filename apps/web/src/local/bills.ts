@@ -8,6 +8,7 @@ import {
   extendBill,
   postedLines,
   readSavedBill,
+  removeLine,
   type Bill,
   type BillSources,
   type BillWarning,
@@ -20,6 +21,7 @@ import {
   applyDiscountPayload,
   needsApproval,
   newId,
+  removeOptionalItemPayload,
   withdrawStudentPayload,
   type Role,
 } from '@divhelp/shared';
@@ -129,10 +131,12 @@ export async function savedBill(
   if (row === undefined) return null;
   const lines = await db.all(
     `SELECT bl.line_kind, bl.fee_item_id, bl.description, bl.amount_kobo, bl.discount_type_id,
-            fi.kind, fi.priority, fi.discountable
+            fi.kind, fi.priority, fi.discountable,
+            EXISTS (SELECT 1 FROM ledger_entries r
+                     WHERE r.reverses_entry_id = bl.ledger_entry_id AND r.term_id = ?) AS reversed
        FROM bill_lines bl JOIN fee_items fi ON fi.id = bl.fee_item_id
       WHERE bl.bill_id = ? ORDER BY bl.id`,
-    [String(row.id)],
+    [termId, String(row.id)],
   );
   const types = await db.all(`SELECT id, scope, needs_approval_above_kobo FROM discount_types`);
   return {
@@ -148,6 +152,7 @@ export async function savedBill(
         kind: text(line.kind) as FeeItemKind,
         priority: Number(line.priority ?? 0),
         discountable: Number(line.discountable ?? 0) === 1,
+        reversed: Number(line.reversed ?? 0) === 1,
       })),
       given: await discountsOnTerm(db, studentId, termId),
       types: types.map((type) => ({
@@ -175,7 +180,8 @@ async function billSources(
     [termId, classId],
   );
   const optional = await db.all(
-    `SELECT fee_item_id FROM student_optional_items WHERE student_id = ? AND term_id = ?`,
+    `SELECT fee_item_id FROM student_optional_items
+      WHERE student_id = ? AND term_id = ? AND removed_at IS NULL`,
     [studentId, termId],
   );
   const entries = await db.all(
@@ -533,7 +539,7 @@ export async function optionalChoices(db: LocalDb, studentId: string): Promise<O
        JOIN fee_schedules fs ON fs.fee_item_id = fi.id AND fs.term_id = ? AND fs.class_id = ?
       WHERE fi.kind = 'optional' AND fi.is_active = 1 AND fs.amount_kobo > 0
         AND fi.id NOT IN (SELECT fee_item_id FROM student_optional_items
-                           WHERE student_id = ? AND term_id = ?)
+                           WHERE student_id = ? AND term_id = ? AND removed_at IS NULL)
       ORDER BY fi.priority, fi.name`,
     [termId, bill?.classId ?? text(student.class_id), studentId, termId],
   );
@@ -623,6 +629,207 @@ export async function addOptionalItem(
   return { queueId: queued.id, netKobo: after?.netKobo ?? null };
 }
 
+// ── Optional items: many at once, and removing one (John, 1 Jan 2027) ─────────
+
+/** The most sign-ups saved in one go (rules §4). */
+export const MAX_SIGN_UPS = 2_000;
+
+export interface SignUpCandidate {
+  readonly studentId: string;
+  readonly name: string;
+  readonly admissionNo: string;
+  readonly classId: string;
+  readonly className: string;
+  readonly schoolId: string;
+  readonly schoolName: string;
+  /** The item's amount for the student's class this term; null when it has none. */
+  readonly amountKobo: bigint | null;
+  readonly alreadySignedUp: boolean;
+}
+
+/** Optional items in use, for the "Sign up many" screen. */
+export async function optionalItemsInUse(
+  db: LocalDb,
+): Promise<{ feeItemId: string; name: string }[]> {
+  const rows = await db.all(
+    `SELECT id, name FROM fee_items WHERE kind = 'optional' AND is_active = 1
+      ORDER BY priority, name`,
+  );
+  return rows.map((row) => ({ feeItemId: String(row.id), name: text(row.name) }));
+}
+
+/**
+ * Active students for the "Sign up many" list, in class order. One who already has the item
+ * this term, or whose class has no amount for it, is shown but cannot be ticked.
+ */
+export async function signUpCandidates(db: LocalDb, feeItemId: string): Promise<SignUpCandidate[]> {
+  const termId = await openTermId(db);
+  const rows = await db.all(
+    `SELECT s.id, s.first_name, s.last_name, s.admission_no,
+            coalesce(b.class_id, s.class_id) AS class_id, c.name AS class_name, c.arm,
+            c.school_id, sc.name AS school_name, fs.amount_kobo,
+            EXISTS (SELECT 1 FROM student_optional_items o
+                     WHERE o.student_id = s.id AND o.fee_item_id = ? AND o.term_id = ?
+                       AND o.removed_at IS NULL) AS signed_up
+       FROM students s
+       LEFT JOIN bills b ON b.student_id = s.id AND b.term_id = ?
+       JOIN classes c ON c.id = coalesce(b.class_id, s.class_id)
+       LEFT JOIN schools sc ON sc.id = c.school_id
+       LEFT JOIN fee_schedules fs ON fs.term_id = ? AND fs.class_id = c.id AND fs.fee_item_id = ?
+      WHERE s.status = 'active'
+      ORDER BY c.level_order, c.arm, s.admission_no`,
+    [feeItemId, termId, termId, termId, feeItemId],
+  );
+  return rows.map((row) => {
+    const amount = row.amount_kobo == null ? null : kobo(row.amount_kobo);
+    return {
+      studentId: String(row.id),
+      name: fullName(row),
+      admissionNo: text(row.admission_no),
+      classId: text(row.class_id),
+      className: [text(row.class_name), text(row.arm)].filter((part) => part !== '').join(' '),
+      schoolId: text(row.school_id),
+      schoolName: text(row.school_name),
+      amountKobo: amount === null || amount === 0n ? null : amount,
+      alreadySignedUp: Number(row.signed_up ?? 0) === 1,
+    };
+  });
+}
+
+/**
+ * Rules §4, signing up many at once: each one exactly as if made on its own, so the server
+ * takes each on its own and one refused does not stop the others.
+ */
+export async function signUpMany(
+  db: LocalDb,
+  input: { feeItemId: string; studentIds: readonly string[] },
+  saver: Saver,
+  now: Date,
+): Promise<{ saved: number }> {
+  if (input.studentIds.length === 0) throw new SaveRefused('none', 'Tick at least one student.');
+  if (input.studentIds.length > MAX_SIGN_UPS) {
+    throw new SaveRefused(
+      'too_many',
+      `Sign up at most ${MAX_SIGN_UPS.toLocaleString('en-NG')} students at once.`,
+    );
+  }
+  let saved = 0;
+  for (const studentId of input.studentIds) {
+    await addOptionalItem(db, { studentId, feeItemId: input.feeItemId }, saver, now);
+    saved += 1;
+  }
+  return { saved };
+}
+
+export interface StandingSignUp {
+  readonly signUpId: string;
+  readonly feeItemId: string;
+  readonly name: string;
+  /** What comes off what the student owes if it is removed now (₦0 before the bill). */
+  readonly offKobo: bigint;
+  /** A removal already waits for approval. */
+  readonly waiting: boolean;
+}
+
+/** The student's optional items this term that are still signed up. */
+export async function standingSignUps(db: LocalDb, studentId: string): Promise<StandingSignUp[]> {
+  const [term] = await db.all(`SELECT id FROM terms WHERE status = 'open' LIMIT 1`);
+  if (term === undefined) return [];
+  const termId = String(term.id);
+  const rows = await db.all(
+    `SELECT o.id, o.fee_item_id, fi.name,
+            EXISTS (SELECT 1 FROM approvals a WHERE a.kind = 'optional_item_removal'
+                     AND a.status = 'pending' AND a.entity_id = o.id) AS waiting
+       FROM student_optional_items o JOIN fee_items fi ON fi.id = o.fee_item_id
+      WHERE o.student_id = ? AND o.term_id = ? AND o.removed_at IS NULL
+      ORDER BY fi.priority, fi.name`,
+    [studentId, termId],
+  );
+  const bill = await savedBill(db, studentId, termId);
+  return rows.map((row) => {
+    const feeItemId = text(row.fee_item_id);
+    const onBill = bill?.bill.charges.some((charge) => charge.feeItemId === feeItemId) === true;
+    return {
+      signUpId: String(row.id),
+      feeItemId,
+      name: text(row.name),
+      offKobo:
+        bill !== null && onBill
+          ? bill.bill.netKobo - removeLine(bill.bill, feeItemId).bill.netKobo
+          : 0n,
+      waiting: Number(row.waiting ?? 0) === 1,
+    };
+  });
+}
+
+/**
+ * Rules §4, removing a sign-up: always a request, saved here offline. Nothing changes on the
+ * bill until an Admin or the Proprietor approves it on the server.
+ */
+export async function requestOptionalItemRemoval(
+  db: LocalDb,
+  input: { signUpId: string; reason: string },
+  saver: Saver,
+  now: Date,
+): Promise<{ queueId: string; approvalId: string }> {
+  await ready(db);
+  const [row] = await db.all(
+    `SELECT o.student_id, o.term_id, o.removed_at, t.status FROM student_optional_items o
+       JOIN terms t ON t.id = o.term_id WHERE o.id = ?`,
+    [input.signUpId],
+  );
+  if (row === undefined) throw new SaveRefused('no_sign_up', 'This sign-up is not on this PC.');
+  if (row.removed_at != null) throw new SaveRefused('removed', 'This sign-up was already removed.');
+  if (text(row.status) !== 'open') {
+    throw new SaveRefused('closed', 'A sign-up is removed only in the open term.');
+  }
+  const studentId = text(row.student_id);
+  const found = (await standingSignUps(db, studentId)).find(
+    (item) => item.signUpId === input.signUpId,
+  );
+  if (found === undefined) throw new SaveRefused('removed', 'This sign-up was already removed.');
+  if (found.waiting) {
+    throw new SaveRefused('waiting', `Removing ${found.name} already waits for approval.`);
+  }
+  const student = await activeStudent(db, studentId);
+  const approvalId = newId();
+  const payload = removeOptionalItemPayload.parse({
+    approvalId,
+    signUpId: input.signUpId,
+    reason: input.reason,
+  });
+  const queued = queueEntry({
+    action: 'optional_item.remove',
+    payload,
+    saver,
+    madeAt: now,
+    creates: [approvalId],
+    uses: [input.signUpId, studentId],
+  });
+  await db.batch([
+    queued.statement,
+    insertRow('approvals', {
+      id: approvalId,
+      ...stamp(saver, now),
+      kind: 'optional_item_removal',
+      entity_type: 'student_optional_items',
+      entity_id: input.signUpId,
+      requested_by: saver.userId,
+      requested_at: utcText(now),
+      status: 'pending',
+      payload: JSON.stringify({
+        action: 'student.optional_item_remove',
+        reason: payload.reason,
+        studentId,
+        studentName: fullName(student),
+        itemName: found.name,
+        amountKobo: found.offKobo.toString(),
+      }),
+    }),
+  ]);
+  return { queueId: queued.id, approvalId };
+}
+
 // ── Withdrawing a student ────────────────────────────────────────────────────
 
 /** docs/03: an Admin withdraws a student at once; an accountant's is a request. */
@@ -675,7 +882,7 @@ export async function withdrawStudent(
 
 export interface WaitingRequest {
   readonly id: string;
-  readonly kind: 'discount' | 'student_withdrawal' | 'write_off';
+  readonly kind: 'discount' | 'student_withdrawal' | 'write_off' | 'optional_item_removal';
   /** "Example waiver discount, ₦5,000" or "Withdraw: Moved to Abuja". */
   readonly what: string;
   readonly amountKobo: bigint | null;
@@ -685,7 +892,8 @@ export interface WaitingRequest {
 export async function waitingRequests(db: LocalDb, studentId: string): Promise<WaitingRequest[]> {
   const rows = await db.all(
     `SELECT id, kind, entity_type, entity_id, payload FROM approvals
-      WHERE status = 'pending' AND kind IN ('discount', 'student_withdrawal', 'write_off')
+      WHERE status = 'pending'
+        AND kind IN ('discount', 'student_withdrawal', 'write_off', 'optional_item_removal')
       ORDER BY requested_at`,
   );
   return rows.flatMap((row): WaitingRequest[] => {
@@ -698,6 +906,21 @@ export async function waitingRequests(db: LocalDb, studentId: string): Promise<W
               kind: 'write_off',
               what: `Write off the debt: ${payload.reason ?? ''}`.trim(),
               amountKobo: payload.amountKobo === undefined ? null : BigInt(payload.amountKobo),
+            },
+          ]
+        : [];
+    }
+    if (text(row.kind) === 'optional_item_removal') {
+      return payload.studentId === studentId
+        ? [
+            {
+              id: String(row.id),
+              kind: 'optional_item_removal',
+              what: `Remove ${payload.itemName ?? 'an optional item'}: ${payload.reason ?? ''}`.trim(),
+              amountKobo:
+                payload.amountKobo === undefined || payload.amountKobo === '0'
+                  ? null
+                  : BigInt(payload.amountKobo),
             },
           ]
         : [];
@@ -742,8 +965,12 @@ export async function hasBillThisTerm(db: LocalDb, studentId: string): Promise<b
 
 /** A bill's net, worked out again from its lines after lines were taken off (rules §4). */
 export function rebuildBillNets(billId?: string): Statement {
+  // A line reversed in the bill's own term is off the bill (an optional item removed).
   const net = `SELECT coalesce(sum(CASE WHEN line_kind = 'charge' THEN amount_kobo ELSE -amount_kobo END), 0)
-                 FROM bill_lines WHERE bill_id = bills.id`;
+                 FROM bill_lines WHERE bill_id = bills.id
+                  AND NOT EXISTS (SELECT 1 FROM ledger_entries r
+                                   WHERE r.reverses_entry_id = bill_lines.ledger_entry_id
+                                     AND r.term_id = bills.term_id)`;
   return billId === undefined
     ? { sql: `UPDATE bills SET net_kobo = (${net})` }
     : { sql: `UPDATE bills SET net_kobo = (${net}) WHERE id = ?`, params: [billId] };
@@ -788,6 +1015,8 @@ export function undoRefusedBill(action: string, payloadText: string): Statement[
       ];
     case 'optional_item.add':
       return [remove('student_optional_items', payload.signUpId), ...takeLinesOff()];
+    case 'optional_item.remove':
+      return takeRequestBack();
     case 'student.withdraw':
       return payload.approvalId == null
         ? [

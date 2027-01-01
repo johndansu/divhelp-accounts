@@ -30,6 +30,15 @@ interface Preview {
     } | null;
   };
   readonly classesWithoutFees: readonly string[];
+  /** Optional items carried on from the closing term (rules §4, John, 1 Jan 2027). */
+  readonly signUps?: {
+    readonly carried: number;
+    readonly notCarried: readonly {
+      readonly name: string;
+      readonly className: string;
+      readonly itemName: string;
+    }[];
+  };
   readonly byClass: readonly {
     readonly classId: string;
     readonly className: string;
@@ -356,6 +365,7 @@ function Wizard({
                 term.
               </p>
             )}
+            <SignUpsCarried preview={preview} />
             <p className="muted">
               Old balances are not copied: each student's balance carries on from their account.
             </p>
@@ -376,6 +386,16 @@ function Wizard({
               )}
               {term.name === 'first' && preview.promotion.newNumbers !== null && (
                 <li>{newNumbers(preview)}</li>
+              )}
+              {(preview.signUps?.carried ?? 0) > 0 && (
+                <li>
+                  {plural(
+                    preview.signUps!.carried,
+                    'optional item sign-up carries',
+                    'optional item sign-ups carry',
+                  )}{' '}
+                  on to {title}.
+                </li>
               )}
               <li>
                 {plural(preview.billCount, 'bill', 'bills')} totalling{' '}
@@ -445,6 +465,46 @@ function Wizard({
 }
 
 /** "20 students moving up to the College get new numbers, DHC/2027/3834 to DHC/2027/3853." */
+/**
+ * Rules §4: sign-ups for items that carry on (the bus) are copied to the new term. One whose
+ * new class has no amount for the item is not, and the Admin sees who.
+ */
+function SignUpsCarried({ preview }: { preview: Preview }) {
+  const signUps = preview.signUps;
+  if (signUps === undefined || (signUps.carried === 0 && signUps.notCarried.length === 0)) {
+    return null;
+  }
+  return (
+    <div className="stack">
+      {signUps.carried > 0 && (
+        <p>
+          {plural(signUps.carried, 'optional item sign-up carries', 'optional item sign-ups carry')}{' '}
+          on from last term, at this term&rsquo;s amounts. They are in the totals above.
+        </p>
+      )}
+      {signUps.notCarried.length > 0 && (
+        <div className="notice" role="note">
+          <p>
+            {plural(signUps.notCarried.length, 'sign-up does', 'sign-ups do')} not carry on, because
+            the class has no amount for the item this term:
+          </p>
+          <ul>
+            {signUps.notCarried.map((item, index) => (
+              <li key={`${index}|${item.itemName}`}>
+                {item.name}, {item.className}: {item.itemName}
+              </li>
+            ))}
+          </ul>
+          <p>
+            To carry them on, set the amount in <Link to="/setup/fees">Fee items and amounts</Link>{' '}
+            before you confirm.
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function newNumbers(preview: Preview): string {
   const given = preview.promotion.newNumbers;
   if (given === null) return '';

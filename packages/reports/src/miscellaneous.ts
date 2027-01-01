@@ -24,7 +24,9 @@ export async function miscellaneous(
     source.all(
       `SELECT b.student_id, bl.fee_item_id, bl.line_kind, bl.amount_kobo
          FROM bill_lines bl JOIN bills b ON b.id = bl.bill_id
-        WHERE b.term_id = ? AND bl.fee_item_id = ?`,
+        WHERE b.term_id = ? AND bl.fee_item_id = ?
+          AND NOT EXISTS (SELECT 1 FROM ledger_entries r
+                           WHERE r.reverses_entry_id = bl.ledger_entry_id AND r.term_id = b.term_id)`,
       [term.id, MISCELLANEOUS.feeItemId],
     ),
     ledgerByStudent(source),

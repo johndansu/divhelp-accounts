@@ -3,10 +3,14 @@ import type { Actor } from '../auth/actor.js';
 import { writeAudit } from '../audit/audit.js';
 import type { Applier, ApprovalRow } from '../approvals/approvals.service.js';
 import type { Tx } from '../db/database.js';
-import { lagosToday } from '../ledger/student-ledger.js';
+import { ledgerEntries, studentOptionalItems } from '../db/schema/index.js';
+import { lagosToday, rebuildAllocations } from '../ledger/student-ledger.js';
+import { newId } from '@divhelp/shared';
+import { eq, sql } from 'drizzle-orm';
 import { Refusal } from '../sync/context.js';
 import {
   checkDiscount,
+  checkRemoval,
   saveDiscount,
   withdrawStudent,
   type DiscountGiven,
@@ -99,6 +103,79 @@ export class WithdrawalApplier implements Applier {
         after: {
           status: 'withdrawn',
           leftOn,
+          approvalId: approval.id,
+          requestedBy: approval.requestedBy,
+        },
+        reason,
+      });
+    });
+  }
+}
+
+/**
+ * Rules §4 (John, 1 Jan 2027): an optional item sign-up removed when approved. Worked out
+ * again against the bill as it is now: the charge is reversed, each discount worked out
+ * again without it, and payments allocated again, so what paid the item pays other charges
+ * or becomes credit. The sign-up is kept, marked removed.
+ */
+@Injectable()
+export class OptionalItemRemovalApplier implements Applier {
+  readonly kind = 'optional_item_removal' as const;
+  readonly entityType = 'student_optional_items';
+
+  apply(tx: Tx, approval: ApprovalRow, decider: Actor): Promise<void> {
+    return refusalsAsConflicts(async () => {
+      const { reason } = approval.payload as { reason: string };
+      const check = await checkRemoval(tx, approval.entityId);
+      const { signUp } = check;
+      const postedOn = lagosToday();
+      const by = { createdBy: decider.userId, deviceId: decider.deviceId };
+      for (const reversal of check.postings.reversals) {
+        await tx.insert(ledgerEntries).values({
+          id: newId(),
+          studentId: signUp.studentId,
+          termId: signUp.termId,
+          entryType: 'reversal',
+          amountKobo: reversal.amountKobo,
+          postedOn,
+          reversesEntryId: reversal.reversesEntryId,
+          reason,
+          sourceType: 'approval',
+          sourceId: approval.id,
+          ...by,
+        });
+      }
+      if (check.saved !== null && check.after !== null) {
+        await postLines(
+          tx,
+          who(decider),
+          { id: check.saved.id, studentId: signUp.studentId, termId: signUp.termId, postedOn },
+          check.postings.lines,
+        );
+        await setNet(tx, check.saved.id, check.after.netKobo);
+      }
+      await tx
+        .update(studentOptionalItems)
+        .set({
+          removedAt: new Date(),
+          removedBy: decider.userId,
+          removedReason: reason,
+          removalApprovalId: approval.id,
+          updatedAt: new Date(),
+          version: sql`${studentOptionalItems.version} + 1`,
+        })
+        .where(eq(studentOptionalItems.id, signUp.id));
+      await rebuildAllocations(tx, signUp.studentId, decider);
+      await writeAudit(tx, who(decider), {
+        action: 'edit',
+        entityType: 'student_optional_items',
+        entityId: signUp.id,
+        before: { removed: false },
+        after: {
+          removed: true,
+          offKobo: check.offKobo.toString(),
+          reversals: check.postings.reversals.length,
+          newDiscountLines: check.postings.lines.length,
           approvalId: approval.id,
           requestedBy: approval.requestedBy,
         },

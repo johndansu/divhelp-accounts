@@ -24,6 +24,9 @@ export const feeItemRequest = z.object({
     .max(999, 'Use a priority up to 999.'),
   discountable: z.boolean(),
   isActive: z.boolean().default(true),
+  // Rules §4 (John, 1 Jan 2027): an optional item's sign-ups go on to the next term. Left out,
+  // an edit keeps what the item had.
+  carriesOn: z.boolean().optional(),
 });
 
 /** The amounts grid for one term: classes × fee items. A blank cell is not sent. */
@@ -137,6 +140,16 @@ export const addOptionalItemPayload = z.object({
   lines: billLines,
 });
 
+/**
+ * Removing an optional item sign-up (rules §4, John, 1 Jan 2027): always a request, which an
+ * Admin or the Proprietor decides. Nothing changes on the bill until it is approved.
+ */
+export const removeOptionalItemPayload = z.object({
+  approvalId: id,
+  signUpId: id,
+  reason: name('the reason', 500),
+});
+
 /** A student leaving the school. An accountant's is a request (docs/03): approvalId is set. */
 export const withdrawStudentPayload = z.object({
   studentId: id,
@@ -165,6 +178,7 @@ export type StartTermRequest = z.infer<typeof startTermRequest>;
 export type BillLinePayload = z.infer<typeof billLine>;
 export type ApplyDiscountPayload = z.infer<typeof applyDiscountPayload>;
 export type AddOptionalItemPayload = z.infer<typeof addOptionalItemPayload>;
+export type RemoveOptionalItemPayload = z.infer<typeof removeOptionalItemPayload>;
 export type WithdrawStudentPayload = z.infer<typeof withdrawStudentPayload>;
 export type RequestWriteOffPayload = z.infer<typeof requestWriteOffPayload>;
 

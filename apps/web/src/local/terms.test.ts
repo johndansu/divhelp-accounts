@@ -160,3 +160,89 @@ describe('Start new term on an office PC', () => {
     ).toBe((5_000n * N).toString());
   });
 });
+
+describe('carrying optional items on (John, 1 Jan 2027)', () => {
+  beforeEach(async () => {
+    await db.batch([
+      insertRow('fee_items', {
+        id: id(40),
+        name: 'School bus',
+        kind: 'optional',
+        priority: 5,
+        discountable: 1,
+        is_active: 1,
+        carries_on: 1,
+      }),
+      insertRow('fee_schedules', {
+        id: id(41),
+        term_id: SECOND,
+        class_id: id(10),
+        fee_item_id: id(40),
+        amount_kobo: (32_000n * N).toString(),
+      }),
+      insertRow('student_optional_items', {
+        id: id(42),
+        student_id: id(30),
+        fee_item_id: id(40),
+        term_id: FIRST,
+      }),
+    ]);
+  });
+
+  it('puts the bus on the new bill at the new amount, and saves the sign-up with its own id', async () => {
+    const plan = await planOnPc(db, SECOND);
+    expect(plan.carried).toEqual([{ studentId: id(30), feeItemId: id(40) }]);
+    expect(plan.notCarried).toEqual([]);
+    expect(plan.expectedTotalKobo).toBe((120_000n + 32_000n) * N);
+
+    await startTermOnPc(
+      db,
+      SECOND,
+      { expectedTotalKobo: plan.expectedTotalKobo.toString(), billCount: plan.billCount },
+      admin,
+      now,
+    );
+    const payload = startTermPayload.parse(
+      JSON.parse(String((await one(`SELECT payload FROM _queue`))?.payload)),
+    );
+    expect(payload.carried).toHaveLength(1);
+    const saved = await one(
+      `SELECT id, student_id, fee_item_id FROM student_optional_items WHERE term_id = ?`,
+      [SECOND],
+    );
+    expect(saved).toEqual({ id: payload.carried[0], student_id: id(30), fee_item_id: id(40) });
+
+    await db.batch(undoTermStart(JSON.stringify(payload)));
+    expect(
+      await db.all(`SELECT id FROM student_optional_items WHERE term_id = ?`, [SECOND]),
+    ).toEqual([]);
+  });
+
+  it('does not carry one removed, and says so when the class has no amount', async () => {
+    await db.batch([
+      {
+        sql: `UPDATE student_optional_items SET removed_at = ?, removed_by = ?, removed_reason = 'x'`,
+        params: [now.toISOString(), id(1)],
+      },
+    ]);
+    expect((await planOnPc(db, SECOND)).carried).toEqual([]);
+
+    await db.batch([
+      {
+        sql: `UPDATE student_optional_items SET removed_at = NULL, removed_by = NULL, removed_reason = NULL`,
+      },
+      { sql: `DELETE FROM fee_schedules WHERE id = ?`, params: [id(41)] },
+    ]);
+    const plan = await planOnPc(db, SECOND);
+    expect(plan.carried).toEqual([]);
+    expect(plan.notCarried).toEqual([
+      {
+        studentId: id(30),
+        feeItemId: id(40),
+        name: 'Bayo Ade',
+        className: 'Grade 3',
+        itemName: 'School bus',
+      },
+    ]);
+  });
+});

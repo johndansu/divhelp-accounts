@@ -445,7 +445,13 @@ export async function studentAccount(
     billRow === undefined
       ? []
       : await db.all(
-          `SELECT description, line_kind, amount_kobo FROM bill_lines WHERE bill_id = ? ORDER BY id`,
+          // A line reversed in the bill's own term is off the bill (an optional item removed).
+          `SELECT bl.description, bl.line_kind, bl.amount_kobo
+             FROM bill_lines bl JOIN bills b ON b.id = bl.bill_id
+            WHERE bl.bill_id = ?
+              AND NOT EXISTS (SELECT 1 FROM ledger_entries r
+                               WHERE r.reverses_entry_id = bl.ledger_entry_id AND r.term_id = b.term_id)
+            ORDER BY bl.id`,
           [String(billRow.id)],
         );
   const printedBill: PrintedBill | null =

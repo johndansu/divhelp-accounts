@@ -85,6 +85,7 @@ export class FeeItemsController {
         priority: feeItems.priority,
         discountable: feeItems.discountable,
         isActive: feeItems.isActive,
+        carriesOn: feeItems.carriesOn,
       })
       .from(feeItems)
       .orderBy(asc(feeItems.priority), asc(feeItems.name));
@@ -93,7 +94,9 @@ export class FeeItemsController {
   @Post()
   @Can('fee_item.manage')
   async create(@Body() body: unknown, @CurrentActor() actor: Actor) {
-    const input = validate(feeItemRequest, body);
+    const parsed = validate(feeItemRequest, body);
+    // Only an optional item has sign-ups to carry on.
+    const input = { ...parsed, carriesOn: parsed.kind === 'optional' && parsed.carriesOn === true };
     const id = newId();
     await this.database.db.transaction(async (tx) => {
       await tx
@@ -116,10 +119,15 @@ export class FeeItemsController {
     @Body() body: unknown,
     @CurrentActor() actor: Actor,
   ) {
-    const input = validate(feeItemRequest, body);
+    const parsed = validate(feeItemRequest, body);
+    let input = { ...parsed, carriesOn: parsed.carriesOn ?? false };
     await this.database.db.transaction(async (tx) => {
       const [before] = await tx.select().from(feeItems).where(eq(feeItems.id, id)).for('update');
       if (before === undefined) throw new NotFoundException('No such fee item.');
+      input = {
+        ...parsed,
+        carriesOn: parsed.kind === 'optional' && (parsed.carriesOn ?? before.carriesOn),
+      };
       if (before.kind !== input.kind && before.kind === 'stock') {
         throw new ConflictException('A stock item keeps its kind. Change it in Inventory.');
       }
@@ -137,6 +145,7 @@ export class FeeItemsController {
           priority: before.priority,
           discountable: before.discountable,
           isActive: before.isActive,
+          carriesOn: before.carriesOn,
         },
         after: input,
       });

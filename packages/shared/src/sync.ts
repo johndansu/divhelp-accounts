@@ -223,6 +223,8 @@ export const startTermPayload = z.object({
   newNumbers: z
     .array(z.object({ studentId: id, to: z.string().max(40), previousId: id }))
     .max(20_000),
+  // The id of each sign-up carried on, in the plan's order (rules §4, John, 1 Jan 2027).
+  carried: z.array(id).max(100_000).default([]),
   before: z
     .array(
       z.object({
@@ -251,6 +253,7 @@ export const SYNC_ACTIONS = [
   // (security review S5), through /bank on the API.
   'discount.apply',
   'optional_item.add',
+  'optional_item.remove',
   'student.withdraw',
   'write_off.request',
   'export.record',
@@ -288,6 +291,8 @@ export const SYNC_ACTION_PERMISSION: Readonly<Record<SyncAction, Action>> = {
   // discount.apply_large, which every role that can apply a small one may ask for.
   'discount.apply': 'discount.apply_small',
   'optional_item.add': 'student.optional_items',
+  // Always a request (John, 1 Jan 2027): an Admin or the Proprietor decides.
+  'optional_item.remove': 'student.optional_item_remove',
   'student.withdraw': 'student.withdraw',
   // Every role that may ask for a write-off may save the request; only the Proprietor decides.
   'write_off.request': 'debt.write_off',

@@ -6,10 +6,12 @@ import {
   discountChoices,
   optionalChoices,
   planDiscount,
+  standingSignUps,
   type DiscountChoice,
   type DiscountInputForm,
   type DiscountPlan,
   type OptionalChoice,
+  type StandingSignUp,
   type WaitingRequest,
 } from '../local/bills.js';
 import { api, ApiError, NoConnection } from '../session/api.js';
@@ -456,6 +458,133 @@ export function OptionalItemDialog({
             </p>
           )}
           <Actions busy={busy} label="Sign up" onCancel={onClose} />
+        </form>
+      )}
+    </Dialog>
+  );
+}
+
+/**
+ * Rules §4 (John, 1 Jan 2027): removing a sign-up is always a request. Once approved, the
+ * bill becomes what it would have been without the item, and money already paid moves to
+ * other charges or becomes credit.
+ */
+export function RemoveOptionalItemDialog({
+  local,
+  studentId,
+  studentName,
+  onClose,
+  onSaved,
+}: {
+  local: LocalData;
+  studentId: string;
+  studentName: string;
+  onClose: () => void;
+  onSaved: (message: string) => void;
+}) {
+  const [items, setItems] = useState<readonly StandingSignUp[] | null>(null);
+  const [signUpId, setSignUpId] = useState('');
+  const [reason, setReason] = useState('');
+  const [problems, setProblems] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let live = true;
+    standingSignUps(local.db, studentId)
+      .then((rows) => {
+        if (!live) return;
+        setItems(rows);
+        const open = rows.filter((row) => !row.waiting);
+        if (open.length === 1) setSignUpId(open[0]!.signUpId);
+      })
+      .catch((error: unknown) => {
+        if (live) {
+          setItems([]);
+          setProblems({ form: error instanceof Error ? error.message : 'Try again.' });
+        }
+      });
+    return () => {
+      live = false;
+    };
+  }, [local, studentId]);
+
+  const chosen = items?.find((item) => item.signUpId === signUpId) ?? null;
+  const open = items?.filter((item) => !item.waiting) ?? [];
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (busy) return;
+    const found: Record<string, string> = {};
+    if (chosen === null) found.item = 'Choose the item.';
+    if (reason.trim() === '') found.reason = 'Say why it is being removed.';
+    setProblems(found);
+    if (chosen === null || Object.keys(found).length > 0) return;
+    setBusy(true);
+    try {
+      await local.requestOptionalItemRemoval({ signUpId: chosen.signUpId, reason: reason.trim() });
+      onSaved(`Removing ${chosen.name} for ${studentName} is waiting for approval.`);
+    } catch (error) {
+      setBusy(false);
+      setProblems({
+        form: error instanceof Error ? error.message : 'It was not saved. Try again.',
+      });
+    }
+  }
+
+  return (
+    <Dialog open title="Remove optional item" onClose={onClose}>
+      {items === null ? (
+        <p role="status">Loading the optional items…</p>
+      ) : open.length === 0 ? (
+        <div className="stack">
+          <p role={problems.form ? 'alert' : undefined}>
+            {problems.form ??
+              (items.length === 0
+                ? `${studentName} is not signed up for any optional item this term.`
+                : 'Every optional item for this student already waits for approval to be removed.')}
+          </p>
+          <div className="dialog__actions">
+            <Button variant="secondary" onClick={onClose} autoFocus>
+              Close
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <form
+          className="stack"
+          noValidate
+          onSubmit={(event) => void submit(event)}
+          onKeyDown={enterSaves}
+        >
+          <Select
+            label="Item"
+            value={signUpId}
+            error={problems.item}
+            autoFocus={open.length > 1}
+            options={[
+              { value: '', label: 'Choose the item' },
+              ...open.map((item) => ({ value: item.signUpId, label: item.name })),
+            ]}
+            onChange={(event) => setSignUpId(event.target.value)}
+          />
+          {chosen !== null && (
+            <p className="notice" role="status">
+              {chosen.offKobo > 0n
+                ? `Once approved, ${money(chosen.offKobo)} comes off this term's bill, with its discounts worked out again. Money already paid pays other charges, and anything left is credit.`
+                : "Once approved, the item will not go on this term's bill."}
+            </p>
+          )}
+          <Input
+            label="Reason"
+            value={reason}
+            error={problems.reason}
+            autoFocus={open.length === 1}
+            maxLength={500}
+            onChange={(event) => setReason(event.target.value)}
+          />
+          <p>An Admin or the Proprietor approves this first; until then nothing changes.</p>
+          <FormProblem text={problems.form} />
+          <Actions busy={busy} label="Ask to remove" onCancel={onClose} />
         </form>
       )}
     </Dialog>

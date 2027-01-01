@@ -248,6 +248,79 @@ export function extendBill(bill: Bill, change: BillChange): BillExtension {
   };
 }
 
+/** How much one discount takes off one fee item, before and after a line comes off. */
+export interface DiscountShareChange {
+  readonly discountTypeId: string;
+  readonly description: string;
+  readonly feeItemId: string;
+  readonly fromKobo: bigint;
+  readonly toKobo: bigint;
+}
+
+export interface BillRemoval {
+  /** The bill as it would have been had the line never been on it. */
+  readonly bill: Bill;
+  readonly removedCharge: BillCharge;
+  /** Only the shares that change, in the order the discounts were applied, in bill order. */
+  readonly shareChanges: readonly DiscountShareChange[];
+  readonly warnings: readonly BillWarning[];
+}
+
+/**
+ * Rules §4, removing a sign-up (John, 1 Jan 2027): the bill becomes what it would have been
+ * had the student never signed up. The discounts are worked out again, in the order they
+ * were applied, on the lines that are left: one for the item goes with it, a percentage
+ * shrinks with the gross, and a fixed amount moves to other lines where there is room.
+ */
+export function removeLine(bill: Bill, feeItemId: string): BillRemoval {
+  const removedCharge = bill.charges.find((charge) => charge.feeItemId === feeItemId);
+  if (removedCharge === undefined) throw new RangeError('This item is not on the bill.');
+  const charges = bill.charges.filter((charge) => charge !== removedCharge);
+  const slots = slotsFor(charges, []);
+  const warnings: BillWarning[] = [];
+  const discounts = bill.discounts.map((discount) =>
+    applyOne(
+      slots,
+      {
+        discountTypeId: discount.discountTypeId,
+        description: discount.description,
+        valueKind: discount.valueKind,
+        value: discount.value,
+        scope: discount.scope,
+        isOneOffWaiver: discount.isOneOffWaiver,
+      },
+      warnings,
+    ),
+  );
+
+  const shareOf = (shares: readonly DiscountShare[], id: string) =>
+    sumKobo(shares.filter((share) => share.feeItemId === id).map((share) => share.amountKobo));
+  const shareChanges = bill.discounts.flatMap((before, index) => {
+    const after = discounts[index] as AppliedDiscount;
+    return bill.charges.flatMap((charge) => {
+      const fromKobo = shareOf(before.shares, charge.feeItemId);
+      const toKobo = shareOf(after.shares, charge.feeItemId);
+      return fromKobo === toKobo
+        ? []
+        : [
+            {
+              discountTypeId: before.discountTypeId,
+              description: before.description,
+              feeItemId: charge.feeItemId,
+              fromKobo,
+              toKobo,
+            },
+          ];
+    });
+  });
+  return {
+    bill: assemble(charges, discounts, bill.broughtForwardKobo, warnings),
+    removedCharge,
+    shareChanges,
+    warnings,
+  };
+}
+
 function toCharge(line: BillLineInput, lineOrder: number): BillCharge {
   if (line.amountKobo < 0n) throw new RangeError('A fee line cannot be negative.');
   // Rules §5: discounts never apply to items sold from stock, whatever the flag says.

@@ -3,6 +3,7 @@ import {
   applyDiscountPayload,
   BILL_CHANGED_MESSAGE,
   needsApproval,
+  removeOptionalItemPayload,
   withdrawStudentPayload,
 } from '@divhelp/shared';
 import { ConflictException } from '@nestjs/common';
@@ -12,6 +13,7 @@ import {
   activeStudent,
   checkDiscount,
   checkOptionalItem,
+  checkRemoval,
   saveDiscount,
   withdrawStudent,
 } from '../billing/bill-changes.js';
@@ -170,6 +172,33 @@ export async function addOptionalItem(
       termId: input.termId,
       via: 'sync',
       syncEntryId: context.entryId,
+    },
+  });
+  return { flag: null };
+}
+
+/**
+ * optional_item.remove (rules §4, John, 1 Jan 2027): always a request, saved offline. The
+ * bill changes only when an Admin or the Proprietor approves it.
+ */
+export async function requestOptionalItemRemoval(
+  tx: Tx,
+  context: UploadContext,
+  payload: unknown,
+): Promise<Saved> {
+  const input = parsePayload(removeOptionalItemPayload, payload);
+  const check = await checkRemoval(tx, input.signUpId);
+  await asRequest(tx, context, {
+    id: input.approvalId,
+    kind: 'optional_item_removal',
+    entityType: 'student_optional_items',
+    entityId: input.signUpId,
+    payload: {
+      action: 'student.optional_item_remove',
+      reason: input.reason,
+      studentName: check.studentName,
+      itemName: check.itemName,
+      amountKobo: check.offKobo.toString(),
     },
   });
   return { flag: null };

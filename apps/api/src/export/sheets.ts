@@ -421,10 +421,16 @@ export const SHEETS: readonly SheetQuery[] = [
       ['Charge or discount', 'text'],
       ['Amount', 'money'],
       ['Discount type', 'text'],
+      // Rules §4 (John, 1 Jan 2027): a line reversed in its own term, when an item was removed.
+      ['Taken off the bill', 'text'],
     ],
     sql: `SELECT ${term('b.term_id')}, ${admissionNo('b.student_id')}, ${feeItem('l.fee_item_id')},
                  l.description, ${words('l.line_kind')}, ${money('l.amount_kobo')},
-                 (SELECT name FROM discount_types WHERE id = l.discount_type_id)
+                 (SELECT name FROM discount_types WHERE id = l.discount_type_id),
+                 CASE WHEN EXISTS (SELECT 1 FROM ledger_entries r
+                                    WHERE r.reverses_entry_id = l.ledger_entry_id
+                                      AND r.term_id = b.term_id)
+                      THEN 'Yes' ELSE '' END
             FROM bill_lines l JOIN bills b ON b.id = l.bill_id JOIN terms t ON t.id = b.term_id
            ORDER BY t.starts_on, 2, l.id`,
   },
@@ -531,9 +537,11 @@ export const SHEETS: readonly SheetQuery[] = [
       ['Student', 'text'],
       ['Fee item', 'text'],
       ['Term', 'text'],
+      ['Removed on', 'date'],
+      ['Why removed', 'text'],
     ],
     sql: `SELECT ${admissionNo('o.student_id')}, ${studentName('o.student_id')}, ${feeItem('o.fee_item_id')},
-                 ${term('o.term_id')}
+                 ${term('o.term_id')}, (o.removed_at AT TIME ZONE 'Africa/Lagos')::date, o.removed_reason
             FROM student_optional_items o JOIN terms t ON t.id = o.term_id
            ORDER BY t.starts_on, 1`,
   },

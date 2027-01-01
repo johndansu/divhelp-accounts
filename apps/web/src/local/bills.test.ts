@@ -6,6 +6,12 @@ import {
   optionalChoices,
   planDiscount,
   rebuildBillNets,
+  requestOptionalItemRemoval,
+  savedBill,
+  signUpCandidates,
+  signUpMany,
+  standingSignUps,
+  undoRefusedBill,
   waitingRequests,
   withdrawStudent,
 } from './bills.js';
@@ -298,6 +304,120 @@ describe('signing up for an optional item', () => {
     const saved = await addOptionalItem(db, { studentId: TUNDE, feeItemId: ITEM.bus }, ada, clock);
     expect(saved.netKobo).toBeNull();
     expect((await queued())[0]?.payload).toMatchObject({ billId: null, lines: [] });
+  });
+});
+
+describe('optional items: many at once, and removing one (John, 1 Jan 2027)', () => {
+  it('signs many up, each its own sign-up, and then shows them as already signed up', async () => {
+    const before = await signUpCandidates(db, ITEM.bus);
+    expect(before.map((row) => [row.studentId, row.amountKobo, row.alreadySignedUp])).toEqual([
+      [ADA, 30_000n * N, false],
+      [TUNDE, 30_000n * N, false],
+    ]);
+    await expect(
+      signUpMany(db, { feeItemId: ITEM.bus, studentIds: [] }, ada, clock),
+    ).rejects.toThrow('Tick at least one student.');
+    await expect(
+      signUpMany(
+        db,
+        { feeItemId: ITEM.bus, studentIds: Array.from({ length: 2_001 }, () => ADA) },
+        ada,
+        clock,
+      ),
+    ).rejects.toThrow('at most 2,000');
+    expect(
+      await signUpMany(db, { feeItemId: ITEM.bus, studentIds: [ADA, TUNDE] }, ada, clock),
+    ).toEqual({ saved: 2 });
+    expect((await queued()).map((entry) => entry.action)).toEqual([
+      'optional_item.add',
+      'optional_item.add',
+    ]);
+    expect((await signUpCandidates(db, ITEM.bus)).every((row) => row.alreadySignedUp)).toBe(true);
+  });
+
+  it('asks to remove one: waiting, the bill unchanged, and taken back if refused', async () => {
+    await addOptionalItem(db, { studentId: ADA, feeItemId: ITEM.bus }, ada, clock);
+    const [bus] = await standingSignUps(db, ADA);
+    expect(bus).toMatchObject({ name: 'School bus', offKobo: 30_000n * N, waiting: false });
+
+    const asked = await requestOptionalItemRemoval(
+      db,
+      { signUpId: bus!.signUpId, reason: 'Stopped using the bus' },
+      ada,
+      clock,
+    );
+    expect((await queued())[1]).toMatchObject({
+      action: 'optional_item.remove',
+      payload: { approvalId: asked.approvalId, signUpId: bus!.signUpId },
+    });
+    expect(await waitingRequests(db, ADA)).toEqual([
+      {
+        id: asked.approvalId,
+        kind: 'optional_item_removal',
+        what: 'Remove School bus: Stopped using the bus',
+        amountKobo: 30_000n * N,
+      },
+    ]);
+    expect(await one('SELECT net_kobo FROM bills WHERE id = ?', [BILL])).toEqual({
+      net_kobo: 178_000n * N,
+    });
+    expect((await standingSignUps(db, ADA))[0]?.waiting).toBe(true);
+    await expect(
+      requestOptionalItemRemoval(db, { signUpId: bus!.signUpId, reason: 'Again' }, ada, clock),
+    ).rejects.toThrow('already waits for approval');
+
+    await db.batch(
+      undoRefusedBill(
+        'optional_item.remove',
+        JSON.stringify({ approvalId: asked.approvalId, signUpId: bus!.signUpId, reason: 'x' }),
+      ),
+    );
+    expect(await waitingRequests(db, ADA)).toEqual([]);
+  });
+
+  it("reads the bill without a line reversed in the bill's own term, once approved", async () => {
+    await addOptionalItem(db, { studentId: ADA, feeItemId: ITEM.bus }, ada, clock);
+    const [line] = await db.all(
+      `SELECT ledger_entry_id FROM bill_lines WHERE bill_id = ? AND fee_item_id = ?`,
+      [BILL, ITEM.bus],
+    );
+    // What the approval brings down from the server: the reversal, and the sign-up removed.
+    await db.batch([
+      {
+        sql: `INSERT INTO ledger_entries (id, created_at, created_by, device_id, updated_at, version,
+                student_id, term_id, entry_type, amount_kobo, posted_on, reverses_entry_id, reason)
+              VALUES (?, ?, ?, ?, ?, 1, ?, ?, 'reversal', ?, '2026-12-01', ?, 'Stopped')`,
+        params: [
+          id(90),
+          clock.toISOString(),
+          IDS.ada,
+          IDS.device,
+          clock.toISOString(),
+          ADA,
+          IDS.term,
+          String(-30_000n * N),
+          String(line!.ledger_entry_id),
+        ],
+      },
+      {
+        sql: `UPDATE student_optional_items SET removed_at = ?, removed_by = ?, removed_reason = 'Stopped'`,
+        params: [clock.toISOString(), IDS.ada],
+      },
+      rebuildBillNets(BILL),
+    ]);
+    const bill = await savedBill(db, ADA, IDS.term);
+    expect(bill?.bill.charges.map((charge) => charge.feeItemId)).toEqual([
+      ITEM.tuition,
+      ITEM.levy,
+      ITEM.books,
+    ]);
+    expect(bill?.bill.netKobo).toBe(148_000n * N);
+    expect(await one('SELECT net_kobo FROM bills WHERE id = ?', [BILL])).toEqual({
+      net_kobo: 148_000n * N,
+    });
+    expect(await standingSignUps(db, ADA)).toEqual([]);
+    // Removed, so it can be signed up for again.
+    expect((await optionalChoices(db, ADA)).map((choice) => choice.name)).toContain('School bus');
   });
 });
 

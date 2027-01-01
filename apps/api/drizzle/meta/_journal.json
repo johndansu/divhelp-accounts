@@ -134,6 +134,13 @@
       "when": 1798835002929,
       "tag": "0018_staff_rents",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798839086496,
+      "tag": "0019_optional_items_carry_remove",
+      "breakpoints": true
     }
   ]
 }

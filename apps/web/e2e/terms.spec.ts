@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { fixtures, OfficePc } from './office-pc.js';
 import { localRows, openDevice, shot, signInWithScreen } from './ui.js';
@@ -154,6 +155,84 @@ test('worked examples A and B, set up and applied on the screens, give the same 
     'discount 1200000',
     'discount 3000000',
   ]);
+  await page.context().close();
+});
+
+test('optional items: carries on, sign up many, and ask to remove one (John, 1 Jan 2027)', async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const page = await adminAtPc(browser);
+
+  // The bus carries on to the next term: an Admin ticks it in Setup.
+  await page.goto('/setup/fees');
+  await page.getByRole('button', { name: 'Change School bus' }).click();
+  const item = page.getByRole('dialog', { name: 'Change School bus' });
+  await item.getByLabel('Carries on to the next term').check();
+  const itemAxe = await new AxeBuilder({ page }).include('dialog').analyze();
+  expect(itemAxe.violations).toEqual([]);
+  await item.getByRole('button', { name: 'Save fee item' }).click();
+  await expect(page.getByText('School bus saved.')).toBeVisible();
+  await expect(page.getByRole('row', { name: /School bus\s*Optional, carries on/ })).toBeVisible();
+
+  // Many Creche students at once: the one already signed up cannot be ticked.
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Sign up for an optional item' }).click();
+  await expect(
+    page.getByRole('heading', { name: 'Sign up for an optional item', level: 1 }),
+  ).toBeVisible();
+  await page.getByLabel('Optional item', { exact: true }).selectOption({ label: 'School bus' });
+  await page.getByLabel('Class', { exact: true }).selectOption({ label: 'Creche' });
+  const list = page.getByRole('table', { name: 'Students for School bus' });
+  await expect(list.getByText('Already signed up').first()).toBeVisible();
+  await page.getByLabel(/^Tick all shown/).check();
+  const button = page.getByRole('button', { name: /^Sign up \d+ students?$/ });
+  await expect(button).toBeEnabled();
+  await shot(page, 'sign-up-many');
+  const pageAxe = await new AxeBuilder({ page }).include('main').analyze();
+  expect(pageAxe.violations).toEqual([]);
+  const count = Number(/\d+/.exec((await button.textContent()) ?? '')?.[0]);
+  await button.click();
+  await expect(
+    page.getByText(new RegExp(`^${count} students? signed up for School bus`)),
+  ).toBeVisible({
+    timeout: 30_000,
+  });
+  const queued = await localRows<{ n: number }>(
+    page,
+    `SELECT count(*) AS n FROM _queue WHERE action = 'optional_item.add'
+        AND json_extract(payload, '$.feeItemId') = (SELECT id FROM fee_items WHERE name = 'School bus')`,
+  );
+  expect(Number(queued[0]?.n)).toBe(count);
+
+  // Removing one is a request: the account says it waits, and the bill stays as it is.
+  const [amaka] = await localRows<{ id: string }>(
+    page,
+    `SELECT id FROM students WHERE first_name = 'Amaka' AND last_name LIKE 'Example%' LIMIT 1`,
+  );
+  await page.goto(`/students/${amaka!.id}`);
+  const bill = page.getByRole('table', { name: "This term's bill" });
+  await expect(bill.getByRole('row', { name: /Total\s*₦148,000/ })).toBeVisible();
+  await page.getByRole('button', { name: 'More' }).click();
+  await page.getByRole('button', { name: 'Remove optional item' }).click();
+  const remove = page.getByRole('dialog', { name: 'Remove optional item' });
+  await expect(remove.getByText(/Once approved, ₦30,000 comes off this term's bill/)).toBeVisible();
+  await remove.getByLabel('Reason').fill('Stopped using the bus');
+  const removeAxe = await new AxeBuilder({ page }).include('dialog').analyze();
+  expect(removeAxe.violations).toEqual([]);
+  await shot(page, 'remove-optional-item');
+  await remove.getByLabel('Reason').press('Enter');
+  await expect(
+    page.getByText(`Removing School bus for Amaka`, { exact: false }).first(),
+  ).toBeVisible();
+  await expect(page.getByText('Remove School bus: Stopped using the bus')).toBeVisible();
+  await expect(bill.getByRole('row', { name: /Total\s*₦148,000/ })).toBeVisible();
+  await syncNow(page);
+  const asked = await localRows<{ status: string }>(
+    page,
+    `SELECT status FROM _queue WHERE action = 'optional_item.remove' ORDER BY seq DESC LIMIT 1`,
+  );
+  expect(asked).toEqual([{ status: 'accepted' }]);
   await page.context().close();
 });
 

@@ -9,6 +9,7 @@ export const MONEY_ACTIONS: ReadonlySet<string> = new Set([
 export const BILL_ACTIONS: ReadonlySet<string> = new Set([
   'discount.apply',
   'optional_item.add',
+  'optional_item.remove',
   'student.withdraw',
 ]);
 

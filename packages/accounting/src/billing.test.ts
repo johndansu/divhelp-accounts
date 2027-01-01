@@ -1,16 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import {
   billInputFor,
+  carryOnSignUps,
   discountsForTerm,
   feeSourceTerm,
   formatBillNo,
   postedLines,
   promoteStudents,
   readSavedBill,
+  removalPostings,
+  type PostedBillLine,
   type BillSources,
   type SavedBillLine,
 } from './billing.js';
-import { buildBill, extendBill, type Bill } from './bills.js';
+import { buildBill, extendBill, removeLine, type Bill, type BillLineInput } from './bills.js';
 
 const N = 100n; // kobo per naira
 
@@ -577,5 +580,266 @@ describe('readSavedBill and postedLines', () => {
       broughtForwardKobo: 0n,
     });
     expect(read.discounts[0]?.scope).toEqual({ kind: 'bill', split: 'priority_first' });
+  });
+});
+
+describe('removalPostings and reading a bill after a removal (John, 1 Jan 2027)', () => {
+  const line = (id: string, naira: bigint, priority: number): BillLineInput => ({
+    feeItemId: id,
+    description: id,
+    amountKobo: naira * N,
+    kind: id === 'bus' ? 'optional' : 'compulsory',
+    priority,
+    discountable: true,
+  });
+  const charges = [line('tuition', 120_000n, 1), line('levy', 15_000n, 2), line('bus', 30_000n, 5)];
+  let next = 0;
+  const saved = (bill: Pick<Bill, 'charges' | 'discounts'>): PostedBillLine[] =>
+    postedLines(bill.charges, bill.discounts).map((posted) => ({
+      ledgerEntryId: `e${(next += 1)}`,
+      lineKind: posted.lineKind,
+      feeItemId: posted.feeItemId,
+      discountTypeId: posted.discountTypeId,
+      amountKobo: posted.amountKobo,
+      reversed: false,
+    }));
+  /** What the bill's lines look like once the postings are saved. */
+  const apply = (lines: PostedBillLine[], posted: ReturnType<typeof removalPostings>) => {
+    const reversed = new Set(posted.reversals.map((r) => r.reversesEntryId));
+    return [
+      ...lines.map((l) => ({ ...l, reversed: l.reversed || reversed.has(l.ledgerEntryId) })),
+      ...posted.lines.map((l) => ({
+        ...l,
+        ledgerEntryId: `e${(next += 1)}`,
+        reversed: false,
+      })),
+    ];
+  };
+  const readBack = (lines: PostedBillLine[], given: Parameters<typeof readSavedBill>[0]['given']) =>
+    readSavedBill({
+      lines: lines.map((l) => ({
+        ...l,
+        description: l.discountTypeId ?? l.feeItemId,
+        kind: l.feeItemId === 'bus' ? ('optional' as const) : ('compulsory' as const),
+        priority: l.feeItemId === 'tuition' ? 1 : l.feeItemId === 'levy' ? 2 : 5,
+        discountable: true,
+      })),
+      given,
+      types: [
+        { id: 'whole', scope: 'bill', alwaysNeedsApproval: false },
+        { id: 'late', scope: 'item', alwaysNeedsApproval: false },
+      ],
+      broughtForwardKobo: 0n,
+    });
+
+  it('a discount that takes less has its lines reversed and one new line posted', () => {
+    const first = buildBill({
+      compulsory: charges.slice(0, 2),
+      optional: [],
+      oneOff: [],
+      discounts: [
+        {
+          discountTypeId: 'whole',
+          description: 'whole',
+          valueKind: 'percent',
+          value: 1_000n,
+          scope: { kind: 'bill', split: 'priority_first' },
+        },
+      ],
+      broughtForwardKobo: 0n,
+    });
+    const lines = saved(first);
+    // The bus is added later: the discount grows on tuition with a second line.
+    const grown = extendBill(first, { kind: 'add_line', line: charges[2]! });
+    lines.push(...saved({ charges: grown.addedCharges, discounts: grown.addedDiscounts }));
+    const onTuition = lines.filter((l) => l.lineKind === 'discount');
+    expect(onTuition.map((l) => l.amountKobo)).toEqual([13_500n * N, 3_000n * N]);
+
+    const removal = removeLine(grown.bill, 'bus');
+    const posted = removalPostings(removal, lines);
+    const bus = lines.find((l) => l.feeItemId === 'bus')!;
+    expect(posted.reversals).toEqual([
+      { reversesEntryId: bus.ledgerEntryId, amountKobo: -30_000n * N },
+      { reversesEntryId: onTuition[0]!.ledgerEntryId, amountKobo: 13_500n * N },
+      { reversesEntryId: onTuition[1]!.ledgerEntryId, amountKobo: 3_000n * N },
+    ]);
+    expect(posted.lines).toEqual([
+      {
+        lineKind: 'discount',
+        feeItemId: 'tuition',
+        discountTypeId: 'whole',
+        description: 'whole',
+        amountKobo: 13_500n * N,
+      },
+    ]);
+    const read = readBack(apply(lines, posted), [
+      {
+        discountTypeId: 'whole',
+        name: 'whole',
+        valueKind: 'percent',
+        value: 1_000n,
+        feeItemId: null,
+        splitMethod: 'priority_first',
+        alwaysNeedsApproval: false,
+      },
+    ]);
+    expect(read.charges.map((c) => c.feeItemId)).toEqual(['tuition', 'levy']);
+    expect(read.netKobo).toBe(removal.bill.netKobo);
+  });
+
+  it('a discount that takes more gets a new line for the difference; the order stays', () => {
+    const bill = buildBill({
+      compulsory: charges.slice(0, 2),
+      optional: [charges[2]!],
+      oneOff: [],
+      discounts: [
+        {
+          discountTypeId: 'late',
+          description: 'late',
+          valueKind: 'fixed',
+          value: 1_000n * N,
+          scope: { kind: 'item', feeItemId: 'levy' },
+        },
+        {
+          discountTypeId: 'whole',
+          description: 'whole',
+          valueKind: 'fixed',
+          value: 16_500n * N,
+          scope: { kind: 'bill', split: 'by_size' },
+        },
+      ],
+      broughtForwardKobo: 0n,
+    });
+    const lines = saved(bill);
+    const removal = removeLine(bill, 'bus');
+    const posted = removalPostings(removal, lines);
+    expect(posted.lines.map((l) => [l.feeItemId, l.amountKobo])).toEqual([
+      // ₦16,500 by size on ₦164,000 left, then on ₦134,000 left.
+      ['tuition', 1_477_612n - 1_207_317n],
+      ['levy', 172_388n - 140_854n],
+    ]);
+    const read = readBack(apply(lines, posted), [
+      {
+        discountTypeId: 'late',
+        name: 'late',
+        valueKind: 'fixed',
+        value: 1_000n * N,
+        feeItemId: 'levy',
+        splitMethod: null,
+        alwaysNeedsApproval: false,
+      },
+      {
+        discountTypeId: 'whole',
+        name: 'whole',
+        valueKind: 'fixed',
+        value: 16_500n * N,
+        feeItemId: null,
+        splitMethod: 'by_size',
+        alwaysNeedsApproval: false,
+      },
+    ]);
+    expect(read.discounts.map((d) => d.discountTypeId)).toEqual(['late', 'whole']);
+    expect(read.netKobo).toBe(removal.bill.netKobo);
+  });
+
+  it('ignores lines already reversed, and refuses lines that do not match the bill', () => {
+    const bill = buildBill({
+      compulsory: charges.slice(0, 1),
+      optional: [charges[2]!],
+      oneOff: [],
+      discounts: [
+        {
+          discountTypeId: 'late',
+          description: 'late',
+          valueKind: 'fixed',
+          value: 1_000n * N,
+          scope: { kind: 'item', feeItemId: 'bus' },
+        },
+      ],
+      broughtForwardKobo: 0n,
+    });
+    const lines = saved(bill);
+    const removal = removeLine(bill, 'bus');
+    const old = { ...lines[1]!, ledgerEntryId: 'old', reversed: true };
+    expect(removalPostings(removal, [old, ...lines]).reversals).toHaveLength(2);
+    expect(() => removalPostings(removal, lines.slice(0, 2))).toThrow('do not match');
+    expect(() => removalPostings(removal, [lines[0]!, lines[2]!])).toThrow('not on the bill');
+  });
+
+  it('a ₦0 line has no charge to reverse', () => {
+    const bill = buildBill({
+      compulsory: charges.slice(0, 1),
+      optional: [{ ...charges[2]!, amountKobo: 0n }],
+      oneOff: [],
+      discounts: [],
+      broughtForwardKobo: 0n,
+    });
+    expect(removalPostings(removeLine(bill, 'bus'), saved(bill))).toEqual({
+      reversals: [],
+      lines: [],
+    });
+  });
+});
+
+describe('carryOnSignUps: Start new term (John, 1 Jan 2027)', () => {
+  const feeItems = [
+    { id: 'bus', kind: 'optional' as const, isActive: true, carriesOn: true },
+    { id: 'trip', kind: 'optional' as const, isActive: true, carriesOn: false },
+    { id: 'lessons', kind: 'optional' as const, isActive: false, carriesOn: true },
+    { id: 'tuition', kind: 'compulsory' as const, isActive: true, carriesOn: true },
+  ];
+  const schedule = [
+    { classId: 'jss2', feeItemId: 'bus', amountKobo: 32_000n * N },
+    { classId: 'jss2', feeItemId: 'lessons', amountKobo: 5_000n * N },
+    { classId: 'jss2', feeItemId: 'trip', amountKobo: 8_000n * N },
+    { classId: 'jss2', feeItemId: 'tuition', amountKobo: 120_000n * N },
+    { classId: 'ss1', feeItemId: 'bus', amountKobo: 0n },
+  ];
+
+  it('carries a sign-up for an item that carries on, priced in the new class', () => {
+    const result = carryOnSignUps({
+      signUps: [
+        { studentId: 'ada', feeItemId: 'bus' },
+        { studentId: 'ada', feeItemId: 'trip' },
+        { studentId: 'ada', feeItemId: 'lessons' },
+        { studentId: 'ada', feeItemId: 'tuition' },
+        // Graduated, or left: not being billed.
+        { studentId: 'gone', feeItemId: 'bus' },
+        // Moved up into a class with ₦0 for the bus, and one with no amount at all.
+        { studentId: 'bola', feeItemId: 'bus' },
+        { studentId: 'chidi', feeItemId: 'bus' },
+      ],
+      feeItems,
+      pupils: [
+        { studentId: 'ada', classId: 'jss2' },
+        { studentId: 'bola', classId: 'ss1' },
+        { studentId: 'chidi', classId: 'ss2' },
+      ],
+      schedule,
+      already: [],
+    });
+    expect(result.carried).toEqual([{ studentId: 'ada', feeItemId: 'bus' }]);
+    expect(result.notCarried).toEqual([
+      { studentId: 'bola', feeItemId: 'bus' },
+      { studentId: 'chidi', feeItemId: 'bus' },
+    ]);
+  });
+
+  it('leaves alone one already signed up for the new term, and never copies twice', () => {
+    const result = carryOnSignUps({
+      signUps: [
+        { studentId: 'ada', feeItemId: 'bus' },
+        { studentId: 'ada', feeItemId: 'bus' },
+        { studentId: 'dayo', feeItemId: 'bus' },
+      ],
+      feeItems,
+      pupils: [
+        { studentId: 'ada', classId: 'jss2' },
+        { studentId: 'dayo', classId: 'jss2' },
+      ],
+      schedule,
+      already: [{ studentId: 'dayo', feeItemId: 'bus' }],
+    });
+    expect(result).toEqual({ carried: [{ studentId: 'ada', feeItemId: 'bus' }], notCarried: [] });
   });
 });

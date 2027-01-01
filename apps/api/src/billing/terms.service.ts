@@ -76,7 +76,7 @@ async function sourcesFor(
         feeItemId: studentOptionalItems.feeItemId,
       })
       .from(studentOptionalItems)
-      .where(eq(studentOptionalItems.termId, termId)),
+      .where(and(eq(studentOptionalItems.termId, termId), isNull(studentOptionalItems.removedAt))),
     tx
       .select({
         studentId: studentDiscounts.studentId,

@@ -25,7 +25,8 @@ export type ApprovalKind =
   | 'stock_adjustment'
   | 'student_withdrawal'
   | 'staff_loan'
-  | 'asset_disposal';
+  | 'asset_disposal'
+  | 'optional_item_removal';
 
 export interface ActionRule {
   /** The row in docs/03, in its words. */
@@ -61,6 +62,12 @@ export const POLICY = {
     approval: 'student_withdrawal',
   }),
   'student.optional_items': rule('Sign a student up for optional items (bus)', YES_YES_NO),
+  // John, 1 Jan 2027: approved like a payment reversal.
+  'student.optional_item_remove': rule(
+    'Remove an optional item sign-up (open term)',
+    ADMIN_OR_PROPRIETOR,
+    { approval: 'optional_item_removal' },
+  ),
   'bill.print': rule('Print or share a bill', YES_YES_YES),
   'bill.generate': rule('Generate bills for a term', NO_YES_NO),
 
