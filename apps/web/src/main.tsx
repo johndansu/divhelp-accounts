@@ -15,6 +15,7 @@ import './styles/stock.css';
 import './styles/dashboard.css';
 import './styles/reports.css';
 import { App } from './App';
+import { alternateFavicon } from './favicon';
 import { registerOfflineWorker } from './offline-worker';
 
 // For the sync browser tests (e2e/sync.spec.ts): the PC's copy, the same one the app opens.
@@ -28,6 +29,7 @@ const root = document.getElementById('root');
 if (!root) throw new Error('Missing #root element in index.html');
 
 window.addEventListener('load', registerOfflineWorker);
+alternateFavicon();
 
 createRoot(root).render(
   <StrictMode>

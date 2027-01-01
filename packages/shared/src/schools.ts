@@ -10,6 +10,8 @@ export const SCHOOLS = [
     id: '01a24fce-74bf-7100-9820-d6caf0e7b9d3',
     name: 'Div-Help Schools',
     motto: 'God Our Helper.',
+    /** The classes it takes, as schoolForClassName below sorts them (John, 9 Dec 2026). */
+    classes: 'Toddler 1 to Grade 5',
     logoKey: 'div-help-schools',
     admissionPrefix: 'DHS',
     phone: '0701 631 1728',
@@ -25,6 +27,7 @@ export const SCHOOLS = [
     id: '01a24fce-74c1-71e8-bafb-a8bd701c3f06',
     name: 'Div-Help College',
     motto: 'Leadership per Excellence',
+    classes: 'Year 7 to Year 12',
     logoKey: 'div-help-college',
     admissionPrefix: 'DHC',
     phone: '0907 279 7985',
