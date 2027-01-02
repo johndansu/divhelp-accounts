@@ -27,6 +27,8 @@ const CREST = 91;
 /** The school's name in the letterhead, and the step between the small lines under it. */
 const SCHOOL = 18;
 const HEAD_LINE = 12;
+/** The motto under the name, as on the printed papers. */
+const MOTTO = 10;
 const BLACK = grayscale(0);
 const GREY = grayscale(0.4);
 
@@ -119,12 +121,17 @@ export async function papersPdf(
       page.drawImage(crest, { x: MARGIN, y: crestBottom, width: fit.width, height: fit.height });
       textX = MARGIN + fit.width + 14;
     }
-    // The words sit level with the middle of the crest, the name large and the rest small.
-    const headLines = [school.motto, ...school.addresses, contactLine(school)].filter(Boolean);
-    const block = SCHOOL + 4 + headLines.length * HEAD_LINE;
+    // The words sit level with the middle of the crest: the name large, the motto in black as
+    // printed (10 pt), the sites and contacts small and grey (docs/10 §1).
+    const headLines = [...school.addresses, contactLine(school)].filter(Boolean);
+    const block = SCHOOL + 4 + (school.motto === '' ? 0 : MOTTO + 3) + headLines.length * HEAD_LINE;
     y -= Math.max(0, (crestHeight - block) / 2) + SCHOOL - 3;
     draw(school.name, textX, bold, SCHOOL);
     y -= 4;
+    if (school.motto !== '') {
+      y -= MOTTO + 3;
+      draw(school.motto, textX, regular, MOTTO);
+    }
     for (const line of headLines) {
       y -= HEAD_LINE;
       draw(line, textX, regular, SMALL, GREY);

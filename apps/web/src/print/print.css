@@ -78,7 +78,8 @@
 }
 
 .sheet__motto {
-  font-style: italic;
+  /* Upright, because the PDF has no italic face and the two must look the same. */
+  font-style: normal;
 }
 
 .sheet__school {
