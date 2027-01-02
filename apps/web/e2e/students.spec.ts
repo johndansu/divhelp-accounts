@@ -416,3 +416,111 @@ test('adds students from a sheet: problems first, then everyone at once (docs/04
   ]);
   await page.context().close();
 });
+
+test('parent details from a sheet: the list, the problems, then all at once (docs/04 A1)', async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  // Three JSS 2 students in the seed have no parent, as imported students come (John, 2 Jan 2027).
+  const page = await accountantAtPc(browser, f.pcs.P.token, f.ada);
+  await readyPc(page);
+  await expect(page.getByText(/^3 students have no parent details yet\./)).toBeVisible();
+  await page.getByRole('link', { name: 'Fill them in from a sheet' }).click();
+  await expect(page.getByRole('heading', { name: 'Parent details', level: 1 })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: '3 students have no parent details yet' }),
+  ).toBeVisible();
+  await expect(page.getByRole('row', { name: /^JSS 2\S* 3 of \d+$/ })).toBeVisible();
+  await fitsWidth(page);
+  await targetsAreBigEnough(page);
+  await shot(page, 'parent-details');
+
+  // The list for JSS 2: each student with empty parent columns.
+  await page.getByRole('combobox', { name: 'Class' }).selectOption({ index: 1 });
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download the list (CSV)' }).click();
+  const listed = await download;
+  expect(listed.suggestedFilename()).toMatch(/^Parent details, JSS 2.*\.csv$/);
+  const lines = readFileSync((await listed.path())!, 'utf8')
+    .replace(/^\uFEFF/, '')
+    .trim()
+    .split(/\r?\n/);
+  expect(lines[0]).toBe(
+    'Admission number,Student,Class,Parent or guardian,Relationship,Parent phone',
+  );
+  expect(lines).toHaveLength(1 + 3);
+  const numbers = lines.slice(1).map((line) => line.split(',')[0] as string);
+  const sheet = (rows: [string, string, string, string][]) => ({
+    name: 'parents JSS 2.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from(
+      [
+        'Admission number,Parent or guardian,Relationship,Parent phone',
+        ...rows.map((row) => row.join(',')),
+      ].join('\r\n'),
+    ),
+  });
+
+  // A wrong phone: nothing is saved, and the row says why.
+  await page.getByLabel('Sheet file').setInputFiles(
+    sheet([
+      [numbers[0]!, 'Mrs Kemi Sheet', 'Mother', '0803 111'],
+      [numbers[1]!, 'Mr Obi Sheet', 'Father', '08032223333'],
+      [numbers[2]!, '', '', ''],
+    ]),
+  );
+  await expect(
+    page.getByRole('heading', { name: '1 problem to fix in parents JSS 2.csv' }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('row', { name: /^2 .*: Enter an 11-digit phone number/ }),
+  ).toBeVisible();
+
+  // Fixed: two are saved, the empty row is left for later.
+  await page.getByLabel('Sheet file').setInputFiles(
+    sheet([
+      [numbers[0]!, 'Mrs Kemi Sheet', 'Mother', '8031112222'],
+      [numbers[1]!, 'Mr Obi Sheet', 'Father', '08032223333'],
+      [numbers[2]!, '', '', ''],
+    ]),
+  );
+  await expect(
+    page.getByRole('heading', { name: 'Parent details ready for 2 students' }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('row', { name: /Mrs Kemi Sheet Mother 0803 111 2222$/ }),
+  ).toBeVisible();
+  await fitsWidth(page);
+  await shot(page, 'parent-details-ready');
+  await page.getByRole('button', { name: 'Save parent details for 2 students' }).click();
+  await expect(page.getByText('Parent details saved for 2 students.')).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: '1 student has no parent details yet' }),
+  ).toBeVisible();
+
+  // Each went up as an Edit details, and the server took both.
+  const queued = () =>
+    localRows<{ status: string }>(
+      page,
+      `SELECT status FROM _queue WHERE action = 'student.edit'
+        AND json_extract(payload, '$.changes.guardianName') IN ('Mrs Kemi Sheet', 'Mr Obi Sheet')
+        ORDER BY seq`,
+    );
+  await expect
+    .poll(queued, { timeout: 30_000 })
+    .toEqual([{ status: 'accepted' }, { status: 'accepted' }]);
+
+  // The one left: their page says so, with a way to add them.
+  const [left] = await localRows<{ id: string }>(
+    page,
+    `SELECT id FROM students WHERE admission_no = ?`,
+    [numbers[2]!],
+  );
+  await page.goto(`/students/${left!.id}`);
+  await expect(page.getByText('No parent details yet')).toBeVisible();
+  await page.getByRole('link', { name: 'Add parent details' }).click();
+  await expect(
+    page.getByRole('group', { name: 'Parent or guardian' }).getByLabel('Full name'),
+  ).toBeVisible();
+  await page.context().close();
+});

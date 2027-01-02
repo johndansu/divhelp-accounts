@@ -40,6 +40,7 @@ export * from './requests.js';
 export * from './statement-file.js';
 export * from './students.js';
 export * from './student-sheet.js';
+export * from './parent-sheet.js';
 export * from './sync.js';
 export * from './sync-tables.js';
 export * from './categories.js';

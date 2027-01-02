@@ -26,6 +26,8 @@ interface Today {
 interface Copy {
   readonly ready: boolean;
   readonly students: number;
+  /** Active students with no parent or guardian on record, as imported ones come. */
+  readonly noParent: number;
   readonly classes: readonly ClassSummary[];
 }
 
@@ -46,14 +48,23 @@ function Home({ local }: { local: LocalData }) {
 
   const read = useCallback(async () => {
     try {
-      const [summary, ready, [count], classes] = await Promise.all([
+      const [summary, ready, [count], [noParent], classes] = await Promise.all([
         todaySummary(local.db, userId, new Date()),
         readMeta(local.db, 'ready'),
         local.db.all(`SELECT count(*) AS n FROM students`),
+        local.db.all(
+          `SELECT count(*) AS n FROM students s WHERE s.status = 'active'
+             AND NOT EXISTS (SELECT 1 FROM student_guardians sg WHERE sg.student_id = s.id)`,
+        ),
         classList(local.db),
       ]);
       setToday(summary);
-      setCopy({ ready: ready === '1', students: Number(count?.n ?? 0), classes });
+      setCopy({
+        ready: ready === '1',
+        students: Number(count?.n ?? 0),
+        noParent: Number(noParent?.n ?? 0),
+        classes,
+      });
       setFailed(false);
     } catch {
       setFailed(true);
@@ -148,6 +159,13 @@ function Home({ local }: { local: LocalData }) {
             Type a name or admission number in the search box above. Press <kbd>/</kbd> from any
             screen to jump there, the arrow keys to choose, and Enter to open.
           </p>
+          {copy.noParent > 0 && canStart(role, 'student.edit') && (
+            <p className="notice" role="status">
+              {copy.noParent.toLocaleString('en-NG')}{' '}
+              {copy.noParent === 1 ? 'student has' : 'students have'} no parent details yet.{' '}
+              <Link to="/students/parents">Fill them in from a sheet</Link>
+            </p>
+          )}
           {copy.classes.length > 0 && (
             <section className="stack" aria-labelledby="classes-heading">
               <h2 id="classes-heading">Classes</h2>

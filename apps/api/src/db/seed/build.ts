@@ -969,7 +969,28 @@ export function buildSeedData(seed = 20262027): SeedData {
   data.staff.push(...buildStaff(random, setup));
   buildPay(data, setup);
   buildStockAndAssets(data, setup);
+  // Three JSS 2 students as the import brings them: no parent on record, because the old
+  // system has none (John, 2 Jan 2027). Parent details (docs/04 A1) has someone to find.
+  leaveWithoutParents(data, classIds[LEVELS.indexOf('JSS 2')] as string, 3);
   return data;
+}
+
+/** The last few only children of a class lose their parent, as imported students come. */
+function leaveWithoutParents(data: SeedData, classId: string, howMany: number): void {
+  const children = new Map<string, number>();
+  for (const link of data.studentGuardians) {
+    children.set(link.guardianId, (children.get(link.guardianId) ?? 0) + 1);
+  }
+  const chosen = data.students
+    .filter((student) => student.classId === classId)
+    .sort((a, b) => b.admissionNo.localeCompare(a.admissionNo))
+    .map((student) => data.studentGuardians.find((link) => link.studentId === student.id))
+    .filter((link) => link !== undefined && children.get(link.guardianId) === 1)
+    .slice(0, howMany);
+  const students = new Set(chosen.map((link) => link!.studentId));
+  const guardians = new Set(chosen.map((link) => link!.guardianId));
+  data.studentGuardians = data.studentGuardians.filter((link) => !students.has(link.studentId));
+  data.guardians = data.guardians.filter((guardian) => !guardians.has(guardian.id as string));
 }
 
 /**

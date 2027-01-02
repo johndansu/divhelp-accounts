@@ -62,6 +62,14 @@ export const SCREENS: readonly Screen[] = [
     built: true,
   },
   {
+    path: '/students/parents',
+    title: 'Parent details',
+    ref: 'A1',
+    builtBy: by('19'),
+    roles: OFFICE,
+    built: true,
+  },
+  {
     path: '/students/optional-items',
     title: 'Sign up for an optional item',
     ref: 'A1',

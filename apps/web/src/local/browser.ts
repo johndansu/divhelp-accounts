@@ -14,6 +14,7 @@ import type {
   ReadLine,
   RecordExportInput,
   Role,
+  SheetParent,
   StudentDetails,
   StudentDetailsInput,
   StudentField,
@@ -62,6 +63,7 @@ import {
 import {
   acknowledgeRefusedEdit,
   addStudent,
+  addParents,
   addStudents,
   editStudent,
   sendStudentAgain,
@@ -146,6 +148,8 @@ export interface LocalData {
   /** Add from a sheet: every checked row, all or none. */
   addStudents(students: readonly StudentDetails[]): Promise<number>;
   editStudent(studentId: string, form: StudentDetailsInput): Promise<{ changed: StudentField[] }>;
+  /** Parent details from a sheet: every checked parent, all or none. */
+  addParents(parents: readonly SheetParent[]): Promise<number>;
   /** A new student the server refused: sent again, with another admission number if given. */
   sendStudentAgain(queueId: string, admissionNo: string | null): Promise<string>;
   /** An edit the server refused, already undone here: marked as seen by an Admin. */
@@ -338,6 +342,8 @@ async function open(): Promise<LocalData> {
       afterSave(await addStudents(db, students, await saver(), new Date())),
     editStudent: async (studentId, form) =>
       afterSave(await editStudent(db, studentId, form, await saver(), new Date())),
+    addParents: async (parents) =>
+      afterSave(await addParents(db, parents, await saver(), new Date())),
     sendStudentAgain: async (queueId, admissionNo) =>
       afterSave(await sendStudentAgain(db, queueId, admissionNo, await saver(), new Date())),
     acknowledgeRefusedEdit: (queueId) => acknowledgeRefusedEdit(db, queueId),
