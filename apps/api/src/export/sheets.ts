@@ -397,6 +397,7 @@ export const SHEETS: readonly SheetQuery[] = [
     area: 'Fees',
     columns: [
       ['Term', 'text'],
+      ['Bill number', 'text'],
       ['Admission number', 'text'],
       ['Student', 'text'],
       ['Class', 'text'],
@@ -404,17 +405,18 @@ export const SHEETS: readonly SheetQuery[] = [
       ['This term after discounts', 'money'],
       ['Made at', 'time'],
     ],
-    sql: `SELECT ${term('b.term_id')}, ${admissionNo('b.student_id')}, ${studentName('b.student_id')},
-                 ${className('b.class_id')}, ${money('b.brought_forward_kobo')}, ${money('b.net_kobo')},
-                 ${at('b.generated_at')}
+    sql: `SELECT ${term('b.term_id')}, b.bill_no, ${admissionNo('b.student_id')},
+                 ${studentName('b.student_id')}, ${className('b.class_id')},
+                 ${money('b.brought_forward_kobo')}, ${money('b.net_kobo')}, ${at('b.generated_at')}
             FROM bills b JOIN terms t ON t.id = b.term_id
-           ORDER BY t.starts_on, 2`,
+           ORDER BY t.starts_on, 3`,
   },
   {
     name: 'Bill lines',
     area: 'Fees',
     columns: [
       ['Term', 'text'],
+      ['Bill number', 'text'],
       ['Admission number', 'text'],
       ['Fee item', 'text'],
       ['Line', 'text'],
@@ -424,7 +426,8 @@ export const SHEETS: readonly SheetQuery[] = [
       // Rules §4 (John, 1 Jan 2027): a line reversed in its own term, when an item was removed.
       ['Taken off the bill', 'text'],
     ],
-    sql: `SELECT ${term('b.term_id')}, ${admissionNo('b.student_id')}, ${feeItem('l.fee_item_id')},
+    sql: `SELECT ${term('b.term_id')}, b.bill_no, ${admissionNo('b.student_id')},
+                 ${feeItem('l.fee_item_id')},
                  l.description, ${words('l.line_kind')}, ${money('l.amount_kobo')},
                  (SELECT name FROM discount_types WHERE id = l.discount_type_id),
                  CASE WHEN EXISTS (SELECT 1 FROM ledger_entries r
@@ -432,7 +435,7 @@ export const SHEETS: readonly SheetQuery[] = [
                                       AND r.term_id = b.term_id)
                       THEN 'Yes' ELSE '' END
             FROM bill_lines l JOIN bills b ON b.id = l.bill_id JOIN terms t ON t.id = b.term_id
-           ORDER BY t.starts_on, 2, l.id`,
+           ORDER BY t.starts_on, 3, l.id`,
   },
   {
     name: 'Account entries',

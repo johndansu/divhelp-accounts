@@ -196,6 +196,13 @@ describe('an Admin exports to Excel', () => {
   it('names records the school way, with no internal ids', () => {
     const payments = sheet(file, 'Payments');
     expect(payments.rows[0]?.[0]).toMatch(/^[A-Z]+-\d{6,}$/);
+    // Every bill and bill line carries its bill number, so a line can be matched to its bill.
+    for (const name of ['Bills', 'Bill lines']) {
+      const bills = sheet(file, name);
+      const billNo = bills.columns.findIndex((column) => column.label === 'Bill number');
+      expect(bills.rows.length).toBeGreaterThan(0);
+      for (const row of bills.rows) expect(row[billNo]).toMatch(/^B-\d{4}T[123]-\d{4,}$/);
+    }
     // The audit log's Before and After are kept as they were written, ids included.
     const named = JSON.stringify(file.sheets.filter((one) => one.name !== 'Audit log'));
     expect(named).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/);

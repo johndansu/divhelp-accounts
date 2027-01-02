@@ -21,6 +21,7 @@ import type { LocalData } from '../local/browser.js';
 import { localPinStore, peopleWithPins } from '../local/pins.js';
 import { OFFICE_PC_KEY, registerOfflineWorker } from '../offline-worker.js';
 import { setPrinter } from '../print/printer.js';
+import { SIGN_OUT_WAIT_MS, waitAtMost } from './sign-out.js';
 import {
   api,
   ApiError,
@@ -417,8 +418,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(async () => {
     const { person: current, local: copy } = state.current;
     // Records are only taken from their author's own sign-in (security review S1), so send
-    // this person's work while they are still signed in. Offline, it waits for their next one.
-    if (copy && navigator.onLine) await copy.engine.syncNow();
+    // this person's work while they are still signed in. Offline, or after 15 seconds on a slow
+    // line (decision 19), what has not gone waits for their next sign-in on this PC.
+    if (copy && navigator.onLine) await waitAtMost(copy.engine.syncNow(), SIGN_OUT_WAIT_MS);
     if (current && copy && current.role === 'accountant') {
       await forgetPin(localPinStore(copy.db), current.userId);
     }
