@@ -34,10 +34,11 @@ async function main(): Promise<void> {
     });
     console.log(`Created ${loginWords(values.role)} for ${login.email}.`);
     console.log(`Temporary password: ${login.temporaryPassword}`);
+    // The login is made with must_change_password, so the app itself asks for their own one.
     console.log(
       authenticatorRequired()
-        ? 'Pass it on in person. They set up their authenticator app at their first sign-in.'
-        : 'Pass it on in person, and ask them to change it after signing in: the menu under their name, then Change password.',
+        ? 'Pass it on in person. It works for one sign-in: they choose their own password, then set up their authenticator app.'
+        : 'Pass it on in person. It works for one sign-in: the app asks them to choose their own password straight away.',
     );
   } finally {
     await pool.end();
