@@ -22,6 +22,7 @@ import {
 } from '../ui/index.js';
 import { NotAllowed } from './Placeholder.js';
 import { OfficeOnly } from './StudentAccountPage.js';
+import { BackLink } from '../ui/BackLink.js';
 
 // Add student (docs/04 A1) and Edit details (A2 More). Both save on this PC first and work
 // offline (John, 5 Dec 2026); every message says how to fix the field.
@@ -239,7 +240,10 @@ function StudentForm({ local, mode }: { local: LocalData; mode: 'add' | 'edit' }
   return (
     <div className="page">
       <div className="page-head">
-        <h1>{title}</h1>
+        <div className="stack">
+          <BackLink to={back} label={mode === 'add' ? 'Students' : 'Student'} followHistory />
+          <h1>{title}</h1>
+        </div>
       </div>
       <form
         ref={formRef}

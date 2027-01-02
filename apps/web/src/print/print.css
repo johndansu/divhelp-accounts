@@ -69,9 +69,10 @@
   gap: var(--space-1);
 }
 
-/* The school's crest, in its own colours; a black-only printer prints it in greys. */
+/* The school's crest, in its own colours; a black-only printer prints it in greys. 32 mm, so
+   it stands out beside the school's words (John, 2 Jan 2027). */
 .sheet__crest {
-  width: 25mm;
+  width: 32mm;
   height: auto;
   flex: none;
 }
@@ -81,8 +82,28 @@
 }
 
 .sheet__school {
-  font-size: 16pt;
+  font-size: 18pt;
   font-weight: 600;
+  line-height: 1.2;
+}
+
+/* Under the name, the motto, sites, phone and email are small, so the crest and the name
+   lead (John, 2 Jan 2027). */
+.sheet__head .sheet__motto {
+  font-size: 10pt;
+}
+
+.sheet__head .sheet__grey {
+  font-size: 9pt;
+  line-height: 1.35;
+}
+
+.sheet__head .sheet__lines {
+  gap: 0;
+}
+
+.sheet__head .sheet__school {
+  margin-bottom: var(--space-1);
 }
 
 .sheet__grey {

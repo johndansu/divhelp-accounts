@@ -32,6 +32,7 @@ import {
 } from './BillChanges.js';
 import { RecordPayment } from './RecordPayment.js';
 import { SellStockDialog } from './stock/SellStockDialog.js';
+import { BackLink } from '../ui/BackLink.js';
 
 // docs/04 A2: everything about one student's money. A3 opens over it at /students/:id/pay.
 
@@ -179,6 +180,7 @@ function AccountView({ local, paying }: { local: LocalData; paying: boolean }) {
     <div className="page">
       <div className="account-head">
         <div className="stack account-head__who">
+          <BackLink to="/" label="Students" followHistory />
           <h1>{account.name}</h1>
           <p className="account-head__facts">
             <span className="code">{account.details.admissionNo}</span>

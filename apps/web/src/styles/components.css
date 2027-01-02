@@ -219,6 +219,8 @@ select.field__control {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
+  /* A short name ("PC") still gets a full-size target. */
+  min-width: var(--control-height);
   min-height: var(--control-height);
   padding: 0;
   border: 0;
@@ -238,7 +240,9 @@ select.field__control {
 }
 
 .th-sort__idle {
-  visibility: hidden;
+  /* Always there, quieter than the name: it shows the column can be sorted (John, 2 Jan 2027:
+     "I can't see sorting anywhere"). */
+  color: var(--ink-2);
 }
 
 .table tfoot td,

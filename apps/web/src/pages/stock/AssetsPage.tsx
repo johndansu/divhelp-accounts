@@ -100,11 +100,13 @@ function Assets({ local }: { local: LocalData }) {
     {
       key: 'tag',
       header: 'Tag',
+      sortValue: (asset) => asset.tagCode,
       cell: (asset) => <span className="code">{asset.tagCode}</span>,
     },
     {
       key: 'name',
       header: 'Name',
+      sortValue: (asset) => asset.name,
       cell: (asset) => (
         <span className="money__narration">
           <Link to={`/stock/assets/${asset.id}`}>{asset.name}</Link>
@@ -115,12 +117,29 @@ function Assets({ local }: { local: LocalData }) {
         </span>
       ),
     },
-    { key: 'category', header: 'Category', cell: (asset) => asset.category },
-    { key: 'location', header: 'Location', cell: (asset) => asset.location ?? '' },
-    { key: 'cost', header: 'Cost', money: true, cell: (asset) => naira(asset.costKobo) },
+    {
+      key: 'category',
+      header: 'Category',
+      sortValue: (asset) => asset.category,
+      cell: (asset) => asset.category,
+    },
+    {
+      key: 'location',
+      header: 'Location',
+      sortValue: (asset) => asset.location,
+      cell: (asset) => asset.location ?? '',
+    },
+    {
+      key: 'cost',
+      header: 'Cost',
+      sortValue: (asset) => asset.costKobo,
+      money: true,
+      cell: (asset) => naira(asset.costKobo),
+    },
     {
       key: 'value',
       header: 'Value now',
+      sortValue: (asset) => asset.valueKobo,
       money: true,
       cell: (asset) => naira(asset.valueKobo),
     },

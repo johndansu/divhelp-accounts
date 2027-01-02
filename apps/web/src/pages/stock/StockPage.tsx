@@ -95,6 +95,7 @@ function Stock({ local }: { local: LocalData }) {
     {
       key: 'item',
       header: 'Item',
+      sortValue: (item) => item.name,
       cell: (item) => (
         <span className="money__narration">
           <button type="button" className="link-button" onClick={() => setOpened({ item })}>
@@ -102,15 +103,22 @@ function Stock({ local }: { local: LocalData }) {
           </button>
           <span className="muted">
             <span className="code">{item.sku}</span>
-            {item.category && ` · ${item.category}`}
           </span>
         </span>
       ),
+    },
+    // Its own column, so the list can be sorted by category (John, 2 Jan 2027).
+    {
+      key: 'category',
+      header: 'Category',
+      sortValue: (item) => item.category,
+      cell: (item) => item.category,
     },
     {
       key: 'qty',
       header: 'On hand',
       money: true,
+      sortValue: (item) => item.qtyOnHand,
       cell: (item) => (
         <span className="stock__qty">
           {item.low && <StatusBadge status="warning">Low</StatusBadge>}
@@ -124,13 +132,21 @@ function Stock({ local }: { local: LocalData }) {
       key: 'average',
       header: 'Average cost',
       money: true,
+      sortValue: (item) => item.averageCostKobo,
       cell: (item) => naira(item.averageCostKobo),
     },
-    { key: 'value', header: 'Stock value', money: true, cell: (item) => naira(item.valueKobo) },
+    {
+      key: 'value',
+      header: 'Stock value',
+      money: true,
+      sortValue: (item) => item.valueKobo,
+      cell: (item) => naira(item.valueKobo),
+    },
     {
       key: 'price',
       header: 'Selling price',
       money: true,
+      sortValue: (item) => item.sellingPriceKobo,
       cell: (item) => naira(item.sellingPriceKobo),
     },
   ];

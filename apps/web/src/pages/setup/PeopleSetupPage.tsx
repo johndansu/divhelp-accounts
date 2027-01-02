@@ -133,6 +133,7 @@ export function PeopleSetupPage() {
                 {
                   key: 'name',
                   header: 'Name',
+                  sortValue: (user) => user.fullName,
                   cell: (user) => (
                     <span className="stack stack--tight">
                       <span>{user.fullName}</span>
@@ -140,7 +141,12 @@ export function PeopleSetupPage() {
                     </span>
                   ),
                 },
-                { key: 'role', header: 'Role', cell: (user) => ROLE_WORDS[user.role] },
+                {
+                  key: 'role',
+                  header: 'Role',
+                  sortValue: (user) => ROLE_WORDS[user.role],
+                  cell: (user) => ROLE_WORDS[user.role],
+                },
                 {
                   key: 'status',
                   header: 'Status',
@@ -154,6 +160,8 @@ export function PeopleSetupPage() {
                 {
                   key: 'last',
                   header: 'Last signed in',
+                  sortValue: (user) => user.lastLoginAt,
+                  sortFirst: 'desc',
                   cell: (user) =>
                     user.lastLoginAt === null ? 'Not yet' : formatMoment(user.lastLoginAt),
                 },
@@ -219,7 +227,7 @@ export function PeopleSetupPage() {
               rowKey={(pc) => pc.id}
               empty="No office PC yet. Sign in on each office PC as an Admin and press Register this PC."
               columns={[
-                { key: 'name', header: 'PC', cell: (pc) => pc.name },
+                { key: 'name', header: 'PC', sortValue: (pc) => pc.name, cell: (pc) => pc.name },
                 {
                   key: 'next',
                   header: 'Next receipt',

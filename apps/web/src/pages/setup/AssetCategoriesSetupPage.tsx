@@ -1,6 +1,16 @@
+import { ASSET_CATEGORY_PRESETS } from '@divhelp/shared';
 import { useCallback, useState, type FormEvent } from 'react';
 import { api, apiPut } from '../../session/api.js';
-import { Button, Dialog, ErrorState, Input, Skeleton, Table, useMessages } from '../../ui/index.js';
+import {
+  Button,
+  Dialog,
+  ErrorState,
+  Input,
+  Select,
+  Skeleton,
+  Table,
+  useMessages,
+} from '../../ui/index.js';
 import { Check, enterSaves, FormProblem, problemText, SetupHead, useLoad } from './common.js';
 
 // docs/04 A11 "Asset categories and useful lives" (rules §14, John 6 Dec 2026). The code
@@ -46,10 +56,16 @@ export function AssetCategoriesSetupPage() {
           rowKey={(category) => category.id}
           empty="No asset categories yet. Add the first one, for example Generators, DHC-GEN, 5 years."
           columns={[
-            { key: 'name', header: 'Name', cell: (category) => category.name },
+            {
+              key: 'name',
+              header: 'Name',
+              sortValue: (category) => category.name,
+              cell: (category) => category.name,
+            },
             {
               key: 'code',
               header: 'Tag code',
+              sortValue: (category) => category.tagCode,
               cell: (category) => <span className="code">{category.tagCode}</span>,
             },
             {
@@ -61,6 +77,7 @@ export function AssetCategoriesSetupPage() {
             {
               key: 'assets',
               header: 'Assets',
+              sortValue: (category) => category.assets,
               money: true,
               cell: (category) => category.assets.toLocaleString('en-NG'),
             },
@@ -79,6 +96,7 @@ export function AssetCategoriesSetupPage() {
       {editing !== null && (
         <CategoryDialog
           category={editing === 'new' ? null : editing}
+          existing={(data ?? []).map((item) => item.name.toLowerCase())}
           onClose={() => setEditing(null)}
           onSaved={(message) => {
             setEditing(null);
@@ -91,12 +109,17 @@ export function AssetCategoriesSetupPage() {
   );
 }
 
+/** "Another category": the Admin types a name of their own. */
+const OWN = 'own';
+
 function CategoryDialog({
   category,
+  existing,
   onClose,
   onSaved,
 }: {
   category: AssetCategory | null;
+  existing: readonly string[];
   onClose: () => void;
   onSaved: (message: string) => void;
 }) {
@@ -107,12 +130,32 @@ function CategoryDialog({
   const [problems, setProblems] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const locked = (category?.assets ?? 0) > 0;
+  // Adding: pick one of the usual categories (John, 2 Jan 2027), the ones not added yet.
+  const presets = ASSET_CATEGORY_PRESETS.filter(
+    (preset) => !existing.includes(preset.name.toLowerCase()),
+  );
+  const [picked, setPicked] = useState(category === null && presets.length > 0 ? '' : OWN);
+  const typing = picked === OWN;
+
+  function pick(value: string) {
+    setPicked(value);
+    const preset = presets.find((item) => item.name === value);
+    if (preset === undefined) {
+      setName('');
+      return;
+    }
+    setName(preset.name);
+    setTagCode(preset.tagCode);
+    setLife(String(preset.usefulLifeYears));
+    setDepreciates(preset.depreciates);
+  }
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (busy) return;
     const found: Record<string, string> = {};
-    if (name.trim() === '') found.name = 'Enter the name.';
+    if (picked === '') found.picked = 'Choose a category, or Another category to type one.';
+    else if (name.trim() === '') found.name = 'Enter the name.';
     const code = tagCode.trim().toUpperCase();
     if (!/^[A-Z0-9]+(?:-[A-Z0-9]+)*$/.test(code) || code.length < 2 || code.length > 12) {
       found.tagCode =
@@ -148,43 +191,65 @@ function CategoryDialog({
         onSubmit={(event) => void submit(event)}
         onKeyDown={enterSaves}
       >
-        <Input
-          label="Name"
-          value={name}
-          error={problems.name}
-          onChange={(event) => setName(event.target.value)}
-          autoComplete="off"
-          maxLength={60}
-          autoFocus
-        />
-        <Input
-          label="Tag code"
-          help={
-            locked
-              ? `Assets already carry tags starting ${category?.tagCode}, so it cannot change.`
-              : 'Starts every tag in this category: DHC-GEN gives DHC-GEN-A001.'
-          }
-          value={tagCode}
-          error={problems.tagCode}
-          onChange={(event) => setTagCode(event.target.value.toUpperCase())}
-          autoComplete="off"
-          maxLength={12}
-          readOnly={locked}
-        />
-        <Input
-          label="Useful life (years)"
-          inputMode="numeric"
-          value={life}
-          error={problems.life}
-          onChange={(event) => setLife(event.target.value)}
-          autoComplete="off"
-        />
-        <Check
-          label="Loses value over time"
-          help="Untick for land, which never loses value."
-          checked={depreciates}
-          onChange={setDepreciates}
-        />
+        {category === null && presets.length > 0 && (
+          <Select
+            label="Category"
+            help="Its tag code and useful life fill in; change them if the school uses others."
+            value={picked}
+            error={problems.picked}
+            onChange={(event) => pick(event.target.value)}
+            options={[
+              { value: '', label: 'Choose a category' },
+              ...presets.map((preset) => ({ value: preset.name, label: preset.name })),
+              { value: OWN, label: 'Another category' },
+            ]}
+            autoFocus
+          />
+        )}
+        {typing && (
+          <Input
+            label="Name"
+            value={name}
+            error={problems.name}
+            onChange={(event) => setName(event.target.value)}
+            autoComplete="off"
+            maxLength={60}
+            autoFocus
+          />
+        )}
+        {/* The rest shows once a category is chosen, filled in from it. */}
+        {picked !== '' && (
+          <>
+            <Input
+              label="Tag code"
+              help={
+                locked
+                  ? `Assets already carry tags starting ${category?.tagCode}, so it cannot change.`
+                  : 'Starts every tag in this category: DHC-GEN gives DHC-GEN-A001.'
+              }
+              value={tagCode}
+              error={problems.tagCode}
+              onChange={(event) => setTagCode(event.target.value.toUpperCase())}
+              autoComplete="off"
+              maxLength={12}
+              readOnly={locked}
+            />
+            <Input
+              label="Useful life (years)"
+              inputMode="numeric"
+              value={life}
+              error={problems.life}
+              onChange={(event) => setLife(event.target.value)}
+              autoComplete="off"
+            />
+            <Check
+              label="Loses value over time"
+              help="Untick for land, which never loses value."
+              checked={depreciates}
+              onChange={setDepreciates}
+            />
+          </>
+        )}
         <FormProblem text={problems.form} />
         <div className="dialog__actions">
           <Button variant="secondary" onClick={onClose} disabled={busy}>

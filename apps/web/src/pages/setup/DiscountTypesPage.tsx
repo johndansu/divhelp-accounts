@@ -65,7 +65,12 @@ export function DiscountTypesPage() {
           rowKey={(type) => type.id}
           empty="No discount types yet. Add the first one, for example Sibling, 10% of the whole bill."
           columns={[
-            { key: 'name', header: 'Name', cell: (type) => type.name },
+            {
+              key: 'name',
+              header: 'Name',
+              sortValue: (type) => type.name,
+              cell: (type) => type.name,
+            },
             { key: 'value', header: 'Usual value', money: true, cell: valueWords },
             {
               key: 'scope',

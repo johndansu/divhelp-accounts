@@ -143,6 +143,12 @@ function ClassScreen({ local }: { local: LocalData }) {
           <dt>Balance</dt>
           <dd>{formatBalance(kobo(view.totals.balanceKobo))}</dd>
         </div>
+        <div>
+          <dt>Students owing</dt>
+          <dd>
+            {owing} of {view.rows.length}
+          </dd>
+        </div>
       </dl>
 
       {view.rows.length === 0 ? (
@@ -158,6 +164,7 @@ function ClassScreen({ local }: { local: LocalData }) {
             {
               key: 'name',
               header: 'Student',
+              sortValue: (row) => row.name,
               cell: (row) => (
                 <span className="row name-cell">
                   <Link to={`/students/${row.studentId}`}>{row.name}</Link>
@@ -168,19 +175,28 @@ function ClassScreen({ local }: { local: LocalData }) {
             {
               key: 'admission',
               header: 'Admission number',
+              sortValue: (row) => row.admissionNo,
               cell: (row) => <span className="code">{row.admissionNo}</span>,
             },
             {
               key: 'bill',
               header: 'Bill',
               money: true,
+              sortValue: (row) => row.billKobo,
               cell: (row) => (row.billKobo === null ? 'No bill yet' : money(row.billKobo)),
             },
-            { key: 'paid', header: 'Paid', money: true, cell: (row) => money(row.paidKobo) },
+            {
+              key: 'paid',
+              header: 'Paid',
+              money: true,
+              sortValue: (row) => row.paidKobo,
+              cell: (row) => money(row.paidKobo),
+            },
             {
               key: 'balance',
               header: 'Balance',
               money: true,
+              sortValue: (row) => row.balanceKobo,
               // A status is a word plus a colour (docs/05 §1), as on the student's account.
               cell: (row) => (
                 <StatusBadge

@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router';
 import { api, ApiError, NoConnection } from '../session/api.js';
 import { useSession } from '../session/session.js';
 import { Button, EmptyState, Input, useMessages } from '../ui/index.js';
+import { BackLink } from '../ui/BackLink.js';
 
 /** From the name menu (docs/04 Navigation). Changing it signs out every other device (docs/02). */
 export function ChangePasswordPage() {
@@ -59,6 +60,7 @@ export function ChangePasswordPage() {
     <div className="page">
       <div className="page-head">
         <div className="stack">
+          <BackLink to="/" label="Home" followHistory />
           <h1>Change password</h1>
           <p>Any phrase you will remember works. Other devices you use will be signed out.</p>
         </div>

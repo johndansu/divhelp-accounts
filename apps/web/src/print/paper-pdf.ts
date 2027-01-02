@@ -22,8 +22,11 @@ const BODY = 11;
 const SMALL = 9;
 /** Space between a column of figures and the words after it. */
 const GAP = 10;
-/** The crest's largest side: 25 mm, as on the printed papers. */
-const CREST = 71;
+/** The crest's largest side: 32 mm, as on the printed papers (John, 2 Jan 2027: bigger). */
+const CREST = 91;
+/** The school's name in the letterhead, and the step between the small lines under it. */
+const SCHOOL = 18;
+const HEAD_LINE = 12;
 const BLACK = grayscale(0);
 const GREY = grayscale(0.4);
 
@@ -103,6 +106,7 @@ export async function papersPdf(
     const school = paper.school;
     let textX = MARGIN;
     let crestBottom = y;
+    let crestHeight = 0;
     if (school.logoUrl !== null) {
       let crest = crests.get(school.logoUrl);
       if (crest === undefined) {
@@ -110,15 +114,20 @@ export async function papersPdf(
         crests.set(school.logoUrl, crest);
       }
       const fit = crest.scaleToFit(CREST, CREST);
+      crestHeight = fit.height;
       crestBottom = y - fit.height;
       page.drawImage(crest, { x: MARGIN, y: crestBottom, width: fit.width, height: fit.height });
       textX = MARGIN + fit.width + 14;
     }
-    y -= 16;
-    draw(school.name, textX, bold, 16);
-    for (const line of [school.motto, ...school.addresses, contactLine(school)].filter(Boolean)) {
-      y -= 14;
-      draw(line, textX, regular, SMALL + 1, GREY);
+    // The words sit level with the middle of the crest, the name large and the rest small.
+    const headLines = [school.motto, ...school.addresses, contactLine(school)].filter(Boolean);
+    const block = SCHOOL + 4 + headLines.length * HEAD_LINE;
+    y -= Math.max(0, (crestHeight - block) / 2) + SCHOOL - 3;
+    draw(school.name, textX, bold, SCHOOL);
+    y -= 4;
+    for (const line of headLines) {
+      y -= HEAD_LINE;
+      draw(line, textX, regular, SMALL, GREY);
     }
     y = Math.min(y, crestBottom) - 16;
     rule(1);

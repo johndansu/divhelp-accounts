@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { ApiError, NoConnection, api } from '../session/api.js';
 import { useSession } from '../session/session.js';
+import { BackLink } from '../ui/BackLink.js';
 import { APPROVALS_CHANGED } from '../shell/hooks.js';
 import {
   Button,
@@ -123,6 +124,8 @@ export function ApprovalsPage() {
   const head = (
     <div className="page-head">
       <div className="stack">
+        {/* On the Proprietor's phone Approvals is a tab, so it needs no way back. */}
+        {person?.role !== 'proprietor' && <BackLink to="/" label="Students" followHistory />}
         <h1>Approvals</h1>
         <p className="muted">
           {decides

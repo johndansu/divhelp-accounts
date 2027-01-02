@@ -2,6 +2,8 @@ import type { RecordsExport, RecordsExportFormat } from '@divhelp/shared';
 import { useState } from 'react';
 import { downloadRecords, KEEP_SAFE, LEFT_OUT, totalRows } from '../print/records-file.js';
 import { api, NoConnection } from '../session/api.js';
+import { useSession } from '../session/session.js';
+import { BackLink } from '../ui/BackLink.js';
 import { todayIso } from '../ui/dates.js';
 import { Button, count } from '../ui/index.js';
 import { FormProblem, problemText } from './setup/common.js';
@@ -14,6 +16,12 @@ const NEEDS_INTERNET =
  * Admin and Proprietor (docs/03), online only; the server logs each export (rule 13).
  */
 export function ExportRecordsPage() {
+  const { person } = useSession();
+  // The Admin comes from Setup, the Proprietor from Reports.
+  const home =
+    person?.role === 'proprietor'
+      ? { to: '/reports', label: 'Reports' }
+      : { to: '/setup', label: 'Setup' };
   const [busy, setBusy] = useState<RecordsExportFormat | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
@@ -39,6 +47,7 @@ export function ExportRecordsPage() {
     <div className="page">
       <div className="page-head">
         <div className="stack">
+          <BackLink to={home.to} label={home.label} followHistory />
           <h1>Export all records</h1>
           <p>
             Every record in the app, in one file: students, bills, payments, money, salaries, stock,

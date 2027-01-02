@@ -1,4 +1,4 @@
-import { formatNaira, kobo } from '@divhelp/shared';
+import { formatNaira, kobo, STOCK_CATEGORIES } from '@divhelp/shared';
 import { useCallback, useState, type FormEvent } from 'react';
 import { api, apiPut } from '../../session/api.js';
 import { todayIso } from '../../ui/dates.js';
@@ -7,6 +7,7 @@ import {
   Dialog,
   ErrorState,
   Input,
+  Select,
   Skeleton,
   StatusBadge,
   Table,
@@ -66,19 +67,32 @@ export function StockItemsSetupPage() {
             {
               key: 'sku',
               header: 'Code',
+              sortValue: (item) => item.sku,
               cell: (item) => <span className="code">{item.sku}</span>,
             },
-            { key: 'name', header: 'Name', cell: (item) => item.name },
-            { key: 'category', header: 'Category', cell: (item) => item.category ?? '' },
+            {
+              key: 'name',
+              header: 'Name',
+              sortValue: (item) => item.name,
+              cell: (item) => item.name,
+            },
+            {
+              key: 'category',
+              header: 'Category',
+              sortValue: (item) => item.category,
+              cell: (item) => item.category ?? '',
+            },
             {
               key: 'price',
               header: 'Selling price',
+              sortValue: (item) => BigInt(item.sellingPriceKobo),
               money: true,
               cell: (item) => formatNaira(kobo(BigInt(item.sellingPriceKobo))),
             },
             {
               key: 'low',
               header: 'Low at',
+              sortValue: (item) => item.reorderLevel,
               money: true,
               cell: (item) => `${item.reorderLevel.toLocaleString('en-NG')} ${item.unit}`,
             },
@@ -206,13 +220,19 @@ function StockItemDialog({
           autoComplete="off"
           maxLength={80}
         />
-        <Input
+        <Select
           label="Category (optional)"
-          help="Groups items in the stock table, like Uniforms or Books."
+          help="Groups items in the stock table, and sorts them."
           value={category}
           onChange={(event) => setCategory(event.target.value)}
-          autoComplete="off"
-          maxLength={40}
+          options={[
+            { value: '', label: 'No category' },
+            // An item saved before the list keeps its own category until it is changed.
+            ...(category !== '' && !(STOCK_CATEGORIES as readonly string[]).includes(category)
+              ? [{ value: category, label: category }]
+              : []),
+            ...STOCK_CATEGORIES.map((name) => ({ value: name, label: name })),
+          ]}
         />
         <Input
           label="Unit"

@@ -17,6 +17,7 @@ import { todayIso } from '../ui/dates.js';
 import { Button, Table, useMessages } from '../ui/index.js';
 import { NotAllowed } from './Placeholder.js';
 import { OfficeOnly } from './StudentAccountPage.js';
+import { BackLink } from '../ui/BackLink.js';
 
 // docs/04 A1 Add from a sheet (John, 9 Dec 2026): many new students at once, from an Excel or
 // CSV file, on this PC and offline. Each row is checked as Add student checks it; nobody is
@@ -102,7 +103,10 @@ function FromSheet({ local }: { local: LocalData }) {
   return (
     <div className="page">
       <div className="page-head">
-        <h1>{TITLE}</h1>
+        <div className="stack">
+          <BackLink to="/" label="Students" followHistory />
+          <h1>{TITLE}</h1>
+        </div>
       </div>
 
       <section className="stack" aria-labelledby="sheet-how">

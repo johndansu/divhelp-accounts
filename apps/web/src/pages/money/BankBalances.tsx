@@ -54,6 +54,7 @@ function Balances({ local }: { local: LocalData }) {
     {
       key: 'account',
       header: 'Account',
+      sortValue: (row) => row.account.name,
       cell: (row) => <Link to={`/money/accounts/${row.account.id}`}>{row.account.name}</Link>,
     },
     {
@@ -80,7 +81,13 @@ function Balances({ local }: { local: LocalData }) {
           },
         ]
       : []),
-    { key: 'now', header: 'Balance now', money: true, cell: (row) => naira(row.nowKobo) },
+    {
+      key: 'now',
+      header: 'Balance now',
+      sortValue: (row) => row.nowKobo,
+      money: true,
+      cell: (row) => naira(row.nowKobo),
+    },
   ];
 
   return (

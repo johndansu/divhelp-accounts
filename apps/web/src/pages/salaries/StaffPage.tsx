@@ -79,6 +79,7 @@ function Staff({ local }: { local: LocalData }) {
     {
       key: 'name',
       header: 'Staff',
+      sortValue: (row) => row.fullName,
       cell: (row) => (
         <span className="money__narration">
           {/* Opens the profile, like a name link: lines up with the column, unlike a padded button. */}
@@ -95,19 +96,27 @@ function Staff({ local }: { local: LocalData }) {
     {
       key: 'type',
       header: 'Type',
+      sortValue: (row) => row.staffType,
       cell: (row) => (row.staffType === 'teaching' ? 'Teaching' : 'Non-teaching'),
     },
-    { key: 'since', header: 'Employed', cell: (row) => formatDay(row.employedOn) },
-    { key: 'bank', header: 'Bank', cell: (row) => row.bankName },
+    {
+      key: 'since',
+      header: 'Employed',
+      sortValue: (row) => row.employedOn,
+      cell: (row) => formatDay(row.employedOn),
+    },
+    { key: 'bank', header: 'Bank', sortValue: (row) => row.bankName, cell: (row) => row.bankName },
     {
       key: 'pay',
       header: 'Monthly pay',
+      sortValue: (row) => row.monthlyPayKobo,
       money: true,
       cell: (row) => (row.monthlyPayKobo === 0n ? 'Not set' : naira(row.monthlyPayKobo)),
     },
     {
       key: 'status',
       header: 'Status',
+      sortValue: (row) => row.status,
       cell: (row) =>
         row.status === 'active' ? (
           <StatusBadge status="paid">Working</StatusBadge>
