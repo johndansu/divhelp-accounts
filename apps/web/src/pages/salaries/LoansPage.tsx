@@ -71,6 +71,7 @@ function Loans({ local }: { local: LocalData }) {
     {
       key: 'staff',
       header: 'Staff',
+      sortValue: (loan) => loan.staffName,
       cell: (loan) => (
         <span className="money__narration">
           {loan.staffName}
@@ -81,15 +82,33 @@ function Loans({ local }: { local: LocalData }) {
         </span>
       ),
     },
-    { key: 'start', header: 'From', cell: (loan) => monthName(loan.startMonth) },
-    { key: 'lent', header: 'Amount lent', money: true, cell: (loan) => naira(loan.principalKobo) },
+    {
+      key: 'start',
+      header: 'From',
+      sortValue: (loan) => loan.startMonth,
+      cell: (loan) => monthName(loan.startMonth),
+    },
+    {
+      key: 'lent',
+      header: 'Amount lent',
+      sortValue: (loan) => loan.principalKobo,
+      money: true,
+      cell: (loan) => naira(loan.principalKobo),
+    },
     {
       key: 'monthly',
       header: 'Each month',
+      sortValue: (loan) => loan.monthlyRepaymentKobo,
       money: true,
       cell: (loan) => naira(loan.monthlyRepaymentKobo),
     },
-    { key: 'left', header: 'Left to pay', money: true, cell: (loan) => naira(loan.balanceKobo) },
+    {
+      key: 'left',
+      header: 'Left to pay',
+      sortValue: (loan) => loan.balanceKobo,
+      money: true,
+      cell: (loan) => naira(loan.balanceKobo),
+    },
     {
       key: 'status',
       header: 'Status',

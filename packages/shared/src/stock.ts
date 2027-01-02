@@ -25,6 +25,51 @@ const quantity = z
 
 // ── Setup (online, Admin) ──────────────────────────────────────────────────────────────
 
+/**
+ * The categories a stock item is chosen from, so the stock list sorts and groups cleanly
+ * (John, 2 Jan 2027: a list to pick from, not typed each time). Stored as the words, so an
+ * item saved before the list keeps its own category.
+ */
+export const STOCK_CATEGORIES = [
+  'Uniforms',
+  'Sportswear',
+  'Textbooks',
+  'Exercise books',
+  'Stationery',
+  'Bags',
+  'Shoes and socks',
+  'Cleaning supplies',
+  'Kitchen and food',
+  'First aid',
+  'Other',
+] as const;
+
+/**
+ * Asset categories an Admin can add with one choice (John, 2 Jan 2027). The useful lives of
+ * the first seven are the ones John confirmed on 6 Dec 2026; the rest start at 5 years, the
+ * usual life for equipment, and the Admin can change any of them before saving.
+ */
+export const ASSET_CATEGORY_PRESETS: readonly {
+  readonly name: string;
+  readonly tagCode: string;
+  readonly usefulLifeYears: number;
+  readonly depreciates: boolean;
+}[] = [
+  { name: 'Land', tagCode: 'LND', usefulLifeYears: 50, depreciates: false },
+  { name: 'Buildings', tagCode: 'BLD', usefulLifeYears: 50, depreciates: true },
+  { name: 'Vehicles', tagCode: 'VEH', usefulLifeYears: 5, depreciates: true },
+  { name: 'Generators', tagCode: 'GEN', usefulLifeYears: 5, depreciates: true },
+  { name: 'Computers', tagCode: 'CMP', usefulLifeYears: 3, depreciates: true },
+  { name: 'Furniture', tagCode: 'FUR', usefulLifeYears: 5, depreciates: true },
+  { name: 'Lab equipment', tagCode: 'LAB', usefulLifeYears: 5, depreciates: true },
+  { name: 'Office equipment', tagCode: 'OFF', usefulLifeYears: 5, depreciates: true },
+  { name: 'Air conditioners and fans', tagCode: 'AC', usefulLifeYears: 5, depreciates: true },
+  { name: 'Sports equipment', tagCode: 'SPT', usefulLifeYears: 5, depreciates: true },
+  { name: 'Kitchen equipment', tagCode: 'KIT', usefulLifeYears: 5, depreciates: true },
+  { name: 'Musical instruments', tagCode: 'MUS', usefulLifeYears: 5, depreciates: true },
+  { name: 'Playground equipment', tagCode: 'PLY', usefulLifeYears: 5, depreciates: true },
+];
+
 export const stockItemRequest = z.object({
   sku: z
     .string()

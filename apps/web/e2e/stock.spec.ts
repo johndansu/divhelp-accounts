@@ -97,6 +97,21 @@ test('stock offline: a purchase, a sale to a student and a stock count, all acce
   await fitsWidth(page);
   await targetsAreBigEnough(page);
   await shot(page, 'stock-table');
+  // Any list sorts by a column's name (John, 2 Jan 2027): A to Z first, then turned round.
+  await table.getByRole('button', { name: 'Category' }).click();
+  await expect(table.getByRole('columnheader', { name: 'Category' })).toHaveAttribute(
+    'aria-sort',
+    'ascending',
+  );
+  await expect(table.getByRole('row').nth(1)).toContainText('Exercise books');
+  await table.getByRole('button', { name: 'Category' }).click();
+  await expect(table.getByRole('row').nth(1)).toContainText('Uniforms');
+  // Money sorts largest first.
+  await table.getByRole('button', { name: 'Stock value' }).click();
+  await expect(table.getByRole('columnheader', { name: 'Stock value' })).toHaveAttribute(
+    'aria-sort',
+    'descending',
+  );
 
   // A stock count: print the sheet, enter what was found, review, post.
   await page.getByRole('button', { name: 'Start stock count' }).click();
@@ -229,6 +244,18 @@ test('an Admin keeps the stock items and asset categories in Setup', async ({ br
   await page.goto('/setup/stock-items');
   await expect(page.getByRole('heading', { name: 'Stock items', level: 1 })).toBeVisible();
   await expect(page.getByRole('row', { name: /UNI-SH10/ })).toContainText('₦5,000');
+  // The category is picked from a list (John, 2 Jan 2027).
+  await page.getByRole('button', { name: 'Change Shirt, size 10' }).click();
+  const item = page.getByRole('dialog', { name: 'Change Shirt, size 10' });
+  await expect(item.getByLabel('Category (optional)')).toHaveValue('Uniforms');
+  await expect(item.getByLabel('Category (optional)').locator('option')).toContainText([
+    'No category',
+    'Uniforms',
+    'Textbooks',
+    'Other',
+  ]);
+  await noAxeViolations(page);
+  await item.getByRole('button', { name: 'Cancel' }).click();
   await noAxeViolations(page);
   await page.goto('/setup/asset-categories');
   await expect(
@@ -239,5 +266,21 @@ test('an Admin keeps the stock items and asset categories in Setup', async ({ br
   await expect(change.getByLabel('Tag code')).toHaveAttribute('readonly', '');
   await change.getByRole('button', { name: 'Cancel' }).click();
   await noAxeViolations(page);
+
+  // Adding one: the usual categories to pick, those already added left out; the tag code and
+  // useful life fill in (John, 2 Jan 2027).
+  await page.getByRole('button', { name: 'Add category' }).click();
+  const add = page.getByRole('dialog', { name: 'Add category' });
+  const picker = add.getByLabel('Category', { exact: true });
+  await expect(picker.locator('option', { hasText: 'Generators' })).toHaveCount(0);
+  await add.getByRole('button', { name: 'Add category' }).click();
+  await expect(add.getByText('Choose a category, or Another category to type one.')).toBeVisible();
+  await picker.selectOption({ label: 'Office equipment' });
+  await expect(add.getByLabel('Tag code')).toHaveValue('OFF');
+  await expect(add.getByLabel('Useful life (years)')).toHaveValue('5');
+  await noAxeViolations(page);
+  await add.getByRole('button', { name: 'Add category' }).click();
+  await expect(page.getByText(/^Office equipment saved\./)).toBeVisible();
+  await expect(page.getByRole('row', { name: /Office equipment/ })).toContainText('OFF');
   await page.context().close();
 });

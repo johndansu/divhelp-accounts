@@ -73,6 +73,23 @@ test('breakdowns for parents: from Debtors, a class, and the student account', a
   expect(fromClass.sheets).toHaveLength(Number(owing!.n));
   expect(fromClass.sheets.every((sheet) => sheet.startsWith('Breakdown for '))).toBe(true);
 
+  // The totals across the width include how many owe; the list sorts by balance, and a
+  // student opened from here goes Back to the class (John, 2 Jan 2027).
+  const totals = page.getByRole('definition').last();
+  await expect(totals).toHaveText(new RegExp(`^${Number(owing!.n)} of \\d+$`));
+  const list = page.getByRole('table', { name: 'Students' });
+  await shot(page, 'class-view');
+  await list.getByRole('button', { name: 'Balance' }).click();
+  await expect(list.getByRole('columnheader', { name: 'Balance' })).toHaveAttribute(
+    'aria-sort',
+    'descending',
+  );
+  await expect(list.getByRole('row').nth(1)).toContainText('Owes');
+  await list.getByRole('row').nth(1).getByRole('link').click();
+  await expect(page.getByRole('button', { name: 'Record payment' })).toBeVisible();
+  await page.getByRole('link', { name: 'Back', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'JSS 1', level: 1 })).toBeVisible();
+
   // The student account: one page, for that student.
   await page.goto('/debtors?min=100000');
   await page.getByRole('table').getByRole('link').first().click();

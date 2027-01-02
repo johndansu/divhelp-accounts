@@ -981,12 +981,12 @@ function buildStockAndAssets(data: SeedData, setup: { createdBy: string; deviceI
   const OPENED_ON = '2026-09-01';
   const items: readonly [string, string, string, string, bigint, number, bigint, number][] = [
     // sku, name, category, unit, selling naira, opening qty, unit cost naira, low at
-    ['UNI-SH10', 'Shirt, size 10', 'Uniform', 'piece', 5_000n, 40, 3_000n, 10],
-    ['UNI-SH12', 'Shirt, size 12', 'Uniform', 'piece', 5_500n, 30, 3_200n, 10],
-    ['UNI-TR10', 'Trousers, size 10', 'Uniform', 'piece', 6_000n, 25, 3_800n, 8],
+    ['UNI-SH10', 'Shirt, size 10', 'Uniforms', 'piece', 5_000n, 40, 3_000n, 10],
+    ['UNI-SH12', 'Shirt, size 12', 'Uniforms', 'piece', 5_500n, 30, 3_200n, 10],
+    ['UNI-TR10', 'Trousers, size 10', 'Uniforms', 'piece', 6_000n, 25, 3_800n, 8],
     ['SPT-SET', 'Sportswear set', 'Sportswear', 'set', 7_500n, 3, 4_500n, 10],
-    ['BK-EX10', 'Exercise books, pack of 10', 'Books', 'pack', 2_500n, 120, 1_600n, 30],
-    ['BK-MTH1', 'Mathematics textbook, JSS 1', 'Books', 'copy', 4_500n, 20, 3_000n, 5],
+    ['BK-EX10', 'Exercise books, pack of 10', 'Exercise books', 'pack', 2_500n, 120, 1_600n, 30],
+    ['BK-MTH1', 'Mathematics textbook, JSS 1', 'Textbooks', 'copy', 4_500n, 20, 3_000n, 5],
   ];
   for (const [sku, name, category, unit, price, qty, cost, lowAt] of items) {
     const feeItemId = newId();

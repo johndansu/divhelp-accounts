@@ -202,6 +202,7 @@ function Payroll({ local }: { local: LocalData }) {
     {
       key: 'name',
       header: 'Staff',
+      sortValue: (slip) => slip.fullName,
       cell: (slip) => (
         <span className="money__narration">
           <Button variant="quiet" onClick={() => setOpen(slip.staffId)}>
@@ -217,14 +218,27 @@ function Payroll({ local }: { local: LocalData }) {
         </span>
       ),
     },
-    { key: 'gross', header: 'Gross pay', money: true, cell: (slip) => naira(slip.grossKobo) },
+    {
+      key: 'gross',
+      header: 'Gross pay',
+      sortValue: (slip) => slip.grossKobo,
+      money: true,
+      cell: (slip) => naira(slip.grossKobo),
+    },
     {
       key: 'deductions',
       header: 'Deductions',
+      sortValue: (slip) => slip.totalDeductionsKobo,
       money: true,
       cell: (slip) => naira(slip.totalDeductionsKobo),
     },
-    { key: 'net', header: 'Net pay', money: true, cell: (slip) => naira(slip.netKobo) },
+    {
+      key: 'net',
+      header: 'Net pay',
+      sortValue: (slip) => slip.netKobo,
+      money: true,
+      cell: (slip) => naira(slip.netKobo),
+    },
   ];
   const openSlip = view.slips.find((slip) => slip.staffId === open);
 

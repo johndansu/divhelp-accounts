@@ -109,22 +109,57 @@ function List({ local, kind }: { local: LocalData; kind: Kind }) {
   const columns: Column<CashBookRow>[] =
     kind === 'transfer'
       ? [
-          { key: 'date', header: 'Date', cell: (row) => formatDay(row.postedOn) },
-          { key: 'from', header: 'From', cell: (row) => row.account },
+          {
+            key: 'date',
+            header: 'Date',
+            sortValue: (row) => row.postedOn,
+            sortFirst: 'desc',
+            cell: (row) => formatDay(row.postedOn),
+          },
+          {
+            key: 'from',
+            header: 'From',
+            sortValue: (row) => row.account,
+            cell: (row) => row.account,
+          },
           {
             key: 'to',
             header: 'To',
+            sortValue: (row) => row.description,
             cell: (row) => row.description.replace(/^Transfer to /, ''),
           },
-          { key: 'by', header: 'Entered by', cell: (row) => row.enteredBy },
-          { key: 'amount', header: 'Amount', money: true, cell: (row) => naira(row.amountKobo) },
+          {
+            key: 'by',
+            header: 'Entered by',
+            sortValue: (row) => row.enteredBy,
+            cell: (row) => row.enteredBy,
+          },
+          {
+            key: 'amount',
+            header: 'Amount',
+            sortValue: (row) => row.amountKobo,
+            money: true,
+            cell: (row) => naira(row.amountKobo),
+          },
         ]
       : [
-          { key: 'date', header: 'Date', cell: (row) => formatDay(row.postedOn) },
-          { key: 'category', header: 'Category', cell: (row) => row.category },
+          {
+            key: 'date',
+            header: 'Date',
+            sortValue: (row) => row.postedOn,
+            sortFirst: 'desc',
+            cell: (row) => formatDay(row.postedOn),
+          },
+          {
+            key: 'category',
+            header: 'Category',
+            sortValue: (row) => row.category,
+            cell: (row) => row.category,
+          },
           {
             key: 'party',
             header: kind === 'expense' ? 'Paid to' : 'Received from',
+            sortValue: (row) => row.party,
             cell: (row) => (
               <span className="money__narration">
                 {row.party}
@@ -136,10 +171,22 @@ function List({ local, kind }: { local: LocalData; kind: Kind }) {
           {
             key: 'account',
             header: kind === 'expense' ? 'Paid from' : 'Paid into',
+            sortValue: (row) => row.account,
             cell: (row) => row.account,
           },
-          { key: 'by', header: 'Entered by', cell: (row) => row.enteredBy },
-          { key: 'amount', header: 'Amount', money: true, cell: (row) => naira(row.amountKobo) },
+          {
+            key: 'by',
+            header: 'Entered by',
+            sortValue: (row) => row.enteredBy,
+            cell: (row) => row.enteredBy,
+          },
+          {
+            key: 'amount',
+            header: 'Amount',
+            sortValue: (row) => row.amountKobo,
+            money: true,
+            cell: (row) => naira(row.amountKobo),
+          },
         ];
 
   const canRecord = canStart(person?.role ?? 'accountant', copy.permission);

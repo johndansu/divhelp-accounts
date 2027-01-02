@@ -28,6 +28,7 @@ import {
   Table,
   useMessages,
 } from '../ui/index.js';
+import { BackLink } from '../ui/BackLink.js';
 
 // docs/04 A12 and docs/06 §10: what this PC still has to send, and what needs an Admin.
 
@@ -267,7 +268,10 @@ export function SyncStatusPage() {
     return (
       <div className="page">
         <div className="page-head">
-          <h1>Sync status</h1>
+          <div className="stack">
+            <BackLink to="/" label="Home" followHistory />
+            <h1>Sync status</h1>
+          </div>
         </div>
         <EmptyState title="Nothing to sync on this device">
           Only registered office PCs keep their own copy of the school data. This device works
@@ -301,6 +305,7 @@ export function SyncStatusPage() {
     <div className="page">
       <div className="page-head">
         <div className="stack">
+          <BackLink to="/" label="Students" followHistory />
           <h1>Sync status</h1>
           <p>
             {words?.text ?? 'Checking…'} · Last sync: {lastSync}

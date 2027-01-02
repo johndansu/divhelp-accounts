@@ -9,8 +9,11 @@ const email = z
   .toLowerCase()
   .pipe(z.email({ message: 'Enter an email address, for example name@example.com.' }));
 
-/** Long enough to resist guessing; no other rules, so people can use a phrase. */
-export const PASSWORD_MIN_LENGTH = 10;
+/**
+ * Long enough to resist guessing; no other rules, so people can use a phrase. At least 8
+ * characters (John, 2 Jan 2027: 10 was too long for the office).
+ */
+export const PASSWORD_MIN_LENGTH = 8;
 const newPassword = z
   .string()
   .min(PASSWORD_MIN_LENGTH, `Use at least ${PASSWORD_MIN_LENGTH} characters.`)

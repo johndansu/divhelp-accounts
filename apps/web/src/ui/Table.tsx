@@ -1,5 +1,6 @@
-import { ArrowDown, ArrowUp } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react';
+import { useMemo, useState, type ReactNode } from 'react';
+import { nextSort, sortRows, type SortValue } from './sort.js';
 
 export interface Column<Row> {
   readonly key: string;
@@ -9,6 +10,13 @@ export interface Column<Row> {
   readonly money?: boolean;
   /** The column's name is a button that sorts by it (needs the table's onSort). */
   readonly sortable?: boolean;
+  /**
+   * What the column sorts by. Given this, the table sorts its rows itself when the column's
+   * name is pressed (John, 2 Jan 2027: every list can be sorted). Money sorts largest first.
+   */
+  readonly sortValue?: (row: Row) => SortValue;
+  /** Which way a first press sorts; dates use 'desc' so the newest comes first. */
+  readonly sortFirst?: 'asc' | 'desc';
 }
 
 export interface TableSort {
@@ -54,9 +62,28 @@ export function Table<Row>({
   stackOnPhone = false,
   empty,
   hideCaption = false,
-  sort,
-  onSort,
+  sort: sortGiven,
+  onSort: onSortGiven,
 }: TableProps<Row>) {
+  // A screen that sorts for itself (Debtors keeps its sort in the address) passes sort and
+  // onSort; otherwise the table sorts by any column that says what it sorts by.
+  const [own, setOwn] = useState<TableSort | undefined>(undefined);
+  const selfSorting = onSortGiven === undefined;
+  const sort = selfSorting ? own : sortGiven;
+  const onSort = selfSorting
+    ? (key: string) => {
+        const column = columns.find((item) => item.key === key);
+        setOwn((now) => nextSort(now, key, column?.sortFirst ?? (column?.money ? 'desc' : 'asc')));
+      }
+    : onSortGiven;
+  const shown = useMemo(() => {
+    const value = selfSorting
+      ? columns.find((item) => item.key === own?.key)?.sortValue
+      : undefined;
+    return value === undefined || own === undefined ? rows : sortRows(rows, value, own.direction);
+  }, [rows, columns, own, selfSorting]);
+  const canSort = (column: Column<Row>) =>
+    selfSorting ? column.sortValue !== undefined : column.sortable === true;
   const align = (column: Column<Row>) => (column.money ? 'money' : undefined);
   return (
     // A table wider than a phone scrolls sideways, so it must take keyboard focus to scroll.
@@ -71,7 +98,8 @@ export function Table<Row>({
           <tr>
             {columns.map((column) => {
               const sorted = sort?.key === column.key ? sort.direction : null;
-              const Arrow = sorted === 'asc' ? ArrowUp : ArrowDown;
+              const Arrow =
+                sorted === 'asc' ? ArrowUp : sorted === 'desc' ? ArrowDown : ArrowUpDown;
               return (
                 <th
                   key={column.key}
@@ -81,10 +109,10 @@ export function Table<Row>({
                     sorted === 'asc' ? 'ascending' : sorted === 'desc' ? 'descending' : undefined
                   }
                 >
-                  {column.sortable && onSort ? (
+                  {canSort(column) ? (
                     <button type="button" className="th-sort" onClick={() => onSort(column.key)}>
                       {column.header}
-                      {/* The arrow shows only on the sorted column; aria-sort says it in words. */}
+                      {/* Up and down until sorted, then the way it sorts; aria-sort says it in words. */}
                       <Arrow
                         className={sorted === null ? 'icon th-sort__idle' : 'icon'}
                         strokeWidth={1.5}
@@ -100,14 +128,14 @@ export function Table<Row>({
           </tr>
         </thead>
         <tbody>
-          {rows.length === 0 && empty !== undefined && (
+          {shown.length === 0 && empty !== undefined && (
             <tr>
               <td colSpan={columns.length} className="table__empty">
                 {empty}
               </td>
             </tr>
           )}
-          {rows.map((row) => (
+          {shown.map((row) => (
             <tr key={rowKey(row)} className={isReversed?.(row) ? 'is-reversed' : undefined}>
               {columns.map((column) => (
                 <td key={column.key} className={align(column)} data-label={column.header}>

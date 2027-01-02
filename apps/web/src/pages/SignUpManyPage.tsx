@@ -275,13 +275,24 @@ function SignUpMany({ local }: { local: LocalData }) {
                       />
                     ),
                   },
-                  { key: 'name', header: 'Student', cell: (row) => row.name },
+                  {
+                    key: 'name',
+                    header: 'Student',
+                    sortValue: (row) => row.name,
+                    cell: (row) => row.name,
+                  },
                   {
                     key: 'no',
                     header: 'Admission no.',
+                    sortValue: (row) => row.admissionNo,
                     cell: (row) => <span className="code">{row.admissionNo}</span>,
                   },
-                  { key: 'class', header: 'Class', cell: (row) => row.className },
+                  {
+                    key: 'class',
+                    header: 'Class',
+                    sortValue: (row) => row.className,
+                    cell: (row) => row.className,
+                  },
                   {
                     key: 'status',
                     header: 'Status',
@@ -295,6 +306,7 @@ function SignUpMany({ local }: { local: LocalData }) {
                   {
                     key: 'amount',
                     header: 'Amount',
+                    sortValue: (row) => row.amountKobo,
                     money: true,
                     cell: (row) => (row.amountKobo === null ? '' : money(row.amountKobo)),
                   },

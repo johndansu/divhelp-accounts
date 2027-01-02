@@ -63,6 +63,7 @@ export function CategoriesSetupPage() {
                 {
                   key: 'name',
                   header: 'Name',
+                  sortValue: (category) => category.name,
                   cell: (category) =>
                     category.miscellaneous ? (
                       <>
@@ -80,6 +81,7 @@ export function CategoriesSetupPage() {
                 {
                   key: 'uses',
                   header: uses,
+                  sortValue: (category) => category.uses,
                   money: true,
                   cell: (category) => category.uses.toLocaleString('en-NG'),
                 },

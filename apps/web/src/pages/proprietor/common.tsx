@@ -1,7 +1,6 @@
 import { formatBalance, formatNaira, kobo } from '@divhelp/shared';
-import { ChevronLeft } from 'lucide-react';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router';
+import { BackLink } from '../../ui/BackLink.js';
 import { ApiError, NoConnection, api } from '../../session/api.js';
 
 // Pieces the Proprietor's screens share (docs/04 B1 to B4). His phone keeps no copy of the
@@ -82,24 +81,10 @@ export function BackHead({
   followHistory?: boolean;
   children?: ReactNode;
 }) {
-  const location = useLocation();
-  const navigate = useNavigate();
-  const canGoBack = followHistory && location.key !== 'default';
   return (
     <div className="page-head">
       <div className="stack">
-        <Link
-          to={to}
-          className="row muted back-link"
-          onClick={(event) => {
-            if (!canGoBack) return;
-            event.preventDefault();
-            void navigate(-1);
-          }}
-        >
-          <ChevronLeft className="icon" strokeWidth={1.5} aria-hidden />
-          {canGoBack ? 'Back' : back}
-        </Link>
+        <BackLink to={to} label={back} followHistory={followHistory} />
         <h1>{title}</h1>
         {children}
       </div>

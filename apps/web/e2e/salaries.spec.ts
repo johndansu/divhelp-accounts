@@ -219,7 +219,7 @@ test('staff details: an accountant never sees the private ones; an Admin opens t
   await page.goto('/salaries/staff');
   const table = page.getByRole('table');
   await expect(table.getByRole('row')).toHaveCount(25 + 1);
-  await table.getByRole('button').first().click();
+  await table.locator('tbody').getByRole('button').first().click();
   const profile = page.getByRole('dialog');
   await expect(profile.getByText('Pay this month')).toBeVisible();
   await expect(profile.getByRole('button', { name: 'Show' })).toHaveCount(0);
@@ -228,7 +228,7 @@ test('staff details: an accountant never sees the private ones; an Admin opens t
 
   const admin = await adminAtPc(browser);
   await admin.goto('/salaries/staff');
-  await admin.getByRole('table').getByRole('button').first().click();
+  await admin.getByRole('table').locator('tbody').getByRole('button').first().click();
   const shown = admin.getByRole('dialog');
   await shown.getByRole('button', { name: 'Show' }).click();
   await expect(shown.getByText('Account number', { exact: true })).toBeVisible();
