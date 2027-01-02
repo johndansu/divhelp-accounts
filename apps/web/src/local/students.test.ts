@@ -1,4 +1,9 @@
-import { COLLEGE, studentsFromSheet, type StudentDetailsInput } from '@divhelp/shared';
+import {
+  COLLEGE,
+  parentsFromSheet,
+  studentsFromSheet,
+  type StudentDetailsInput,
+} from '@divhelp/shared';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { LocalDb } from './db.js';
 import { SyncEngine } from './engine.js';
@@ -8,9 +13,11 @@ import { insertRow } from './schema.js';
 import {
   acknowledgeRefusedEdit,
   addStudent,
+  addParents,
   addStudents,
   editStudent,
   FormProblems,
+  parentSheetStudents,
   searchStudents,
   sendStudentAgain,
   sheetContext,
@@ -617,5 +624,62 @@ describe('a number the student had before (Grade 6 to JSS 1, John, 7 Dec 2026)',
           "DHS/2019/0900 was Amaka Obi's number before. The next free number is DHC/2026/0002.",
       },
     });
+  });
+});
+
+describe('Parent details from a sheet, offline (docs/04 A1, John, 2 Jan 2027)', () => {
+  /** Amaka as the import brings her: no parent on record, as the old system had none. */
+  async function amakaWithNoParent() {
+    await engine.syncNow();
+    await db.batch([
+      { sql: 'DELETE FROM student_guardians WHERE student_id = ?', params: [IDS.amaka] },
+    ]);
+  }
+  const sheet = [
+    ['Admission number', 'Student', 'Parent or guardian', 'Relationship', 'Parent phone'],
+    ['DHC/2026/001', 'Amaka Obi', 'Mrs Uche Obi', 'Mother', '8051112222'],
+  ];
+
+  it('lists who has no parent, then saves each parent as an Edit details', async () => {
+    await amakaWithNoParent();
+    const listed = await parentSheetStudents(db);
+    expect(listed.find((student) => student.id === IDS.amaka)).toMatchObject({
+      admissionNo: 'DHC/2026/001',
+      hasParent: false,
+    });
+    const { parents, problems } = parentsFromSheet(sheet, listed);
+    expect(problems).toEqual([]);
+    expect(await addParents(db, parents, ada, clock)).toBe(1);
+
+    expect((await studentAccount(db, IDS.amaka))?.guardian).toMatchObject({
+      fullName: 'Mrs Uche Obi',
+      relationship: 'Mother',
+      phone: '0805 111 2222',
+    });
+    const [queued] = await queue();
+    const payload = JSON.parse(String(queued?.payload));
+    expect(queued?.action).toBe('student.edit');
+    expect(payload).toMatchObject({
+      studentId: IDS.amaka,
+      changes: {
+        guardianName: 'Mrs Uche Obi',
+        guardianRelationship: 'Mother',
+        guardianPhone: '0805 111 2222',
+      },
+    });
+    // A new parent, linked to her, as Edit details makes for a student with none.
+    expect(payload.guardianId).toEqual(expect.any(String));
+    expect(payload.newStudentGuardianId).toEqual(expect.any(String));
+    expect((await parentSheetStudents(db)).find((s) => s.id === IDS.amaka)?.hasParent).toBe(true);
+  });
+
+  it('saves nothing when a student got a parent on this PC since the sheet was checked', async () => {
+    await amakaWithNoParent();
+    const { parents } = parentsFromSheet(sheet, await parentSheetStudents(db));
+    await addParents(db, parents, ada, clock);
+    await expect(addParents(db, parents, ada, clock)).rejects.toMatchObject({
+      code: 'has_parent',
+    });
+    expect((await queue()).length).toBe(1);
   });
 });

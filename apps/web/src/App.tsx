@@ -58,6 +58,7 @@ const StudentsFromSheetPage = page(
   'StudentsFromSheetPage',
 );
 const SignUpManyPage = page(() => import('./pages/SignUpManyPage.js'), 'SignUpManyPage');
+const ParentDetailsPage = page(() => import('./pages/ParentDetailsPage.js'), 'ParentDetailsPage');
 const StudentAccountPage = page(
   () => import('./pages/StudentAccountPage.js'),
   'StudentAccountPage',
@@ -226,6 +227,7 @@ function Built({ screen }: { screen: Screen }) {
   if (screen.path === '/students/new') return <StudentFormPage mode="add" />;
   if (screen.path === '/students/from-sheet') return <StudentsFromSheetPage />;
   if (screen.path === '/students/optional-items') return <SignUpManyPage />;
+  if (screen.path === '/students/parents') return <ParentDetailsPage />;
   if (screen.path === '/students/:id') return <StudentAccountPage paying={false} />;
   if (screen.path === '/students/:id/pay') return <StudentAccountPage paying />;
   if (screen.path === '/students/:id/edit') return <StudentFormPage mode="edit" />;

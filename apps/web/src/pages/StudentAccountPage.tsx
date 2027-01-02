@@ -190,10 +190,21 @@ function AccountView({ local, paying }: { local: LocalData; paying: boolean }) {
               </span>
             )}
             {account.className && <span>{account.className}</span>}
-            {guardian && (
+            {guardian ? (
               <span>
                 {guardian.relationship ?? 'Parent or guardian'}: {guardian.fullName}
                 {guardian.phone && <> · {guardian.phone}</>}
+              </span>
+            ) : (
+              // Imported students come without parents: the old system had none (John, 2 Jan 2027).
+              <span>
+                No parent details yet
+                {canEdit && (
+                  <>
+                    {' · '}
+                    <Link to={`/students/${account.id}/edit`}>Add parent details</Link>
+                  </>
+                )}
               </span>
             )}
             {account.status !== 'active' && <StatusBadge status="left">Left school</StatusBadge>}

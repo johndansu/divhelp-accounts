@@ -14,7 +14,9 @@ import {
   STUDENT_COLUMNS,
   studentDetails,
   type EditStudentPayload,
+  type ParentSheetStudent,
   type SheetContext,
+  type SheetParent,
   type StudentDetails,
   type StudentDetailsInput,
   type StudentField,
@@ -998,6 +1000,99 @@ export async function editStudent(
     queued.statement,
   ]);
   return { queueId: queued.id, changed };
+}
+
+// ── Parent details from a sheet (docs/04 A1, John, 2 Jan 2027) ───────────────────────────
+
+/** A student for the Parent details list: every active one, in class order. */
+export interface ParentListStudent extends ParentSheetStudent {
+  readonly classId: string | null;
+}
+
+export async function parentSheetStudents(db: LocalDb): Promise<ParentListStudent[]> {
+  await ready(db);
+  const rows = await db.all(
+    `SELECT s.id, s.admission_no, s.first_name, s.middle_name, s.last_name, s.class_id,
+            c.name AS class_name, c.arm,
+            EXISTS (SELECT 1 FROM student_guardians sg WHERE sg.student_id = s.id) AS has_parent
+       FROM students s LEFT JOIN classes c ON c.id = s.class_id
+      WHERE s.status = 'active'
+      ORDER BY c.level_order, c.arm, c.name, s.last_name, s.first_name, s.admission_no`,
+  );
+  return rows.map((row) => ({
+    id: String(row.id),
+    admissionNo: text(row.admission_no),
+    name: fullName(row),
+    classId: nullable(row.class_id),
+    className: className(row.class_name, row.arm),
+    hasParent: Boolean(row.has_parent),
+  }));
+}
+
+/**
+ * The parents of a checked sheet, saved at once, each as the Edit details of a student with no
+ * parent yet: one queue entry each, so they reach the server as edits made by hand. All or none.
+ */
+export async function addParents(
+  db: LocalDb,
+  parents: readonly SheetParent[],
+  saver: Saver,
+  now: Date,
+): Promise<number> {
+  await ready(db);
+  // Checked again here: someone may have added a parent on this PC since the sheet was checked.
+  const withParent = new Set(
+    (await db.all(`SELECT DISTINCT student_id FROM student_guardians`)).map((row) =>
+      text(row.student_id),
+    ),
+  );
+  const taken = parents.find((parent) => withParent.has(parent.studentId));
+  if (taken !== undefined) {
+    throw new SaveRefused(
+      'has_parent',
+      `${taken.name} was given parent details on this PC since the sheet was checked. Choose the sheet again.`,
+    );
+  }
+  const statements: Statement[] = [];
+  for (const parent of parents) {
+    const changes: Partial<Record<StudentField, string>> = {
+      guardianName: parent.guardianName,
+      guardianPhone: parent.guardianPhone,
+    };
+    if (parent.guardianRelationship !== null) {
+      changes.guardianRelationship = parent.guardianRelationship;
+    }
+    const payload = editStudentPayload.parse({
+      studentId: parent.studentId,
+      changes,
+      guardianId: newId(),
+      newStudentGuardianId: newId(),
+      classHistoryId: null,
+      termId: null,
+    });
+    const localBefore = Object.fromEntries(
+      Object.keys(changes).map((field) => [field, null]),
+    ) as Partial<Record<StudentField, SqlValue>>;
+    const queued = queueEntry({
+      action: 'student.edit',
+      payload: { ...payload, localBefore } satisfies QueuedEdit,
+      saver,
+      madeAt: now,
+      creates: [payload.guardianId as string, payload.newStudentGuardianId as string],
+      uses: [parent.studentId],
+    });
+    statements.push(
+      ...applyStudentFields(
+        payload,
+        payload.changes as Partial<Record<StudentField, SqlValue>>,
+        saver,
+        now,
+      ),
+      queued.statement,
+    );
+  }
+  await db.batch(statements);
+  return parents.length;
 }
 
 /** For the engine: an edit still waiting is put back after a download refreshed the row. */
